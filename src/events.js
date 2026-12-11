@@ -300,6 +300,55 @@ export function createSpaceEventsController({
   let voyagerProgress = 0;
   const voyagerFlownPts = [];
 
+  // --- 4. Day/Night Person Marker & Horizon (해가 뜨고 지는 이유) ---
+  const personMarker = new THREE.Group();
+  const personBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.06, 0.16, 12),
+    new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0x92400e, emissiveIntensity: 0.5 })
+  );
+  personBody.position.y = 0.08;
+  const personHead = new THREE.Mesh(
+    new THREE.SphereGeometry(0.055, 12, 12),
+    new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0x78350f, emissiveIntensity: 0.3 })
+  );
+  personHead.position.y = 0.2;
+  personMarker.add(personBody, personHead);
+  personMarker.position.set(1.01, 0, 0);
+  personMarker.rotation.z = -Math.PI / 2;
+  personMarker.visible = false;
+  const earthEntryInit = bodyEntries.get('earth');
+  if (earthEntryInit) {
+    earthEntryInit.mesh.add(personMarker);
+  }
+
+  const horizonGroup = new THREE.Group();
+  const horizonGround = new THREE.Mesh(
+    new THREE.CircleGeometry(2.5, 48),
+    new THREE.MeshBasicMaterial({
+      color: 0x166534,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.92
+    })
+  );
+  horizonGround.rotation.x = -Math.PI / 2;
+  horizonGround.position.y = -0.18;
+  horizonGroup.add(horizonGround);
+  horizonGroup.visible = false;
+  scene.add(horizonGroup);
+
+  const dayNightSkyTint = new THREE.Mesh(
+    new THREE.SphereGeometry(6.0, 24, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      side: THREE.BackSide,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false
+    })
+  );
+  horizonGroup.add(dayNightSkyTint);
+
   const trailLineMat = new THREE.LineBasicMaterial({
     color: 0x38bdf8,
     transparent: true,
@@ -346,6 +395,10 @@ export function createSpaceEventsController({
       lookTarget = probeGroup.position.clone();
     } else if (activeEvent === 'voyager-1') {
       lookTarget = voyagerGroup.position.clone();
+    } else if (activeEvent === 'day-night') {
+      horizonGroup.visible = true;
+      updateDayNight(0);
+      return;
     }
 
     const dir = lookTarget.clone().sub(earthPos);
@@ -391,6 +444,11 @@ export function createSpaceEventsController({
     } else if (activeEvent === 'voyager-1') {
       controls.target.set(35, 10, 0);
       camera.position.set(10, 65, 130);
+    } else if (activeEvent === 'day-night') {
+      camera.up.set(0, 1, 0);
+      horizonGroup.visible = false;
+      controls.target.copy(earthPos);
+      camera.position.copy(earthPos).add(new THREE.Vector3(-2.6, 1.8, 3.6));
     }
   }
 
@@ -414,10 +472,13 @@ export function createSpaceEventsController({
   function restoreSolarSystemState() {
     earthViewpoint = false;
     setEarthVisibility(true);
+    camera.up.set(0, 1, 0);
     controls.minDistance = 0.4;
     controls.maxDistance = 12000;
     viewpointBtn.classList.remove('active');
     viewpointBtn.textContent = '🌍 지구 시점';
+    personMarker.visible = false;
+    horizonGroup.visible = false;
 
     for (const entry of bodyEntries.values()) {
       if (entry.nodeGroup) {
@@ -645,6 +706,22 @@ export function createSpaceEventsController({
         '🛸 보이저 1호 태양계 탈출 (그랜드 투어)',
         '1977년 출발한 보이저 1호가 목성과 토성의 중력 도움(스윙바이)을 받아 태양계 평면 위로 35° 꺾여 성간 우주로 날아가는 실제 경로예요!',
         true
+      );
+    } else if (eventType === 'day-night') {
+      savedSpeedMultiplier = state.speedMultiplier;
+      state.isPlaying = true;
+      state.speedMultiplier = 0.45;
+      alignBodyToWorldX(earthEntry, 0);
+      earthEntry.mesh.rotation.y = -Math.PI * 0.55; // 일출 직전부터 시작
+      personMarker.visible = true;
+
+      const earthPos = getBodyWorldPos('earth');
+      controls.target.copy(earthPos);
+      camera.position.copy(earthPos).add(new THREE.Vector3(-2.6, 1.8, 3.6));
+
+      showBanner(
+        '🌅 해가 뜨고 지는 이유 (지구 자전)',
+        '노란 사람이 지구와 함께 빙글빙글 돌고 있어요! "🌍 지구 시점"을 누르면 땅 위에서 해가 뜨고 지는 모습을 직접 볼 수 있어요!'
       );
     }
   }
@@ -966,6 +1043,72 @@ export function createSpaceEventsController({
     }
   }
 
+  function updateDayNight() {
+    const earthEntry = bodyEntries.get('earth');
+    if (!earthEntry) return;
+    const earthPos = getBodyWorldPos('earth', tempVec);
+    const personWorld = new THREE.Vector3();
+    personMarker.getWorldPosition(personWorld);
+
+    // Local surface normal (Up) and direction to Sun
+    const normal = personWorld.clone().sub(earthPos).normalize();
+    const toSun = earthPos.clone().negate().normalize();
+    const sunElevation = normal.dot(toSun); // +1: 정오, 0: 일출/일몰, -1: 한밤중
+
+    // Determine morning vs evening using cross product with Earth's north pole
+    const north = new THREE.Vector3(0, 1, 0);
+    const eastDir = new THREE.Vector3().crossVectors(north, normal).normalize();
+    const isMorningSide = eastDir.dot(toSun) > 0;
+
+    if (sunElevation > 0.25) {
+      titleEl.textContent = '☀️ 낮 (해가 높이 떴어요!)';
+      descEl.textContent = earthViewpoint
+        ? '지구가 돌아서 우리가 서 있는 땅이 태양을 마주 보고 있어요. 환한 낮이에요!'
+        : '지구 위의 노란 사람이 햇빛을 정면으로 받고 있어요. 지금 이 곳은 환한 낮이에요!';
+    } else if (sunElevation > -0.15) {
+      if (isMorningSide) {
+        titleEl.textContent = '🌅 아침 (동쪽에서 해가 떠요!)';
+        descEl.textContent =
+          '지구가 동쪽으로 돌면서 어두웠던 땅에 태양이 떠오르고 있어요. 아침이 되었어요!';
+      } else {
+        titleEl.textContent = '🌇 저녁 (서쪽으로 해가 져요!)';
+        descEl.textContent =
+          '지구가 계속 돌면서 태양이 서쪽 지평선 아래로 내려가고 있어요. 곧 밤이 와요!';
+      }
+    } else {
+      titleEl.textContent = '🌙 밤 (별이 반짝여요!)';
+      descEl.textContent = earthViewpoint
+        ? '지구가 반 바퀴 돌아서 태양 반대쪽을 보고 있어요. 해가 지고 캄캄한 밤하늘이 펼쳐졌어요!'
+        : '노란 사람이 지구의 어두운 그림자 쪽으로 들어갔어요. 지금 이 곳은 밤이에요!';
+    }
+
+    if (earthViewpoint) {
+      horizonGroup.visible = true;
+      horizonGroup.position.copy(earthPos);
+      horizonGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
+
+      // Subtle blue sky tint during daytime, transparent at night so stars shine
+      dayNightSkyTint.material.opacity = THREE.MathUtils.clamp((sunElevation + 0.1) * 0.45, 0, 0.42);
+      if (sunElevation > -0.15 && sunElevation <= 0.25) {
+        dayNightSkyTint.material.color.setHex(0xf97316); // 노을빛
+      } else {
+        dayNightSkyTint.material.color.setHex(0x38bdf8); // 낮 하늘빛
+      }
+
+      camera.up.copy(normal);
+      camera.position.copy(earthPos);
+      // Look toward the Sun's azimuth along the horizon plane
+      const sunOnHorizon = toSun.clone().addScaledVector(normal, -sunElevation);
+      if (sunOnHorizon.lengthSq() < 0.001) sunOnHorizon.copy(eastDir);
+      sunOnHorizon.normalize();
+      controls.target.copy(earthPos).addScaledVector(sunOnHorizon, 0.35).addScaledVector(normal, 0.06);
+      controls.minDistance = 0.05;
+      controls.maxDistance = 0.8;
+    } else {
+      horizonGroup.visible = false;
+    }
+  }
+
   function update(dt) {
     updateComet(dt);
     updateMeteors(dt);
@@ -973,6 +1116,8 @@ export function createSpaceEventsController({
       updateProbeMission(dt);
     } else if (activeEvent === 'voyager-1') {
       updateVoyager(dt);
+    } else if (activeEvent === 'day-night') {
+      updateDayNight();
     }
   }
 
