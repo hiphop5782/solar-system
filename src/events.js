@@ -345,6 +345,19 @@ export function createSpaceEventsController({
     earthEntryInit.mesh.add(personMarker);
   }
 
+  // Moon label shown only during Earth-sky events (day-night, eclipses)
+  let moonEventLabelObj = null;
+  const moonEntryInit = bodyEntries.get('moon');
+  if (moonEntryInit) {
+    const moonLabelDiv = document.createElement('div');
+    moonLabelDiv.className = 'planet-label';
+    moonLabelDiv.style.pointerEvents = 'none';
+    moonLabelDiv.textContent = `${moonEntryInit.data.emoji} ${moonEntryInit.data.name}`;
+    moonEventLabelObj = new THREE.CSS2DObject(moonLabelDiv);
+    moonEventLabelObj.visible = false;
+    moonEntryInit.orbitGroup.add(moonEventLabelObj);
+  }
+
   const horizonGroup = new THREE.Group();
   const horizonGround = new THREE.Mesh(
     new THREE.CircleGeometry(3.2, 48),
@@ -504,6 +517,14 @@ export function createSpaceEventsController({
     const moonEntry = bodyEntries.get('moon');
     let lookTarget = new THREE.Vector3(0, 0, 0);
 
+    if (moonEventLabelObj && moonEntry) {
+      const mr = state.scaleMode === 'real' ? moonEntry.data.realRadius : moonEntry.data.kidRadius;
+      moonEventLabelObj.position.set(0, mr * 1.6 + 0.08, 0);
+      moonEventLabelObj.visible =
+        state.showLabels &&
+        (activeEvent === 'day-night' || activeEvent === 'solar-eclipse' || activeEvent === 'lunar-eclipse');
+    }
+
     if (activeEvent === 'solar-eclipse') {
       // 달을 지구 쪽으로 조금 더 가까이 두어 달의 겉보기 크기가 태양을 완전히 가리도록(개기일식) 설정
       if (moonEntry) {
@@ -597,6 +618,9 @@ export function createSpaceEventsController({
       sunEntry.mesh.scale.setScalar(sr);
     }
 
+    if (moonEventLabelObj) {
+      moonEventLabelObj.visible = false;
+    }
     const moonEntry = bodyEntries.get('moon');
 
     if (activeEvent === 'solar-eclipse') {
@@ -745,6 +769,9 @@ export function createSpaceEventsController({
       sunEntry.mesh.scale.setScalar(sr);
     }
 
+    if (moonEventLabelObj) {
+      moonEventLabelObj.visible = false;
+    }
     const moonEntry = bodyEntries.get('moon');
     if (moonEntry) {
       const r = state.scaleMode === 'real' ? moonEntry.data.realRadius : moonEntry.data.kidRadius;
@@ -813,6 +840,9 @@ export function createSpaceEventsController({
       sunEntry.mesh.scale.setScalar(sr);
     }
 
+    if (moonEventLabelObj) {
+      moonEventLabelObj.visible = false;
+    }
     const moonEntry = bodyEntries.get('moon');
 
     if (eventType === 'solar-eclipse') {
