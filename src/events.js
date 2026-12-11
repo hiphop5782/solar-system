@@ -92,6 +92,8 @@ export function createSpaceEventsController({
   let missionProgress = 0;
   let missionOrbitAngle = 0;
   let missionData = null;
+  let prevEarthPosForProbe = new THREE.Vector3();
+  let hasPrevEarthForProbe = false;
 
   // Target rendezvous beacon (미래 만날 위치 마커)
   const beaconGroup = new THREE.Group();
@@ -403,23 +405,28 @@ export function createSpaceEventsController({
     const moonEntry = bodyEntries.get('moon');
 
     if (eventType === 'solar-eclipse') {
-      state.isPlaying = false;
+      savedSpeedMultiplier = state.speedMultiplier;
+      state.isPlaying = true;
+      state.speedMultiplier = 0.15;
       alignBodyToWorldX(earthEntry, 0);
-      alignBodyToWorldX(moonEntry, Math.PI);
+      // 달을 일식 직전 위치(약 10도 앞)에 두어 실제로 움직이며 해를 가리는 과정을 감상
+      alignBodyToWorldX(moonEntry, Math.PI - 0.18);
 
       const earthPos = getBodyWorldPos('earth');
       controls.target.copy(earthPos);
-      // Camera on the sunlit side looking toward Earth's sunlit face with Moon casting its shadow
       camera.position.set(earthPos.x - 3.6, earthPos.y + 1.8, earthPos.z + 3.8);
 
       showBanner(
         '🌑 개기일식 체험',
-        '태양 — 달 — 지구가 일직선으로 섰어요! 달이 햇빛을 가려서 지구 표면에 동그란 그림자가 생긴 걸 보세요!'
+        '달이 천천히 움직이며 태양과 지구 사이로 지나가요! 지구 표면에 생기는 달의 그림자를 살펴보세요.'
       );
     } else if (eventType === 'lunar-eclipse') {
-      state.isPlaying = false;
+      savedSpeedMultiplier = state.speedMultiplier;
+      state.isPlaying = true;
+      state.speedMultiplier = 0.15;
       alignBodyToWorldX(earthEntry, 0);
-      alignBodyToWorldX(moonEntry, 0);
+      // 달을 월식 직전 위치에 두어 지구 그림자 속으로 들어가는 과정을 감상
+      alignBodyToWorldX(moonEntry, -0.15);
       // Blood moon tint inside Earth's shadow
       moonEntry.mesh.material.emissive.setHex(0x8a1c0c);
       moonEntry.mesh.material.emissiveIntensity = 0.72;
@@ -430,9 +437,10 @@ export function createSpaceEventsController({
 
       showBanner(
         '🌕 개기월식 (블러드문)',
-        '태양 — 지구 — 달 순서로 줄을 섰어요! 지구의 큰 그림자 속으로 들어간 달이 붉은 빛(블러드문)으로 변했어요!'
+        '달이 지구의 그림자 속으로 천천히 들어가며 붉은 빛(블러드문)으로 변하는 모습을 보세요!'
       );
     } else if (eventType === 'comet') {
+      savedSpeedMultiplier = state.speedMultiplier;
       state.isPlaying = true;
       cometAngle = -0.7; // approaching perihelion near Sun
       cometOrbitLine.visible = true;
@@ -447,10 +455,12 @@ export function createSpaceEventsController({
         '얼음 덩어리 혜성이 태양 가까이 날아오며 긴 꼬리를 만들었어요! 꼬리는 항상 태양의 반대쪽을 향하고, 하늘엔 별똥별이 떨어져요!'
       );
     } else if (eventType === 'alignment') {
-      state.isPlaying = false;
+      savedSpeedMultiplier = state.speedMultiplier;
+      state.isPlaying = true;
+      state.speedMultiplier = 0.15;
       for (const entry of bodyEntries.values()) {
         if (entry.data.type === 'planet') {
-          alignBodyToWorldX(entry);
+          alignBodyToWorldX(entry, -0.05);
         }
       }
       controls.target.set(42, 0, 0);
@@ -458,121 +468,60 @@ export function createSpaceEventsController({
 
       showBanner(
         '🪐 행성 일렬 정렬 (행성 직렬)',
-        '태양계 8개 행성이 아주 드물게 한 줄로 나란히 줄을 섰어요! 수성부터 해왕성까지 차례대로 살펴보세요.'
+        '태양계 8개 행성이 한 줄로 나란히 스쳐 지나가는 순간이에요! 안쪽 행성이 더 빠르게 움직여 곧 흩어집니다.'
       );
     } else if (eventType === 'moon-probe' || eventType === 'mars-probe') {
       savedSpeedMultiplier = state.speedMultiplier;
       state.isPlaying = true;
-      state.speedMultiplier = eventType === 'moon-probe' ? 0.5 : 1;
       missionProgress = 0;
       missionOrbitAngle = 0;
       flownPoints.length = 0;
-      probeGroup.visible = true;
-      trailLine.visible = true;
-      flownLine.visible = true;
-      beaconGroup.visible = true;
+      hasPrevEarthForProbe = false;
+      probeGroup.visible = false;
+      trailLine.visible = false;
+      flownLine.visible = false;
+      beaconGroup.visible = false;
 
       if (eventType === 'moon-probe') {
-        alignBodyToWorldX(earthEntry, 0);
-        alignBodyToWorldX(moonEntry, 0.2);
+        state.speedMultiplier = 2.0;
+        if (earthEntry.nodeGroup) earthEntry.nodeGroup.rotation.y = 0;
+        if (earthEntry.inclinationGroup) earthEntry.inclinationGroup.rotation.z = 0;
+        if (earthEntry.perihelionGroup) earthEntry.perihelionGroup.rotation.y = 0;
+        if (moonEntry.nodeGroup) moonEntry.nodeGroup.rotation.y = 0;
+        if (moonEntry.inclinationGroup) moonEntry.inclinationGroup.rotation.z = 0;
+        if (moonEntry.perihelionGroup) moonEntry.perihelionGroup.rotation.y = 0;
 
-        const duration = 7.5;
-        const speed = state.speedMultiplier;
-        // Simulate Moon's exact future local angle after `duration` seconds
-        let simMoonAngle = moonEntry.angle;
-        const me = moonEntry.data.eccentricity || 0;
-        const steps = 120;
-        const stepDt = duration / steps;
-        for (let i = 0; i < steps; i++) {
-          const kf = 1 / Math.max(0.4, 1 - me * Math.cos(simMoonAngle));
-          simMoonAngle += moonEntry.data.orbitSpeed * stepDt * 0.25 * speed * kf;
-        }
-        const mDist = moonEntry.data.kidDistance;
-        const mB = Math.sqrt(1 - me * me);
-        const arrivalLocal = new THREE.Vector3(
-          (Math.cos(simMoonAngle) - me) * mDist,
-          0,
-          Math.sin(simMoonAngle) * mDist * mB
-        );
-        const startLocal = new THREE.Vector3(0, 0, 0);
-
-        missionData = {
-          type: 'moon',
-          duration,
-          startLocal,
-          arrivalLocal,
-          startAngle: moonEntry.angle,
-          endAngle: simMoonAngle,
-          targetRadius: mDist
-        };
+        missionData = { type: 'moon', phase: 'waiting-window', duration: 7.5 };
 
         const earthPos = getBodyWorldPos('earth');
+        prevEarthPosForProbe.copy(earthPos);
+        hasPrevEarthForProbe = true;
         controls.target.copy(earthPos);
         camera.position.copy(earthPos).add(new THREE.Vector3(0, 8.5, 11.5));
 
         showBanner(
-          '🚀 달 탐사선 발사! (공전 중 랑데부)',
-          '지구도 태양을 돌고, 달도 지구를 돌아요! 달의 현재 위치가 아니라 "미래에 만날 위치(노란 원)"를 향해 곡선으로 날아가요!',
+          '🚀 달 탐사선 발사 대기 중...',
+          '⏳ 지구와 달이 공전하며 발사하기 가장 좋은 위치(발사 창)가 될 때까지 기다리고 있어요! (화면은 자유롭게 돌릴 수 있어요)',
           true
         );
       } else {
-        alignBodyToWorldX(earthEntry, 0);
+        state.speedMultiplier = 18;
+        if (earthEntry.nodeGroup) earthEntry.nodeGroup.rotation.y = 0;
+        if (earthEntry.inclinationGroup) earthEntry.inclinationGroup.rotation.z = 0;
+        if (earthEntry.perihelionGroup) earthEntry.perihelionGroup.rotation.y = 0;
         const marsEntry = bodyEntries.get('mars');
-        // Mars starts slightly behind Earth (-0.25 rad) and catches up to future rendezvous
-        alignBodyToWorldX(marsEntry, -0.25);
+        if (marsEntry.nodeGroup) marsEntry.nodeGroup.rotation.y = 0;
+        if (marsEntry.inclinationGroup) marsEntry.inclinationGroup.rotation.z = 0;
+        if (marsEntry.perihelionGroup) marsEntry.perihelionGroup.rotation.y = 0;
 
-        const duration = 12;
-        const speed = state.speedMultiplier;
-        let simEarthAngle = earthEntry.angle;
-        let simMarsAngle = marsEntry.angle;
-        const ee = earthEntry.data.eccentricity || 0;
-        const me = marsEntry.data.eccentricity || 0;
-        const steps = 120;
-        const stepDt = duration / steps;
-        for (let i = 0; i < steps; i++) {
-          const ekf = 1 / Math.max(0.4, 1 - ee * Math.cos(simEarthAngle));
-          simEarthAngle += earthEntry.data.orbitSpeed * stepDt * 0.25 * speed * ekf;
-          const mkf = 1 / Math.max(0.4, 1 - me * Math.cos(simMarsAngle));
-          simMarsAngle += marsEntry.data.orbitSpeed * stepDt * 0.25 * speed * mkf;
-        }
+        missionData = { type: 'mars', phase: 'waiting-window', duration: 12 };
 
-        const eDist = earthEntry.data.kidDistance;
-        const mDist = marsEntry.data.kidDistance;
-        const mB = Math.sqrt(1 - me * me);
-        const arrivalWorld = new THREE.Vector3(
-          (Math.cos(simMarsAngle) - me) * mDist,
-          0,
-          Math.sin(simMarsAngle) * mDist * mB
-        );
-
-        // Pre-build sun-centered spiral transfer path from Earth's launch point to Mars's future point
-        const plannedPts = [];
-        for (let i = 0; i <= 80; i++) {
-          const u = i / 80;
-          const r = THREE.MathUtils.lerp(eDist * (1 - ee), arrivalWorld.length(), u);
-          const ang = THREE.MathUtils.lerp(0, Math.atan2(arrivalWorld.z, arrivalWorld.x), u);
-          const yArc = Math.sin(u * Math.PI) * 2.5;
-          plannedPts.push(new THREE.Vector3(Math.cos(ang) * r, yArc, Math.sin(ang) * r));
-        }
-        trailLine.geometry.dispose();
-        trailLine.geometry = new THREE.BufferGeometry().setFromPoints(plannedPts);
-        beaconGroup.position.copy(arrivalWorld);
-
-        missionData = {
-          type: 'mars',
-          duration,
-          startR: eDist * (1 - ee),
-          endR: arrivalWorld.length(),
-          endAng: Math.atan2(arrivalWorld.z, arrivalWorld.x),
-          arrivalWorld
-        };
-
-        controls.target.set(0, 0, 20);
-        camera.position.set(-18, 48, 62);
+        controls.target.set(0, 0, 0);
+        camera.position.set(0, 62, 105);
 
         showBanner(
-          '🛰️ 화성 탐사선 발사! (호만 전이 궤도)',
-          '지구와 화성이 각자 속도로 공전하고 있어요! 화성이 앞으로 도착할 미래 위치(노란 원)를 계산해 둥근 전이 궤도로 날아가요!',
+          '🛰️ 화성 탐사선 발사 창 대기 중...',
+          '⏳ 지구와 화성이 계속 공전하고 있어요! 화성으로 가기 가장 좋은 발사 각도가 맞춰지면 자동으로 발사됩니다. (화면 자유 회전 가능)',
           true
         );
       }
@@ -581,14 +530,11 @@ export function createSpaceEventsController({
 
   function exitEvent() {
     if (!activeEvent) return;
-    const wasProbe = activeEvent === 'moon-probe' || activeEvent === 'mars-probe';
     activeEvent = null;
     restoreSolarSystemState();
     bannerEl.classList.add('hidden');
     state.isPlaying = savedPlayState;
-    if (wasProbe) {
-      state.speedMultiplier = savedSpeedMultiplier;
-    }
+    state.speedMultiplier = savedSpeedMultiplier;
     if (savedScaleMode !== state.scaleMode) {
       applyScaleMode(savedScaleMode);
     } else {
@@ -625,9 +571,7 @@ export function createSpaceEventsController({
         const earthPos = getBodyWorldPos('earth');
         const dir = worldPos.clone().sub(earthPos).normalize();
         camera.position.copy(earthPos);
-        controls.target.lerp(earthPos.clone().addScaledVector(dir, 0.35), 0.08);
-      } else {
-        controls.target.lerp(worldPos, 0.08);
+        controls.target.copy(earthPos).addScaledVector(dir, 0.35);
       }
     }
   }
@@ -658,8 +602,112 @@ export function createSpaceEventsController({
     if (!missionData) return;
     const isMoon = missionData.type === 'moon';
     const targetId = isMoon ? 'moon' : 'mars';
+    const earthEntry = bodyEntries.get('earth');
+    const targetEntry = bodyEntries.get(targetId);
     const earthPos = getBodyWorldPos('earth', tempVec);
     const targetPos = getBodyWorldPos(targetId, tempVec2);
+
+    // Move camera along with Earth (without locking angle/zoom) during moon mission
+    if (isMoon && !earthViewpoint) {
+      if (hasPrevEarthForProbe) {
+        const delta = earthPos.clone().sub(prevEarthPosForProbe);
+        camera.position.add(delta);
+        controls.target.add(delta);
+      }
+      prevEarthPosForProbe.copy(earthPos);
+      hasPrevEarthForProbe = true;
+    }
+
+    // Phase 1: Wait in real time while planets orbit into the optimal launch window
+    if (missionData.phase === 'waiting-window') {
+      if (isMoon) {
+        const normMoon = ((targetEntry.angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        if (normMoon >= 0.1 && normMoon <= 0.55) {
+          state.speedMultiplier = 0.5;
+          const duration = missionData.duration;
+          let simMoonAngle = targetEntry.angle;
+          const me = targetEntry.data.eccentricity || 0;
+          const steps = 120;
+          const stepDt = duration / steps;
+          for (let i = 0; i < steps; i++) {
+            const kf = 1 / Math.max(0.4, 1 - me * Math.cos(simMoonAngle));
+            simMoonAngle += targetEntry.data.orbitSpeed * stepDt * 0.25 * 0.5 * kf;
+          }
+          const mDist = targetEntry.data.kidDistance;
+          const mB = Math.sqrt(1 - me * me);
+          missionData.arrivalLocal = new THREE.Vector3(
+            (Math.cos(simMoonAngle) - me) * mDist,
+            0,
+            Math.sin(simMoonAngle) * mDist * mB
+          );
+          missionData.startAngle = targetEntry.angle;
+          missionData.endAngle = simMoonAngle;
+          missionData.targetRadius = mDist;
+          missionData.phase = 'flying';
+
+          probeGroup.visible = true;
+          trailLine.visible = true;
+          flownLine.visible = true;
+          beaconGroup.visible = true;
+          titleEl.textContent = '🚀 달 탐사선 발사! (공전 중 랑데부)';
+        }
+        return;
+      } else {
+        const eAng = Math.atan2(earthPos.z, earthPos.x);
+        const mAng = Math.atan2(targetPos.z, targetPos.x);
+        const diff = Math.atan2(Math.sin(mAng - eAng), Math.cos(mAng - eAng));
+        // Optimal Hohmann-like launch window: Mars slightly behind Earth (-0.38 to -0.14 rad)
+        if (diff >= -0.38 && diff <= -0.14) {
+          state.speedMultiplier = 1;
+          const duration = missionData.duration;
+          let simMarsAngle = targetEntry.angle;
+          const me = targetEntry.data.eccentricity || 0;
+          const steps = 120;
+          const stepDt = duration / steps;
+          for (let i = 0; i < steps; i++) {
+            const mkf = 1 / Math.max(0.4, 1 - me * Math.cos(simMarsAngle));
+            simMarsAngle += targetEntry.data.orbitSpeed * stepDt * 0.25 * 1 * mkf;
+          }
+          const mDist = targetEntry.data.kidDistance;
+          const mB = Math.sqrt(1 - me * me);
+          const arrivalWorld = new THREE.Vector3(
+            (Math.cos(simMarsAngle) - me) * mDist,
+            0,
+            Math.sin(simMarsAngle) * mDist * mB
+          );
+          let endAng = Math.atan2(arrivalWorld.z, arrivalWorld.x);
+          // Ensure forward counter-clockwise wrap from eAng to endAng
+          while (endAng < eAng) endAng += Math.PI * 2;
+
+          const startR = earthPos.length();
+          const endR = arrivalWorld.length();
+          const plannedPts = [];
+          for (let i = 0; i <= 80; i++) {
+            const u = i / 80;
+            const r = THREE.MathUtils.lerp(startR, endR, u);
+            const ang = THREE.MathUtils.lerp(eAng, endAng, u);
+            plannedPts.push(new THREE.Vector3(Math.cos(ang) * r, Math.sin(u * Math.PI) * 2.5, Math.sin(ang) * r));
+          }
+          trailLine.geometry.dispose();
+          trailLine.geometry = new THREE.BufferGeometry().setFromPoints(plannedPts);
+          beaconGroup.position.copy(arrivalWorld);
+
+          missionData.startR = startR;
+          missionData.endR = endR;
+          missionData.startAng = eAng;
+          missionData.endAng = endAng;
+          missionData.arrivalWorld = arrivalWorld;
+          missionData.phase = 'flying';
+
+          probeGroup.visible = true;
+          trailLine.visible = true;
+          flownLine.visible = true;
+          beaconGroup.visible = true;
+          titleEl.textContent = '🛰️ 화성 탐사선 발사! (호만 전이 궤도)';
+        }
+        return;
+      }
+    }
 
     if (isMoon) {
       // Update predicted rendezvous beacon in Earth's moving frame
@@ -671,7 +719,7 @@ export function createSpaceEventsController({
       for (let i = 0; i <= 50; i++) {
         const u = i / 50;
         const r = THREE.MathUtils.lerp(1.35, missionData.targetRadius, u);
-        const ang = THREE.MathUtils.lerp(0.2, missionData.endAngle, u);
+        const ang = THREE.MathUtils.lerp(missionData.startAngle, missionData.endAngle, u);
         plannedPts.push(
           earthPos.clone().add(new THREE.Vector3(Math.cos(ang) * r, Math.sin(u * Math.PI) * 1.1, Math.sin(ang) * r))
         );
@@ -689,13 +737,13 @@ export function createSpaceEventsController({
       const getPosAt = (u) => {
         if (isMoon) {
           const r = THREE.MathUtils.lerp(1.35, missionData.targetRadius, u);
-          const ang = THREE.MathUtils.lerp(0.2, missionData.endAngle, u);
+          const ang = THREE.MathUtils.lerp(missionData.startAngle, missionData.endAngle, u);
           return earthPos
             .clone()
             .add(new THREE.Vector3(Math.cos(ang) * r, Math.sin(u * Math.PI) * 1.1, Math.sin(ang) * r));
         }
         const r = THREE.MathUtils.lerp(missionData.startR, missionData.endR, u);
-        const ang = THREE.MathUtils.lerp(0, missionData.endAng, u);
+        const ang = THREE.MathUtils.lerp(missionData.startAng, missionData.endAng, u);
         return new THREE.Vector3(Math.cos(ang) * r, Math.sin(u * Math.PI) * 2.5, Math.sin(ang) * r);
       };
 
@@ -715,7 +763,7 @@ export function createSpaceEventsController({
       if (missionProgress < 0.35) {
         descEl.textContent = isMoon
           ? '🚀 1단계: 지구도 달도 계속 도는 중! 달이 앞으로 올 미래 위치(노란 원)를 향해 출발했어요!'
-          : '🛰️ 1단계: 화성보다 먼저 출발! 지구가 안쪽에서 더 빨리 돌고, 탐사선은 둥근 호만 궤도로 날아가요!';
+          : '🛰️ 1단계: 발사 창 포착! 지구가 안쪽에서 더 빨리 돌고, 탐사선은 둥근 호만 궤도로 날아가요!';
       } else if (missionProgress < 0.85) {
         descEl.textContent = isMoon
           ? '🌀 2단계: 지구가 움직이는 동안 달의 공전 궤도를 따라 휘어지며 접근 중이에요!'
@@ -729,12 +777,7 @@ export function createSpaceEventsController({
       if (earthViewpoint) {
         const dir = pos.clone().sub(earthPos).normalize();
         camera.position.copy(earthPos);
-        controls.target.lerp(earthPos.clone().addScaledVector(dir, 0.35), 0.12);
-      } else if (isMoon) {
-        controls.target.lerp(earthPos, 0.1);
-        camera.position.lerp(earthPos.clone().add(new THREE.Vector3(0, 8.5, 11.5)), 0.08);
-      } else {
-        controls.target.lerp(pos, 0.06);
+        controls.target.copy(earthPos).addScaledVector(dir, 0.35);
       }
     } else {
       // Orbit around destination while destination continues orbiting!
@@ -753,9 +796,7 @@ export function createSpaceEventsController({
       if (earthViewpoint) {
         const dir = targetPos.clone().sub(earthPos).normalize();
         camera.position.copy(earthPos);
-        controls.target.lerp(earthPos.clone().addScaledVector(dir, 0.35), 0.08);
-      } else {
-        controls.target.lerp(targetPos, 0.08);
+        controls.target.copy(earthPos).addScaledVector(dir, 0.35);
       }
     }
   }
