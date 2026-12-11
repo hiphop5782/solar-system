@@ -209,6 +209,7 @@ export function createSpaceEventsController({
   cometContainer.add(cometOrbitLine);
 
   const cometGroup = new THREE.Group();
+  cometGroup.visible = false;
   cometContainer.add(cometGroup);
 
   const nucleus = new THREE.Mesh(
@@ -651,6 +652,7 @@ export function createSpaceEventsController({
     }
 
     cometOrbitLine.visible = false;
+    cometGroup.visible = false;
     probeGroup.visible = false;
     voyagerGroup.visible = false;
     voyagerPlannedLine.visible = false;
@@ -756,6 +758,7 @@ export function createSpaceEventsController({
       state.isPlaying = true;
       cometAngle = -0.7; // approaching perihelion near Sun
       cometOrbitLine.visible = true;
+      cometGroup.visible = true;
       updateComet(0);
       const cometWorld = new THREE.Vector3();
       cometGroup.getWorldPosition(cometWorld);
@@ -918,6 +921,7 @@ export function createSpaceEventsController({
   }
 
   function updateComet(dt) {
+    if (!cometGroup.visible) return;
     if (state.isPlaying) {
       const kepler = 1 / Math.max(0.3, 1 - COMET_E * Math.cos(cometAngle));
       cometAngle += dt * 0.25 * state.speedMultiplier * kepler;
