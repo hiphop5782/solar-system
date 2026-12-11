@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=36';
-import { CONSTELLATIONS } from './data/constellations.js?v=36';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS } from './data/countries.js?v=38';
-import { createSpaceEventsController } from './events.js?v=36';
+import { CELESTIAL_BODIES } from './data/planets.js?v=39';
+import { CONSTELLATIONS } from './data/constellations.js?v=39';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS } from './data/countries.js?v=39';
+import { createSpaceEventsController } from './events.js?v=39';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -690,6 +690,7 @@ function enterEarthSkyView(initialConstellationId = 'big-dipper') {
 
   planetDockEl.classList.add('hidden');
   skyPanel.classList.remove('hidden');
+  setSkyPanelCollapsed(false);
 
   controls.minDistance = 0.05;
   controls.maxDistance = 0.6;
@@ -715,6 +716,7 @@ function exitEarthSkyView() {
 
   document.getElementById('btn-earth-sky').classList.remove('active');
   skyPanel.classList.add('hidden');
+  btnShowSkyPanel?.classList.add('hidden');
   planetDockEl.classList.remove('hidden');
 
   controls.minDistance = 0.4;
@@ -725,7 +727,28 @@ function exitEarthSkyView() {
 const globePanel = document.getElementById('globe-panel');
 const globeDescEl = document.getElementById('globe-desc');
 const globeCitiesEl = document.getElementById('globe-cities');
+const btnShowGlobePanel = document.getElementById('btn-show-globe-panel');
+const btnCollapseGlobe = document.getElementById('btn-collapse-globe');
+const btnShowSkyPanel = document.getElementById('btn-show-sky-panel');
+const btnCollapseSky = document.getElementById('btn-collapse-sky');
 const btnGlobeSpin = document.getElementById('btn-globe-spin');
+
+function setGlobePanelCollapsed(collapsed) {
+  if (!globePanel) return;
+  globePanel.classList.toggle('collapsed', collapsed);
+  btnShowGlobePanel?.classList.toggle('hidden', !collapsed || !state.earthGlobeMode);
+}
+
+function setSkyPanelCollapsed(collapsed) {
+  if (!skyPanel) return;
+  skyPanel.classList.toggle('collapsed', collapsed);
+  btnShowSkyPanel?.classList.toggle('hidden', !collapsed || !state.earthSkyMode);
+}
+
+btnCollapseGlobe?.addEventListener('click', () => setGlobePanelCollapsed(true));
+btnShowGlobePanel?.addEventListener('click', () => setGlobePanelCollapsed(false));
+btnCollapseSky?.addEventListener('click', () => setSkyPanelCollapsed(true));
+btnShowSkyPanel?.addEventListener('click', () => setSkyPanelCollapsed(false));
 const btnGlobeClouds = document.getElementById('btn-globe-clouds');
 const btnGlobeAxis = document.getElementById('btn-globe-axis');
 
@@ -938,6 +961,7 @@ function initStandaloneGlobe() {
       const curDist = THREE.MathUtils.clamp(camera.position.length(), GLOBE_RADIUS * 1.38, GLOBE_RADIUS * 4.5);
       controls.target.set(0, 0, 0);
       camera.position.copy(dir.multiplyScalar(curDist));
+      setGlobePanelCollapsed(false);
     });
 
     const labelObj = new THREE.CSS2DObject(pinBtn);
@@ -999,6 +1023,7 @@ function enterEarthGlobeMode() {
 
   planetDockEl.classList.add('hidden');
   globePanel?.classList.remove('hidden');
+  setGlobePanelCollapsed(true);
   if (globeCitiesEl) {
     globeCitiesEl.innerHTML = '';
     globeCitiesEl.classList.add('hidden');
@@ -1023,6 +1048,7 @@ function exitEarthGlobeMode() {
   btnPlayPause.textContent = state.isPlaying ? '⏸️ 멈춤' : '▶️ 재생';
 
   globePanel?.classList.add('hidden');
+  btnShowGlobePanel?.classList.add('hidden');
   planetDockEl.classList.remove('hidden');
 
   controls.minDistance = 0.4;

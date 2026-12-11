@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=38" />
+  <link rel="stylesheet" href="styles.css?v=39" />
   <script type="importmap">
     {
       "imports": {
@@ -139,18 +139,25 @@
   <aside id="sky-panel" class="sky-panel hidden" aria-live="polite">
     <div class="sky-panel-header">
       <h3>🌍 지구에서 바라본 밤하늘</h3>
-      <button id="btn-exit-sky" class="pill-btn active">🌌 태양계로 돌아가기</button>
+      <div class="sky-panel-actions">
+        <button id="btn-collapse-sky" class="pill-btn" type="button">▾ 접기</button>
+        <button id="btn-exit-sky" class="pill-btn active">🌌 태양계로 돌아가기</button>
+      </div>
     </div>
     <p id="sky-desc" class="sky-desc">드래그해서 밤하늘을 빙글빙글 둘러보거나, 아래 별자리 버튼을 눌러 찾아보세요!</p>
     <div id="sky-countries" class="country-buttons"></div>
     <div id="constellation-buttons" class="constellation-buttons"></div>
   </aside>
+  <button id="btn-show-sky-panel" class="bottom-peek-btn hidden" type="button">▲ 별자리·나라 보기</button>
 
   <!-- Earth Globe Detail Panel -->
-  <aside id="globe-panel" class="sky-panel hidden" aria-live="polite">
+  <aside id="globe-panel" class="sky-panel hidden collapsed" aria-live="polite">
     <div class="sky-panel-header">
       <h3>🌍 지구본 자세히 보기</h3>
-      <button id="btn-exit-globe" class="pill-btn active" type="button">🌌 태양계로 돌아가기</button>
+      <div class="sky-panel-actions">
+        <button id="btn-collapse-globe" class="pill-btn" type="button">▾ 접기</button>
+        <button id="btn-exit-globe" class="pill-btn active" type="button">🌌 태양계로 돌아가기</button>
+      </div>
     </div>
     <p id="globe-desc" class="sky-desc">손가락이나 마우스로 지구를 빙글빙글 돌려보고, 나라 핀을 눌러보세요!</p>
     <div id="globe-cities" class="globe-cities hidden"></div>
@@ -160,6 +167,7 @@
       <button id="btn-globe-axis" class="constellation-btn active" type="button">🧭 자전축·적도</button>
     </div>
   </aside>
+  <button id="btn-show-globe-panel" class="bottom-peek-btn hidden" type="button">▲ 지구본 설명·도구</button>
 
   <!-- Active Space Event Banner -->
   <div id="event-banner" class="event-banner hidden" aria-live="polite">
@@ -194,6 +202,6 @@
     <div id="planet-buttons" class="planet-buttons"></div>
   </nav>
 
-  <script type="module" src="src/main.js?v=38"></script>
+  <script type="module" src="src/main.js?v=39"></script>
 </body>
 </html>
