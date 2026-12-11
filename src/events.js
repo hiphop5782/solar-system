@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 
 function createCometGlowTexture() {
   const canvas = document.createElement('canvas');
@@ -323,19 +324,43 @@ export function createSpaceEventsController({
 
   const horizonGroup = new THREE.Group();
   const horizonGround = new THREE.Mesh(
-    new THREE.CircleGeometry(2.5, 48),
+    new THREE.CircleGeometry(3.2, 48),
     new THREE.MeshBasicMaterial({
       color: 0x166534,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.92
+      opacity: 0.94
     })
   );
   horizonGround.rotation.x = -Math.PI / 2;
-  horizonGround.position.y = -0.18;
+  horizonGround.position.y = -0.22;
   horizonGroup.add(horizonGround);
+
+  // 동 / 남 / 서 나침반 표지판 (지평선 테두리에 배치)
+  function makeCompassLabel(text, x, z) {
+    const div = document.createElement('div');
+    div.className = 'planet-label';
+    div.style.fontSize = '14px';
+    div.style.padding = '3px 10px';
+    div.style.pointerEvents = 'none';
+    div.textContent = text;
+    const obj = new CSS2DObject(div);
+    obj.position.set(x, -0.05, z);
+    horizonGroup.add(obj);
+    return obj;
+  }
+  const eastLabelObj = makeCompassLabel('🌅 동쪽 (해 뜨는 곳)', 2.4, 0.2);
+  const southLabelObj = makeCompassLabel('☀️ 남쪽 하늘', 0, 2.5);
+  const westLabelObj = makeCompassLabel('🌇 서쪽 (해 지는 곳)', -2.4, 0.2);
+  const compassLabels = [eastLabelObj, southLabelObj, westLabelObj];
+  compassLabels.forEach((l) => (l.visible = false));
+
   horizonGroup.visible = false;
   scene.add(horizonGroup);
+
+  const horizonBasis = new THREE.Matrix4();
+  const prevNormalForDayNight = new THREE.Vector3();
+  let hasPrevNormalForDayNight = false;
 
   const dayNightSkyTint = new THREE.Mesh(
     new THREE.SphereGeometry(6.0, 24, 24),
@@ -417,7 +442,29 @@ export function createSpaceEventsController({
       }
       personMarker.visible = false;
       horizonGroup.visible = true;
-      updateDayNight(0);
+      compassLabels.forEach((l) => (l.visible = true));
+
+      const earthPosNow = getBodyWorldPos('earth', tempVec);
+      const personWorld = new THREE.Vector3();
+      personMarker.getWorldPosition(personWorld);
+      const normal = personWorld.sub(earthPosNow).normalize();
+      const north = new THREE.Vector3(0, 1, 0);
+      const eastDir = new THREE.Vector3().crossVectors(north, normal).normalize();
+      const southDir = new THREE.Vector3().crossVectors(eastDir, normal).normalize();
+
+      camera.up.copy(normal);
+      camera.position.copy(earthPosNow);
+      // 남쪽 하늘을 정면으로 바라보면 왼쪽이 동쪽(해 뜨는 곳), 오른쪽이 서쪽(해 지는 곳)이 됨
+      controls.target
+        .copy(earthPosNow)
+        .addScaledVector(southDir, 0.32)
+        .addScaledVector(normal, 0.14);
+      controls.minDistance = 0.05;
+      controls.maxDistance = 0.8;
+      prevNormalForDayNight.copy(normal);
+      hasPrevNormalForDayNight = true;
+
+      updateDayNight();
       return;
     }
 
@@ -479,6 +526,8 @@ export function createSpaceEventsController({
       personMarker.visible = true;
       camera.up.set(0, 1, 0);
       horizonGroup.visible = false;
+      compassLabels.forEach((l) => (l.visible = false));
+      hasPrevNormalForDayNight = false;
       controls.target.copy(earthPos);
       camera.position.copy(earthPos).add(new THREE.Vector3(-0.95, 0.55, 1.35));
     }
@@ -513,6 +562,8 @@ export function createSpaceEventsController({
     viewpointBtn.textContent = '🌍 지구 시점';
     personMarker.visible = false;
     horizonGroup.visible = false;
+    compassLabels.forEach((l) => (l.visible = false));
+    hasPrevNormalForDayNight = false;
 
     for (const entry of bodyEntries.values()) {
       if (entry.nodeGroup) {
@@ -762,7 +813,7 @@ export function createSpaceEventsController({
       state.isPlaying = true;
       state.speedMultiplier = 0.45;
       alignBodyToWorldX(earthEntry, 0);
-      earthEntry.mesh.rotation.y = -Math.PI * 0.55; // 일출 직전부터 시작
+      earthEntry.mesh.rotation.y = Math.PI * 0.42; // 동쪽 일출 직전부터 시작
       personMarker.visible = true;
 
       const earthPos = getBodyWorldPos('earth');
@@ -1108,34 +1159,37 @@ export function createSpaceEventsController({
     // Determine morning vs evening using cross product with Earth's north pole
     const north = new THREE.Vector3(0, 1, 0);
     const eastDir = new THREE.Vector3().crossVectors(north, normal).normalize();
+    const southDir = new THREE.Vector3().crossVectors(eastDir, normal).normalize();
     const isMorningSide = eastDir.dot(toSun) > 0;
 
     if (sunElevation > 0.25) {
-      titleEl.textContent = '☀️ 낮 (해가 높이 떴어요!)';
+      titleEl.textContent = '☀️ 낮 (남쪽 하늘 높이 떴어요!)';
       descEl.textContent = earthViewpoint
-        ? '지구가 돌아서 우리가 서 있는 땅이 태양을 마주 보고 있어요. 환한 낮이에요!'
+        ? '지구가 돌아서 태양이 동쪽에서 남쪽 하늘 위로 높이 떠올랐어요. 환한 낮이에요!'
         : '지구 위의 노란 사람이 햇빛을 정면으로 받고 있어요. 지금 이 곳은 환한 낮이에요!';
     } else if (sunElevation > -0.15) {
       if (isMorningSide) {
         titleEl.textContent = '🌅 아침 (동쪽에서 해가 떠요!)';
         descEl.textContent =
-          '지구가 동쪽으로 돌면서 어두웠던 땅에 태양이 떠오르고 있어요. 아침이 되었어요!';
+          '왼쪽 "🌅 동쪽" 지평선 위로 태양이 떠오르고 있어요! 지구가 회전하면서 해가 올라와요.';
       } else {
         titleEl.textContent = '🌇 저녁 (서쪽으로 해가 져요!)';
         descEl.textContent =
-          '지구가 계속 돌면서 태양이 서쪽 지평선 아래로 내려가고 있어요. 곧 밤이 와요!';
+          '오른쪽 "🌇 서쪽" 지평선 아래로 태양이 내려가고 있어요! 곧 밤이 찾아옵니다.';
       }
     } else {
       titleEl.textContent = '🌙 밤 (별이 반짝여요!)';
       descEl.textContent = earthViewpoint
-        ? '지구가 반 바퀴 돌아서 태양 반대쪽을 보고 있어요. 해가 지고 캄캄한 밤하늘이 펼쳐졌어요!'
+        ? '해가 서쪽으로 지고 지구가 태양 반대쪽을 보고 있어요. 캄캄한 밤하늘에 별이 반짝여요!'
         : '노란 사람이 지구의 어두운 그림자 쪽으로 들어갔어요. 지금 이 곳은 밤이에요!';
     }
 
     if (earthViewpoint) {
       horizonGroup.visible = true;
+      compassLabels.forEach((l) => (l.visible = true));
       horizonGroup.position.copy(earthPos);
-      horizonGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
+      horizonBasis.makeBasis(eastDir, normal, southDir);
+      horizonGroup.quaternion.setFromRotationMatrix(horizonBasis);
 
       // Subtle blue sky tint during daytime, transparent at night so stars shine
       dayNightSkyTint.material.opacity = THREE.MathUtils.clamp((sunElevation + 0.1) * 0.45, 0, 0.42);
@@ -1145,17 +1199,19 @@ export function createSpaceEventsController({
         dayNightSkyTint.material.color.setHex(0x38bdf8); // 낮 하늘빛
       }
 
-      camera.up.copy(normal);
-      camera.position.copy(earthPos);
-      // Look toward the Sun's azimuth along the horizon plane
-      const sunOnHorizon = toSun.clone().addScaledVector(normal, -sunElevation);
-      if (sunOnHorizon.lengthSq() < 0.001) sunOnHorizon.copy(eastDir);
-      sunOnHorizon.normalize();
-      controls.target.copy(earthPos).addScaledVector(sunOnHorizon, 0.35).addScaledVector(normal, 0.06);
-      controls.minDistance = 0.05;
-      controls.maxDistance = 0.8;
+      // Keep camera attached to rotating ground (not chasing the Sun) so East->South->West motion is clear
+      if (hasPrevNormalForDayNight) {
+        const spinQuat = new THREE.Quaternion().setFromUnitVectors(prevNormalForDayNight, normal);
+        const lookVec = controls.target.clone().sub(camera.position).applyQuaternion(spinQuat);
+        camera.up.copy(normal);
+        camera.position.copy(earthPos);
+        controls.target.copy(earthPos).add(lookVec);
+      }
+      prevNormalForDayNight.copy(normal);
+      hasPrevNormalForDayNight = true;
     } else {
       horizonGroup.visible = false;
+      compassLabels.forEach((l) => (l.visible = false));
     }
   }
 
