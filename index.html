@@ -52,6 +52,8 @@
       <div class="control-group" role="group" aria-label="화면 표시">
         <button id="btn-toggle-orbits" class="pill-btn active" title="행성이 도는 길 보이기">⭕ 길</button>
         <button id="btn-toggle-labels" class="pill-btn active" title="행성 이름표 보이기">🏷️ 이름</button>
+        <button id="btn-toggle-constellations" class="pill-btn active" title="밤하늘 별자리 보이기">⭐ 별자리</button>
+        <button id="btn-earth-sky" class="pill-btn" title="지구에서 밤하늘 별자리 바라보기">🔭 지구 하늘</button>
         <button id="btn-overview" class="pill-btn" title="태양계 전체 보기">🌌 전체보기</button>
       </div>
     </div>
@@ -96,6 +98,16 @@
   <div id="scale-hint" class="scale-hint hidden">
     🔭 <strong>실제 비율 모드!</strong> 우주는 정말 넓어서 행성이 아주 작게 보여요. 아래 버튼을 눌러 행성으로 날아가 보세요!
   </div>
+
+  <!-- Earth Sky Constellation Panel -->
+  <aside id="sky-panel" class="sky-panel hidden" aria-live="polite">
+    <div class="sky-panel-header">
+      <h3>🌍 지구에서 바라본 밤하늘</h3>
+      <button id="btn-exit-sky" class="pill-btn active">🌌 태양계로 돌아가기</button>
+    </div>
+    <p id="sky-desc" class="sky-desc">드래그해서 밤하늘을 빙글빙글 둘러보거나, 아래 별자리 버튼을 눌러 찾아보세요!</p>
+    <div id="constellation-buttons" class="constellation-buttons"></div>
+  </aside>
 
   <!-- Bottom Planet Selector Dock -->
   <nav class="planet-dock" aria-label="행성 선택">

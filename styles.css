@@ -61,6 +61,27 @@ body {
   color: var(--accent);
 }
 
+.constellation-label {
+  font-family: 'Jua', sans-serif;
+  font-size: 13px;
+  color: #dbeafe;
+  background: rgba(15, 23, 52, 0.65);
+  border: 1px solid rgba(147, 197, 253, 0.4);
+  padding: 2px 9px;
+  border-radius: 999px;
+  pointer-events: auto;
+  cursor: pointer;
+  white-space: nowrap;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.constellation-label:hover {
+  transform: scale(1.1);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 /* Top HUD */
 .hud-top {
   position: fixed;
@@ -298,6 +319,77 @@ body {
   display: none;
 }
 
+/* Earth Sky Constellation Panel */
+.sky-panel {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  width: min(760px, calc(100vw - 24px));
+  background: rgba(10, 17, 38, 0.86);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(147, 197, 253, 0.35);
+  border-radius: 22px;
+  padding: 12px 16px;
+  box-shadow: var(--shadow-glow);
+}
+
+.sky-panel.hidden {
+  display: none;
+}
+
+.sky-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.sky-panel-header h3 {
+  font-family: 'Jua', sans-serif;
+  font-size: 18px;
+  font-weight: 400;
+  color: var(--accent);
+}
+
+.sky-desc {
+  font-size: 13px;
+  color: var(--text-main);
+  margin-bottom: 10px;
+  line-height: 1.45;
+}
+
+.constellation-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.constellation-btn {
+  border: 1px solid rgba(147, 197, 253, 0.32);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e0f2fe;
+  font-family: 'Jua', sans-serif;
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.15s;
+}
+
+.constellation-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  transform: translateY(-2px);
+}
+
+.constellation-btn.active {
+  background: rgba(255, 209, 102, 0.22);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 /* Bottom Planet Dock */
 .planet-dock {
   position: fixed;
@@ -313,6 +405,10 @@ body {
   padding: 8px 12px;
   box-shadow: var(--shadow-glow);
   overflow-x: auto;
+}
+
+.planet-dock.hidden {
+  display: none;
 }
 
 .planet-buttons {

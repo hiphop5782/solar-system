@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { CELESTIAL_BODIES } from './data/planets.js';
+import { CONSTELLATIONS } from './data/constellations.js';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -23,8 +24,10 @@ const state = {
   speedMultiplier: 1,
   showOrbits: true,
   showLabels: true,
+  showConstellations: true,
+  earthSkyMode: false,
   selectedId: null,
-  isTransitioning: false
+  selectedConstellationId: null
 };
 
 const container = document.getElementById('canvas-container');
@@ -75,8 +78,8 @@ sunLight.shadow.mapSize.width = 2048;
 sunLight.shadow.mapSize.height = 2048;
 sunLight.shadow.camera.near = 1;
 sunLight.shadow.camera.far = 160;
-sunLight.shadow.bias = -0.0015;
-sunLight.shadow.normalBias = 0.04;
+sunLight.shadow.bias = -0.003;
+sunLight.shadow.normalBias = 0.08;
 sunLight.shadow.radius = 2;
 scene.add(sunLight);
 
@@ -183,6 +186,22 @@ function getTextureForBody(id) {
       return createIceGiantTexture('#68d8e6', '#8be8f0', '#58c6d6', 91);
     case 'neptune':
       return createIceGiantTexture('#2d58d8', '#4176f5', '#2144b5', 99);
+    case 'io':
+      return createCraterTexture('#e8c547', '#b86b24', '#fff099', 201);
+    case 'europa':
+    case 'enceladus':
+      return createCraterTexture('#e8eff5', '#9eb4c8', '#ffffff', 202);
+    case 'titan':
+      return createIceGiantTexture('#d4933f', '#e5b265', '#b87628', 203);
+    case 'phobos':
+    case 'deimos':
+    case 'ganymede':
+    case 'callisto':
+    case 'rhea':
+    case 'titania':
+    case 'oberon':
+    case 'triton':
+      return createCraterTexture('#a8a096', '#6e675e', '#d6cfc6', 204 + id.length);
     default:
       return null;
   }
@@ -285,17 +304,21 @@ for (const data of CELESTIAL_BODIES) {
     inclinationGroup.add(orbitLine);
   }
 
-  // Label
-  const labelDiv = document.createElement('div');
-  labelDiv.className = 'planet-label';
-  labelDiv.textContent = `${data.emoji} ${data.name}`;
-  labelDiv.addEventListener('click', (e) => {
-    e.stopPropagation();
-    selectBody(data.id);
-  });
-  const labelObj = new CSS2DObject(labelDiv);
-  labelObj.position.set(0, 1.6, 0);
-  orbitGroup.add(labelObj);
+  // Label (전체 지도에서는 태양, 8개 행성, 지구의 달만 표시)
+  let labelObj = null;
+  let labelDiv = null;
+  if (data.showLabelOnMap !== false) {
+    labelDiv = document.createElement('div');
+    labelDiv.className = 'planet-label';
+    labelDiv.textContent = `${data.emoji} ${data.name}`;
+    labelDiv.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectBody(data.id);
+    });
+    labelObj = new CSS2DObject(labelDiv);
+    labelObj.position.set(0, 1.6, 0);
+    orbitGroup.add(labelObj);
+  }
 
   inclinationGroup.add(orbitGroup);
 
@@ -322,6 +345,89 @@ for (const data of CELESTIAL_BODIES) {
   });
 }
 
+// --- 3D Constellations (실제 적경/적위 좌표 + 지구 자전축 기울기 23.44도 반영) ---
+const CELESTIAL_SPHERE_RADIUS = 9500;
+const constellationGroup = new THREE.Group();
+constellationGroup.rotation.z = THREE.MathUtils.degToRad(23.44);
+scene.add(constellationGroup);
+
+const constellationEntries = new Map(); // id -> { data, targetLocalPos, labelObj }
+
+function raDecToVector3(raHours, decDeg, radius) {
+  const ra = (raHours / 24) * Math.PI * 2;
+  const dec = THREE.MathUtils.degToRad(decDeg);
+  return new THREE.Vector3(
+    radius * Math.cos(dec) * Math.cos(ra),
+    radius * Math.sin(dec),
+    -radius * Math.cos(dec) * Math.sin(ra)
+  );
+}
+
+function buildConstellations() {
+  const starPositions = [];
+  const starColors = [];
+
+  for (const c of CONSTELLATIONS) {
+    const pts = c.stars.map((s) => raDecToVector3(s.ra, s.dec, CELESTIAL_SPHERE_RADIUS));
+    const col = new THREE.Color(c.color);
+
+    for (const p of pts) {
+      starPositions.push(p.x, p.y, p.z);
+      starColors.push(col.r, col.g, col.b);
+    }
+
+    // Constellation stick-figure lines
+    const linePts = [];
+    for (const [a, b] of c.lines) {
+      linePts.push(pts[a], pts[b]);
+    }
+    const lineGeo = new THREE.BufferGeometry().setFromPoints(linePts);
+    const lineMat = new THREE.LineBasicMaterial({
+      color: col,
+      transparent: true,
+      opacity: 0.65
+    });
+    const lineMesh = new THREE.LineSegments(lineGeo, lineMat);
+    constellationGroup.add(lineMesh);
+
+    // Constellation label
+    const labelDiv = document.createElement('div');
+    labelDiv.className = 'constellation-label';
+    labelDiv.textContent = `${c.emoji} ${c.name}`;
+    labelDiv.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!state.earthSkyMode) {
+        enterEarthSkyView(c.id);
+      } else {
+        lookAtConstellation(c.id);
+      }
+    });
+    const labelObj = new CSS2DObject(labelDiv);
+    const anchorPos = pts[c.labelStarIndex || 0];
+    labelObj.position.copy(anchorPos);
+    constellationGroup.add(labelObj);
+
+    constellationEntries.set(c.id, {
+      data: c,
+      anchorLocalPos: anchorPos.clone(),
+      labelObj
+    });
+  }
+
+  const starsGeo = new THREE.BufferGeometry();
+  starsGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
+  starsGeo.setAttribute('color', new THREE.Float32BufferAttribute(starColors, 3));
+  const starsMat = new THREE.PointsMaterial({
+    size: 130,
+    sizeAttenuation: true,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.98
+  });
+  constellationGroup.add(new THREE.Points(starsGeo, starsMat));
+}
+buildConstellations();
+
 // --- Asteroid Belt (between Mars and Jupiter) ---
 const ASTEROID_COUNT = 550;
 const asteroidData = [];
@@ -332,7 +438,7 @@ const asteroidMat = new THREE.MeshStandardMaterial({
   metalness: 0.1
 });
 const asteroidMesh = new THREE.InstancedMesh(asteroidGeo, asteroidMat, ASTEROID_COUNT);
-asteroidMesh.castShadow = true;
+asteroidMesh.castShadow = false;
 asteroidMesh.receiveShadow = true;
 scene.add(asteroidMesh);
 
@@ -387,7 +493,9 @@ function applyScaleMode(mode) {
     if (ringMesh) ringMesh.scale.setScalar(radius);
     if (orbitLine) orbitLine.scale.setScalar(dist);
 
-    labelObj.position.set(0, radius * 1.45 + 0.35, 0);
+    if (labelObj) {
+      labelObj.position.set(0, radius * 1.45 + 0.35, 0);
+    }
   }
 
   document.getElementById('scale-hint').classList.toggle('hidden', !isReal);
@@ -443,6 +551,7 @@ function focusCameraOnBody(id) {
 }
 
 function resetOverviewCamera() {
+  if (state.earthSkyMode) exitEarthSkyView();
   state.selectedId = null;
   hasPrevTarget = false;
   updateSelectedUI(null);
@@ -454,12 +563,103 @@ function resetOverviewCamera() {
   }
 }
 
+// --- Earth Night Sky View (지구 입장에서 별자리 보기) ---
+const skyPanel = document.getElementById('sky-panel');
+const skyDescEl = document.getElementById('sky-desc');
+const constellationButtonsEl = document.getElementById('constellation-buttons');
+const planetDockEl = document.querySelector('.planet-dock');
+
+function buildConstellationButtons() {
+  for (const c of CONSTELLATIONS) {
+    const btn = document.createElement('button');
+    btn.className = 'constellation-btn';
+    btn.dataset.id = c.id;
+    btn.textContent = `${c.emoji} ${c.name}`;
+    btn.addEventListener('click', () => lookAtConstellation(c.id));
+    constellationButtonsEl.appendChild(btn);
+  }
+}
+
+function lookAtConstellation(id) {
+  const cEntry = constellationEntries.get(id);
+  if (!cEntry) return;
+  state.selectedConstellationId = id;
+
+  document.querySelectorAll('.constellation-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.id === id);
+  });
+  skyDescEl.textContent = `${cEntry.data.emoji} ${cEntry.data.name} — ${cEntry.data.desc}`;
+
+  const earthPos = getBodyWorldPos('earth');
+  const worldStarPos = cEntry.anchorLocalPos.clone().applyMatrix4(constellationGroup.matrixWorld);
+  const dir = worldStarPos.sub(earthPos).normalize();
+
+  // Place controls.target 0.25 units in front of camera (at Earth) in the constellation's direction,
+  // and camera slightly behind target so OrbitControls looks directly at the constellation
+  controls.target.copy(earthPos).addScaledVector(dir, 0.25);
+  camera.position.copy(earthPos);
+}
+
+function enterEarthSkyView(initialConstellationId = 'big-dipper') {
+  state.earthSkyMode = true;
+  state.selectedId = null;
+  hasPrevTarget = false;
+  updateSelectedUI(null);
+
+  const earthEntry = bodyEntries.get('earth');
+  if (earthEntry) {
+    earthEntry.mesh.visible = false;
+    if (earthEntry.cloudsMesh) earthEntry.cloudsMesh.visible = false;
+    if (earthEntry.labelObj) earthEntry.labelObj.visible = false;
+  }
+
+  state.showConstellations = true;
+  constellationGroup.visible = true;
+  for (const cEntry of constellationEntries.values()) {
+    cEntry.labelObj.visible = true;
+  }
+  document.getElementById('btn-toggle-constellations').classList.add('active');
+  document.getElementById('btn-earth-sky').classList.add('active');
+
+  planetDockEl.classList.add('hidden');
+  skyPanel.classList.remove('hidden');
+
+  controls.minDistance = 0.05;
+  controls.maxDistance = 0.6;
+
+  const earthPos = getBodyWorldPos('earth');
+  prevTargetPos.copy(earthPos);
+  hasPrevTarget = true;
+
+  lookAtConstellation(initialConstellationId);
+}
+
+function exitEarthSkyView() {
+  state.earthSkyMode = false;
+  state.selectedConstellationId = null;
+
+  const earthEntry = bodyEntries.get('earth');
+  if (earthEntry) {
+    earthEntry.mesh.visible = true;
+    if (earthEntry.cloudsMesh) earthEntry.cloudsMesh.visible = true;
+    if (earthEntry.labelObj) earthEntry.labelObj.visible = state.showLabels;
+  }
+
+  document.getElementById('btn-earth-sky').classList.remove('active');
+  skyPanel.classList.add('hidden');
+  planetDockEl.classList.remove('hidden');
+
+  controls.minDistance = 0.4;
+  controls.maxDistance = 12000;
+}
+
 // --- UI: Info Card & Bottom Dock ---
 const infoCard = document.getElementById('info-card');
 const planetButtonsEl = document.getElementById('planet-buttons');
 
 function buildPlanetDock() {
   for (const data of CELESTIAL_BODIES) {
+    if (data.showInDock === false) continue;
     const btn = document.createElement('button');
     btn.className = 'planet-btn';
     btn.dataset.id = data.id;
@@ -486,7 +686,9 @@ function updateSelectedUI(id) {
     btn.classList.toggle('active', btn.dataset.id === id);
   });
   for (const [bId, entry] of bodyEntries.entries()) {
-    entry.labelDiv.classList.toggle('selected', bId === id);
+    if (entry.labelDiv) {
+      entry.labelDiv.classList.toggle('selected', bId === id);
+    }
   }
 
   if (!id) {
@@ -508,6 +710,7 @@ function updateSelectedUI(id) {
 }
 
 function selectBody(id) {
+  if (state.earthSkyMode) exitEarthSkyView();
   state.selectedId = id;
   updateSelectedUI(id);
   focusCameraOnBody(id);
@@ -569,9 +772,31 @@ btnLabels.addEventListener('click', () => {
   state.showLabels = !state.showLabels;
   btnLabels.classList.toggle('active', state.showLabels);
   for (const entry of bodyEntries.values()) {
-    entry.labelObj.visible = state.showLabels;
+    if (entry.labelObj) {
+      entry.labelObj.visible = state.showLabels && !(state.earthSkyMode && entry.data.id === 'earth');
+    }
   }
 });
+
+const btnConstellations = document.getElementById('btn-toggle-constellations');
+btnConstellations.addEventListener('click', () => {
+  state.showConstellations = !state.showConstellations;
+  btnConstellations.classList.toggle('active', state.showConstellations);
+  constellationGroup.visible = state.showConstellations;
+  for (const cEntry of constellationEntries.values()) {
+    cEntry.labelObj.visible = state.showConstellations;
+  }
+});
+
+document.getElementById('btn-earth-sky').addEventListener('click', () => {
+  if (state.earthSkyMode) {
+    resetOverviewCamera();
+  } else {
+    enterEarthSkyView('big-dipper');
+  }
+});
+
+document.getElementById('btn-exit-sky').addEventListener('click', resetOverviewCamera);
 
 document.getElementById('btn-overview').addEventListener('click', resetOverviewCamera);
 document.getElementById('btn-close-card').addEventListener('click', () => {
@@ -589,6 +814,7 @@ window.addEventListener('resize', () => {
 
 // --- Initialize & Animate ---
 buildPlanetDock();
+buildConstellationButtons();
 applyScaleMode('kid');
 
 const clock = new THREE.Clock();
@@ -624,9 +850,10 @@ function animate() {
 
   updateAsteroids(dt);
 
-  // Follow selected planet smoothly as it orbits
-  if (state.selectedId) {
-    getBodyWorldPos(state.selectedId, currentTargetPos);
+  // Follow selected planet or Earth (in Earth Sky View) smoothly as it orbits
+  const followId = state.earthSkyMode ? 'earth' : state.selectedId;
+  if (followId) {
+    getBodyWorldPos(followId, currentTargetPos);
     if (hasPrevTarget) {
       deltaMove.subVectors(currentTargetPos, prevTargetPos);
       camera.position.add(deltaMove);
