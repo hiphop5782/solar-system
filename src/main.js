@@ -1190,6 +1190,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 });
 
 renderer.domElement.addEventListener('pointerup', (e) => {
+  if (state.earthGlobeMode || state.earthSkyMode) return;
   const dx = e.clientX - pointerDownPos.x;
   const dy = e.clientY - pointerDownPos.y;
   if (Math.hypot(dx, dy) > 6) return; // drag, not click
