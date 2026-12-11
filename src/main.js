@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=39';
-import { CONSTELLATIONS } from './data/constellations.js?v=39';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS } from './data/countries.js?v=39';
-import { createSpaceEventsController } from './events.js?v=39';
+import { CELESTIAL_BODIES } from './data/planets.js?v=42';
+import { CONSTELLATIONS } from './data/constellations.js?v=42';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS } from './data/countries.js?v=42';
+import { createSpaceEventsController } from './events.js?v=42';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -753,7 +753,6 @@ const btnGlobeClouds = document.getElementById('btn-globe-clouds');
 const btnGlobeAxis = document.getElementById('btn-globe-axis');
 
 const GLOBE_RADIUS = 3.0;
-const GLOBE_PIN_IDS = ['kr', 'jp', 'cn', 'in', 'ae', 'gb', 'fr', 'eg', 'za', 'no', 'us', 'ca', 'mx', 'br', 'ec', 'au'];
 const GLOBE_TEX_BASE = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/planets/';
 let standaloneGlobeRoot = null;
 let globeTiltGroup = null;
@@ -884,9 +883,7 @@ function initStandaloneGlobe() {
   const pinDotGeo = new THREE.SphereGeometry(0.036, 10, 10);
   const pinDotMat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
 
-  for (const id of GLOBE_PIN_IDS) {
-    const c = COUNTRIES.find((item) => item.id === id);
-    if (!c) continue;
+  for (const c of COUNTRIES) {
     const lat = THREE.MathUtils.degToRad(c.lat);
     const lon = THREE.MathUtils.degToRad(c.lon);
     const r = GLOBE_RADIUS * 1.01;
