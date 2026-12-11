@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { COUNTRIES } from './data/countries.js?v=16';
+import { COUNTRIES, getCountrySkyHint } from './data/countries.js?v=17';
 
 function createCometGlowTexture() {
   const canvas = document.createElement('canvas');
@@ -380,9 +380,24 @@ export function createSpaceEventsController({
 
   for (const c of COUNTRIES) {
     const btn = document.createElement('button');
-    btn.className = `country-btn${c.id === activeCountry.id ? ' active' : ''}`;
+    btn.type = 'button';
+    btn.className = `country-btn country-flag-btn${c.id === activeCountry.id ? ' active' : ''}`;
     btn.dataset.id = c.id;
-    btn.textContent = `${c.emoji} ${c.name}`;
+    btn.title = c.name;
+    btn.setAttribute('aria-label', c.name);
+
+    const img = document.createElement('img');
+    img.className = 'country-flag-img';
+    img.src = `https://flagcdn.com/w40/${c.id}.png`;
+    img.srcset = `https://flagcdn.com/w80/${c.id}.png 2x`;
+    img.alt = c.name;
+    img.loading = 'lazy';
+    img.addEventListener('error', () => {
+      img.remove();
+      btn.textContent = c.emoji;
+    });
+    btn.appendChild(img);
+
     btn.addEventListener('click', () => {
       positionPersonForCountry(c);
       if (activeEvent === 'day-night' && earthViewpoint) {
@@ -1213,13 +1228,13 @@ export function createSpaceEventsController({
     if (sunElevation > 0.25) {
       titleEl.textContent = `${countryPrefix} — ☀️ 낮`;
       descEl.textContent = earthViewpoint
-        ? activeCountry.skyHint
+        ? getCountrySkyHint(activeCountry)
         : `${activeCountry.name}의 노란 사람이 햇빛을 정면으로 받고 있어요. 지금 이곳은 환한 낮이에요!`;
     } else if (sunElevation > -0.15) {
       if (isMorningSide) {
         titleEl.textContent = `${countryPrefix} — 🌅 아침 (일출)`;
         descEl.textContent =
-          '동쪽 지평선 위로 태양이 떠오르고 있어요! 다른 나라 버튼을 눌러 같은 시각 다른 나라가 낮인지 밤인지 비교해 보세요.';
+          '동쪽 지평선 위로 태양이 떠오르고 있어요! 다른 나라 국기를 눌러 같은 시각 다른 나라가 낮인지 밤인지 비교해 보세요.';
       } else {
         titleEl.textContent = `${countryPrefix} — 🌇 저녁 (일몰)`;
         descEl.textContent =
@@ -1228,7 +1243,7 @@ export function createSpaceEventsController({
     } else {
       titleEl.textContent = `${countryPrefix} — 🌙 밤`;
       descEl.textContent = earthViewpoint
-        ? activeCountry.skyHint
+        ? getCountrySkyHint(activeCountry)
         : `${activeCountry.name}이(가) 지구의 어두운 그림자 쪽으로 들어갔어요. 지금 이곳은 별이 빛나는 밤이에요!`;
     }
 

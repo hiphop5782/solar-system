@@ -643,6 +643,46 @@ body:-webkit-full-screen {
   color: #161822;
 }
 
+#event-countries.country-buttons {
+  gap: 5px;
+  max-height: 156px;
+  overflow-y: auto;
+  padding: 3px 2px;
+}
+
+.country-flag-btn {
+  padding: 3px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.country-flag-btn:hover {
+  background: rgba(255, 209, 102, 0.22);
+  border-color: rgba(255, 209, 102, 0.65);
+  transform: translateY(-1px) scale(1.06);
+}
+
+.country-flag-btn.active {
+  background: rgba(255, 209, 102, 0.34);
+  border-color: #ffd166;
+  box-shadow: 0 0 8px rgba(255, 209, 102, 0.55);
+  transform: scale(1.08);
+}
+
+.country-flag-img {
+  width: 24px;
+  height: 17px;
+  object-fit: cover;
+  border-radius: 3px;
+  display: block;
+}
+
 /* Bottom Planet Dock */
 .planet-dock {
   position: fixed;

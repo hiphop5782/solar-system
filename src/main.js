@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=16';
-import { CONSTELLATIONS } from './data/constellations.js?v=16';
-import { COUNTRIES } from './data/countries.js?v=16';
-import { createSpaceEventsController } from './events.js?v=16';
+import { CELESTIAL_BODIES } from './data/planets.js?v=17';
+import { CONSTELLATIONS } from './data/constellations.js?v=17';
+import { COUNTRIES } from './data/countries.js?v=17';
+import { createSpaceEventsController } from './events.js?v=17';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -600,7 +600,7 @@ function selectSkyCountry(countryId) {
 }
 
 function buildSkyCountries() {
-  for (const c of COUNTRIES) {
+  for (const c of COUNTRIES.filter((item) => item.featured)) {
     const btn = document.createElement('button');
     btn.className = `country-btn${c.id === activeSkyCountryId ? ' active' : ''}`;
     btn.dataset.id = c.id;
