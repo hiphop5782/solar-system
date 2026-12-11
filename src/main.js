@@ -143,19 +143,20 @@ function createRadialRingGeometry(innerR, outerR, segments = 96) {
   return geo;
 }
 
-// --- Helper: Orbit Line ---
-function createOrbitLine(radius, color = 0x5c7cba) {
-  const segments = 160;
+// --- Helper: Elliptical Orbit Line (Sun at focus 0,0,0) ---
+function createOrbitLine(eccentricity = 0, color = 0x5c7cba) {
+  const segments = 192;
+  const bScale = Math.sqrt(1 - eccentricity * eccentricity);
   const pts = [];
   for (let i = 0; i <= segments; i++) {
-    const a = (i / segments) * Math.PI * 2;
-    pts.push(new THREE.Vector3(Math.cos(a) * radius, 0, Math.sin(a) * radius));
+    const E = (i / segments) * Math.PI * 2;
+    pts.push(new THREE.Vector3(Math.cos(E) - eccentricity, 0, Math.sin(E) * bScale));
   }
   const geo = new THREE.BufferGeometry().setFromPoints(pts);
   const mat = new THREE.LineBasicMaterial({
     color,
     transparent: true,
-    opacity: 0.28
+    opacity: 0.3
   });
   return new THREE.LineLoop(geo, mat);
 }
@@ -210,10 +211,18 @@ function getTextureForBody(id) {
 const sphereGeo = new THREE.SphereGeometry(1, 48, 48);
 
 for (const data of CELESTIAL_BODIES) {
+  const nodeGroup = new THREE.Group();
+  nodeGroup.rotation.y = THREE.MathUtils.degToRad(data.ascendingNodeDeg || 0);
+
   const inclinationGroup = new THREE.Group();
   inclinationGroup.rotation.z = THREE.MathUtils.degToRad(data.inclinationDeg || 0);
+  nodeGroup.add(inclinationGroup);
 
-  const orbitGroup = new THREE.Group(); // moves along orbit
+  const perihelionGroup = new THREE.Group();
+  perihelionGroup.rotation.y = THREE.MathUtils.degToRad(data.perihelionDeg || 0);
+  inclinationGroup.add(perihelionGroup);
+
+  const orbitGroup = new THREE.Group(); // moves along elliptical orbit
   const tiltGroup = new THREE.Group();  // axial tilt
   tiltGroup.rotation.z = THREE.MathUtils.degToRad(data.tiltDeg || 0);
   orbitGroup.add(tiltGroup);
@@ -300,8 +309,8 @@ for (const data of CELESTIAL_BODIES) {
   // Orbit line
   let orbitLine = null;
   if (data.kidDistance > 0) {
-    orbitLine = createOrbitLine(1, data.type === 'moon' ? 0x8ea8d8 : 0x4b6ba8);
-    inclinationGroup.add(orbitLine);
+    orbitLine = createOrbitLine(data.eccentricity || 0, data.type === 'moon' ? 0x8ea8d8 : 0x4b6ba8);
+    perihelionGroup.add(orbitLine);
   }
 
   // Label (전체 지도에서는 태양, 8개 행성, 지구의 달만 표시)
@@ -320,14 +329,14 @@ for (const data of CELESTIAL_BODIES) {
     orbitGroup.add(labelObj);
   }
 
-  inclinationGroup.add(orbitGroup);
+  perihelionGroup.add(orbitGroup);
 
-  // Attach Moon to Earth's orbitGroup; everything else to scene
+  // Attach Moon to parent's orbitGroup; everything else to scene
   if (data.parentId) {
     const parentEntry = bodyEntries.get(data.parentId);
-    parentEntry.orbitGroup.add(inclinationGroup);
+    parentEntry.orbitGroup.add(nodeGroup);
   } else {
-    scene.add(inclinationGroup);
+    scene.add(nodeGroup);
   }
 
   bodyEntries.set(data.id, {
@@ -829,9 +838,13 @@ function animate() {
     const { data, orbitGroup, mesh, cloudsMesh } = entry;
     const dist = state.scaleMode === 'real' ? data.realDistance : data.kidDistance;
 
+    const e = data.eccentricity || 0;
+
     if (state.isPlaying) {
       if (data.orbitSpeed !== 0) {
-        entry.angle += data.orbitSpeed * dt * 0.25 * state.speedMultiplier;
+        // 케플러 제2법칙: 태양에 가까울수록(근일점) 빠르게 공전
+        const keplerFactor = 1 / Math.max(0.4, 1 - e * Math.cos(entry.angle));
+        entry.angle += data.orbitSpeed * dt * 0.25 * state.speedMultiplier * keplerFactor;
       }
       mesh.rotation.y += data.rotationSpeed * dt * 0.8 * state.speedMultiplier;
       if (cloudsMesh) {
@@ -840,10 +853,11 @@ function animate() {
     }
 
     if (dist > 0) {
+      const bScale = Math.sqrt(1 - e * e);
       orbitGroup.position.set(
-        Math.cos(entry.angle) * dist,
+        (Math.cos(entry.angle) - e) * dist,
         0,
-        Math.sin(entry.angle) * dist
+        Math.sin(entry.angle) * dist * bScale
       );
     }
   }
