@@ -97,7 +97,7 @@ body:-webkit-full-screen {
   top: 14px;
   left: 16px;
   right: 16px;
-  z-index: 10;
+  z-index: 25;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -184,6 +184,127 @@ body:-webkit-full-screen {
 .pill-btn.active {
   background: linear-gradient(135deg, #ffd166, #f4a261);
   color: #161822;
+}
+
+/* Events Dropdown */
+.dropdown-wrap {
+  position: relative;
+}
+
+.events-dropdown {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  min-width: 205px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: rgba(12, 19, 42, 0.94);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(160, 200, 255, 0.32);
+  border-radius: 16px;
+  padding: 8px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
+  z-index: 30;
+}
+
+.events-dropdown.hidden {
+  display: none;
+}
+
+.event-item-btn {
+  border: none;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-main);
+  font-family: 'Jua', sans-serif;
+  font-size: 14px;
+  text-align: left;
+  padding: 8px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, transform 0.12s;
+}
+
+.event-item-btn:hover {
+  background: rgba(255, 209, 102, 0.2);
+  color: var(--accent);
+  transform: translateX(3px);
+}
+
+/* Active Event Banner */
+.event-banner {
+  position: fixed;
+  bottom: 104px;
+  left: 16px;
+  width: min(360px, calc(100vw - 32px));
+  z-index: 12;
+  background: rgba(12, 20, 44, 0.88);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 209, 102, 0.42);
+  border-radius: 18px;
+  padding: 12px 14px;
+  box-shadow: var(--shadow-glow);
+}
+
+.event-banner.hidden {
+  display: none;
+}
+
+.event-banner-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.event-banner-top strong {
+  font-family: 'Jua', sans-serif;
+  font-size: 17px;
+  font-weight: 400;
+  color: var(--accent);
+}
+
+.event-exit-btn {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-family: 'Jua', sans-serif;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.event-exit-btn:hover {
+  background: rgba(255, 107, 107, 0.3);
+  border-color: #ff6b6b;
+}
+
+.event-desc {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-main);
+}
+
+.event-progress-wrap {
+  margin-top: 8px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.event-progress-wrap.hidden {
+  display: none;
+}
+
+.event-progress-bar {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #56cfe1, #ffd166);
+  border-radius: 999px;
+  transition: width 0.1s linear;
 }
 
 /* Info Card */
