@@ -142,6 +142,10 @@ export function createSpaceEventsController({
   const viewpointBtn = document.getElementById('btn-event-viewpoint');
   const playPauseBtnEl = document.getElementById('btn-play-pause');
   const eventCountriesEl = document.getElementById('event-countries');
+  const eventCountriesGroupEl = document.getElementById('event-countries-group');
+  const currentCountryBtnEl = document.getElementById('btn-current-country');
+  const currentCountryFlagEl = document.getElementById('current-country-flag');
+  const currentCountryNameEl = document.getElementById('current-country-name');
   const eventCamPadEl = document.getElementById('event-cam-pad');
   const planetDockEl = document.querySelector('.planet-dock');
 
@@ -394,6 +398,15 @@ export function createSpaceEventsController({
     eventCountriesEl.querySelectorAll('.country-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.id === country.id);
     });
+
+    if (currentCountryFlagEl) {
+      currentCountryFlagEl.src = `https://flagcdn.com/w40/${country.id}.png`;
+      currentCountryFlagEl.srcset = `https://flagcdn.com/w80/${country.id}.png 2x`;
+      currentCountryFlagEl.alt = country.name;
+    }
+    if (currentCountryNameEl) {
+      currentCountryNameEl.textContent = country.name;
+    }
   }
 
   for (const c of COUNTRIES) {
@@ -421,10 +434,15 @@ export function createSpaceEventsController({
       if (activeEvent === 'day-night' && earthViewpoint) {
         applyEarthViewCamera();
       }
+      window.dispatchEvent(new CustomEvent('solar:close-drawer'));
     });
     eventCountriesEl.appendChild(btn);
   }
   positionPersonForCountry(activeCountry);
+
+  currentCountryBtnEl?.addEventListener('click', () => {
+    window.dispatchEvent(new CustomEvent('solar:open-country-drawer'));
+  });
 
   horizonGroup.visible = false;
   scene.add(horizonGroup);
@@ -702,7 +720,8 @@ export function createSpaceEventsController({
     personMarker.visible = false;
     horizonGroup.visible = false;
     compassLabels.forEach((l) => (l.visible = false));
-    eventCountriesEl.classList.add('hidden');
+    eventCountriesGroupEl?.classList.add('hidden');
+    currentCountryBtnEl?.classList.add('hidden');
     eventCamPadEl?.classList.add('hidden');
     planetDockEl?.classList.remove('hidden');
     bannerEl.classList.remove('day-night-earth-mode');
@@ -977,7 +996,8 @@ export function createSpaceEventsController({
       // 한국(경도 127도) 기준 동쪽 일출 직전에 맞추기
       earthEntry.mesh.rotation.y = Math.PI * 0.42 - THREE.MathUtils.degToRad(activeCountry.lon);
       personMarker.visible = true;
-      eventCountriesEl.classList.remove('hidden');
+      eventCountriesGroupEl?.classList.remove('hidden');
+      currentCountryBtnEl?.classList.remove('hidden');
 
       const earthPos = getBodyWorldPos('earth');
       controls.target.copy(earthPos);
