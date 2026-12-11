@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=32" />
+  <link rel="stylesheet" href="styles.css?v=33" />
   <script type="importmap">
     {
       "imports": {
@@ -80,6 +80,10 @@
         <button class="pill-btn event-item-btn" data-event="mars-probe">🛰️ 화성 탐사선 발사</button>
         <button class="pill-btn event-item-btn" data-event="voyager-1">🛸 보이저 1호 태양계 탈출</button>
       </div>
+
+      <div id="event-countries-group" class="control-group hidden" role="group" aria-label="🌍 나라 선택">
+        <div id="event-countries" class="country-buttons"></div>
+      </div>
     </div>
   </header>
   <div id="mobile-menu-backdrop" class="mobile-menu-backdrop hidden"></div>
@@ -149,7 +153,11 @@
       </div>
     </div>
     <p id="event-desc" class="event-desc"></p>
-    <div id="event-countries" class="country-buttons hidden"></div>
+    <button id="btn-current-country" type="button" class="current-country-btn hidden" title="사이드바에서 다른 나라 선택하기">
+      <img id="current-country-flag" class="country-flag-img" src="https://flagcdn.com/w40/kr.png" alt="한국 (서울)" />
+      <span id="current-country-name">한국 (서울)</span>
+      <span class="current-country-change">🌐 나라 바꾸기</span>
+    </button>
     <div id="event-progress-wrap" class="event-progress-wrap hidden">
       <div id="event-progress-bar" class="event-progress-bar"></div>
     </div>
@@ -168,6 +176,6 @@
     <div id="planet-buttons" class="planet-buttons"></div>
   </nav>
 
-  <script type="module" src="src/main.js?v=32"></script>
+  <script type="module" src="src/main.js?v=33"></script>
 </body>
 </html>

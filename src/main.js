@@ -4,7 +4,7 @@ import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer
 import { CELESTIAL_BODIES } from './data/planets.js?v=28';
 import { CONSTELLATIONS } from './data/constellations.js?v=28';
 import { COUNTRIES } from './data/countries.js?v=28';
-import { createSpaceEventsController } from './events.js?v=32';
+import { createSpaceEventsController } from './events.js?v=33';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -1036,6 +1036,13 @@ mobileMenuBackdrop?.addEventListener('click', closeMobileMenu);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeMobileMenu();
 });
+
+window.addEventListener('solar:open-country-drawer', () => {
+  openMobileMenu();
+  document.getElementById('event-countries-group')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+});
+
+window.addEventListener('solar:close-drawer', closeMobileMenu);
 
 document.querySelectorAll('.event-item-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
