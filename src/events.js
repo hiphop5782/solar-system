@@ -142,6 +142,7 @@ export function createSpaceEventsController({
   const viewpointBtn = document.getElementById('btn-event-viewpoint');
   const playPauseBtnEl = document.getElementById('btn-play-pause');
   const eventCountriesEl = document.getElementById('event-countries');
+  const eventCamPadEl = document.getElementById('event-cam-pad');
 
   function syncPlayPauseBtn() {
     if (playPauseBtnEl) {
@@ -353,6 +354,7 @@ export function createSpaceEventsController({
   );
   horizonGround.rotation.x = -Math.PI / 2;
   horizonGround.position.y = -0.22;
+  horizonGround.visible = false;
   horizonGroup.add(horizonGround);
 
   // 동 / 남 / 서 나침반 표지판 (지평선 테두리에 배치)
@@ -540,10 +542,13 @@ export function createSpaceEventsController({
       controls.maxDistance = 0.8;
       prevNormalForDayNight.copy(normal);
       hasPrevNormalForDayNight = true;
+      eventCamPadEl?.classList.remove('hidden');
 
       updateDayNight();
       return;
     }
+
+    eventCamPadEl?.classList.add('hidden');
 
     const dir = lookTarget.clone().sub(earthPos);
     if (dir.lengthSq() < 0.0001) dir.set(1, 0, 0);
@@ -604,6 +609,7 @@ export function createSpaceEventsController({
       camera.up.set(0, 1, 0);
       horizonGroup.visible = false;
       compassLabels.forEach((l) => (l.visible = false));
+      eventCamPadEl?.classList.add('hidden');
       hasPrevNormalForDayNight = false;
       controls.target.copy(earthPos);
       camera.position.copy(earthPos).add(new THREE.Vector3(-0.95, 0.55, 1.35));
@@ -628,6 +634,43 @@ export function createSpaceEventsController({
     setEarthViewpoint(!earthViewpoint);
   }
 
+  function rotateDayNightView(dir) {
+    if (activeEvent !== 'day-night' || !earthViewpoint) return;
+    const earthPos = getBodyWorldPos('earth', tempVec);
+    const personWorld = new THREE.Vector3();
+    personMarker.getWorldPosition(personWorld);
+    const normal = personWorld.sub(earthPos).normalize();
+    const lookVec = controls.target.clone().sub(camera.position);
+    if (lookVec.lengthSq() < 1e-6) lookVec.set(0, 0, 1);
+    lookVec.normalize();
+
+    if (dir === 'left' || dir === 'right') {
+      const yaw = THREE.MathUtils.degToRad(dir === 'left' ? 25 : -25);
+      lookVec.applyAxisAngle(normal, yaw);
+    } else if (dir === 'up' || dir === 'down') {
+      const curElev = Math.asin(THREE.MathUtils.clamp(lookVec.dot(normal), -1, 1));
+      const nextElev = THREE.MathUtils.clamp(
+        curElev + THREE.MathUtils.degToRad(dir === 'up' ? 15 : -15),
+        THREE.MathUtils.degToRad(5),
+        THREE.MathUtils.degToRad(80)
+      );
+      const horiz = lookVec.clone().addScaledVector(normal, -lookVec.dot(normal));
+      if (horiz.lengthSq() > 1e-6) {
+        horiz.normalize();
+        lookVec.copy(horiz).multiplyScalar(Math.cos(nextElev)).addScaledVector(normal, Math.sin(nextElev));
+      }
+    }
+
+    camera.up.copy(normal);
+    camera.position.copy(earthPos);
+    controls.target.copy(earthPos).addScaledVector(lookVec, 0.35);
+    controls.update();
+  }
+
+  eventCamPadEl?.querySelectorAll('.cam-arrow-btn').forEach((btn) => {
+    btn.addEventListener('click', () => rotateDayNightView(btn.dataset.dir));
+  });
+
   function restoreSolarSystemState() {
     earthViewpoint = false;
     setEarthVisibility(true);
@@ -641,6 +684,7 @@ export function createSpaceEventsController({
     horizonGroup.visible = false;
     compassLabels.forEach((l) => (l.visible = false));
     eventCountriesEl.classList.add('hidden');
+    eventCamPadEl?.classList.add('hidden');
     hasPrevNormalForDayNight = false;
 
     for (const entry of bodyEntries.values()) {
