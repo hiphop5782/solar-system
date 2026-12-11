@@ -98,6 +98,7 @@ export const CELESTIAL_BODIES = [
     emoji: '🌙',
     type: 'moon',
     parentId: 'earth',
+    showLabelOnMap: false,
     color: '#cfd5df',
     nickname: '지구를 지키는 가장 가까운 친구',
     kidRadius: 0.42,
