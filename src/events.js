@@ -353,7 +353,7 @@ export function createSpaceEventsController({
     moonLabelDiv.className = 'planet-label';
     moonLabelDiv.style.pointerEvents = 'none';
     moonLabelDiv.textContent = `${moonEntryInit.data.emoji} ${moonEntryInit.data.name}`;
-    moonEventLabelObj = new THREE.CSS2DObject(moonLabelDiv);
+    moonEventLabelObj = new CSS2DObject(moonLabelDiv);
     moonEventLabelObj.visible = false;
     moonEntryInit.orbitGroup.add(moonEventLabelObj);
   }
