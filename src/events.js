@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { COUNTRIES, getCountrySkyHint } from './data/countries.js?v=17';
+import { COUNTRIES, getCountrySkyHint } from './data/countries.js?v=20';
 
 function createCometGlowTexture() {
   const canvas = document.createElement('canvas');
@@ -148,6 +148,7 @@ export function createSpaceEventsController({
   let savedPlayState = true;
   let savedScaleMode = 'kid';
   let savedSpeedMultiplier = 1;
+  let savedRealTimeMode = false;
   let missionProgress = 0;
   let missionOrbitAngle = 0;
   let missionData = null;
@@ -711,6 +712,8 @@ export function createSpaceEventsController({
 
     if (eventType === 'solar-eclipse') {
       savedSpeedMultiplier = state.speedMultiplier;
+      savedRealTimeMode = state.realTimeMode;
+      state.realTimeMode = false;
       state.isPlaying = true;
       state.speedMultiplier = 0.15;
       alignBodyToWorldX(earthEntry, 0);
@@ -727,6 +730,8 @@ export function createSpaceEventsController({
       );
     } else if (eventType === 'lunar-eclipse') {
       savedSpeedMultiplier = state.speedMultiplier;
+      savedRealTimeMode = state.realTimeMode;
+      state.realTimeMode = false;
       state.isPlaying = true;
       state.speedMultiplier = 0.15;
       alignBodyToWorldX(earthEntry, 0);
@@ -746,6 +751,8 @@ export function createSpaceEventsController({
       );
     } else if (eventType === 'comet') {
       savedSpeedMultiplier = state.speedMultiplier;
+      savedRealTimeMode = state.realTimeMode;
+      state.realTimeMode = false;
       state.isPlaying = true;
       cometAngle = -0.7; // approaching perihelion near Sun
       cometOrbitLine.visible = true;
@@ -761,6 +768,8 @@ export function createSpaceEventsController({
       );
     } else if (eventType === 'alignment') {
       savedSpeedMultiplier = state.speedMultiplier;
+      savedRealTimeMode = state.realTimeMode;
+      state.realTimeMode = false;
       state.isPlaying = true;
       state.speedMultiplier = 0.15;
       for (const entry of bodyEntries.values()) {
@@ -777,6 +786,8 @@ export function createSpaceEventsController({
       );
     } else if (eventType === 'moon-probe' || eventType === 'mars-probe') {
       savedSpeedMultiplier = state.speedMultiplier;
+      savedRealTimeMode = state.realTimeMode;
+      state.realTimeMode = false;
       state.isPlaying = true;
       missionProgress = 0;
       missionOrbitAngle = 0;
@@ -832,6 +843,8 @@ export function createSpaceEventsController({
       }
     } else if (eventType === 'voyager-1') {
       savedSpeedMultiplier = state.speedMultiplier;
+      savedRealTimeMode = state.realTimeMode;
+      state.realTimeMode = false;
       state.isPlaying = true;
       state.speedMultiplier = 0.25;
       voyagerProgress = 0;
@@ -868,6 +881,8 @@ export function createSpaceEventsController({
       );
     } else if (eventType === 'day-night') {
       savedSpeedMultiplier = state.speedMultiplier;
+      savedRealTimeMode = state.realTimeMode;
+      state.realTimeMode = false;
       state.isPlaying = true;
       state.speedMultiplier = 0.45;
       alignBodyToWorldX(earthEntry, 0);
@@ -894,6 +909,7 @@ export function createSpaceEventsController({
     bannerEl.classList.add('hidden');
     state.isPlaying = savedPlayState;
     state.speedMultiplier = savedSpeedMultiplier;
+    state.realTimeMode = savedRealTimeMode;
     if (savedScaleMode !== state.scaleMode) {
       applyScaleMode(savedScaleMode);
     } else {

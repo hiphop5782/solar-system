@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=18" />
+  <link rel="stylesheet" href="styles.css?v=20" />
   <script type="importmap">
     {
       "imports": {
@@ -44,6 +44,8 @@
         <button id="btn-play-pause" class="pill-btn icon-text" title="움직임 멈추기 / 다시 시작">
           ⏸️ 멈춤
         </button>
+        <button id="btn-speed-realtime" class="pill-btn speed-btn" data-speed="realtime" title="실제 지구 시간(1초=1초)과 현재 시각에 맞춰 움직여요">🕰️ 실시간</button>
+        <button class="pill-btn speed-btn" data-speed="0.05" title="기본 속도의 절반(0.5배속)으로 천천히 움직여요">🐢 천천히</button>
         <button class="pill-btn speed-btn active" data-speed="0.1">기본(1배속)</button>
         <button class="pill-btn speed-btn" data-speed="0.2">2배속</button>
         <button class="pill-btn speed-btn" data-speed="0.5">5배속</button>
@@ -151,6 +153,6 @@
     <div id="planet-buttons" class="planet-buttons"></div>
   </nav>
 
-  <script type="module" src="src/main.js?v=18"></script>
+  <script type="module" src="src/main.js?v=20"></script>
 </body>
 </html>

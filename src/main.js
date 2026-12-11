@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=17';
-import { CONSTELLATIONS } from './data/constellations.js?v=17';
-import { COUNTRIES } from './data/countries.js?v=17';
-import { createSpaceEventsController } from './events.js?v=17';
+import { CELESTIAL_BODIES } from './data/planets.js?v=20';
+import { CONSTELLATIONS } from './data/constellations.js?v=20';
+import { COUNTRIES } from './data/countries.js?v=20';
+import { createSpaceEventsController } from './events.js?v=20';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -24,6 +24,7 @@ const state = {
   scaleMode: 'kid', // 'kid' | 'real'
   isPlaying: true,
   speedMultiplier: 0.1,
+  realTimeMode: false,
   showOrbits: true,
   showLabels: true,
   showConstellations: true,
@@ -826,7 +827,16 @@ btnPlayPause.addEventListener('click', () => {
 
 document.querySelectorAll('.speed-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
-    state.speedMultiplier = Number(btn.dataset.speed);
+    if (btn.dataset.speed === 'realtime') {
+      state.realTimeMode = true;
+      if (!state.isPlaying) {
+        state.isPlaying = true;
+        playPauseBtn.textContent = '⏸️ 멈춤';
+      }
+    } else {
+      state.realTimeMode = false;
+      state.speedMultiplier = Number(btn.dataset.speed);
+    }
     document.querySelectorAll('.speed-btn').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
   });
@@ -1008,10 +1018,21 @@ document.getElementById('btn-event-viewpoint').addEventListener('click', () => {
 const clock = new THREE.Clock();
 const currentTargetPos = new THREE.Vector3();
 const deltaMove = new THREE.Vector3();
+const realTimeEarthPos = new THREE.Vector3();
+const REAL_EARTH_ORBIT_RAD_PER_SEC = (Math.PI * 2) / (365.25 * 86400);
+const REAL_MOON_ORBIT_RAD_PER_SEC = (Math.PI * 2) / (27.32 * 86400);
+const REAL_EARTH_ROT_RAD_PER_SEC = (Math.PI * 2) / 86400;
 
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
+  const now = state.realTimeMode ? new Date() : null;
+  const utcHours = now
+    ? now.getUTCHours() +
+      now.getUTCMinutes() / 60 +
+      now.getUTCSeconds() / 3600 +
+      now.getUTCMilliseconds() / 3600000
+    : 0;
 
   for (const entry of bodyEntries.values()) {
     const { data, orbitGroup, mesh, cloudsMesh } = entry;
@@ -1020,14 +1041,38 @@ function animate() {
     const e = data.eccentricity || 0;
 
     if (state.isPlaying) {
-      if (data.orbitSpeed !== 0) {
-        // 케플러 제2법칙: 태양에 가까울수록(근일점) 빠르게 공전
-        const keplerFactor = 1 / Math.max(0.4, 1 - e * Math.cos(entry.angle));
-        entry.angle += data.orbitSpeed * dt * 0.25 * state.speedMultiplier * keplerFactor;
-      }
-      mesh.rotation.y += data.rotationSpeed * dt * 0.8 * state.speedMultiplier;
-      if (cloudsMesh) {
-        cloudsMesh.rotation.y += data.rotationSpeed * dt * 1.05 * state.speedMultiplier;
+      if (state.realTimeMode) {
+        if (data.orbitSpeed !== 0) {
+          const keplerFactor = 1 / Math.max(0.4, 1 - e * Math.cos(entry.angle));
+          const realOrbitRate = data.parentId
+            ? (data.orbitSpeed / 4.5) * REAL_MOON_ORBIT_RAD_PER_SEC
+            : (data.orbitSpeed / 0.95) * REAL_EARTH_ORBIT_RAD_PER_SEC;
+          entry.angle += realOrbitRate * dt * keplerFactor;
+        }
+        if (data.id === 'earth') {
+          getBodyWorldPos('earth', realTimeEarthPos);
+          const sunAngle = Math.atan2(realTimeEarthPos.z, -realTimeEarthPos.x);
+          mesh.rotation.y = sunAngle + ((utcHours - 12) / 24) * Math.PI * 2;
+          if (cloudsMesh) {
+            cloudsMesh.rotation.y = mesh.rotation.y * 1.02;
+          }
+        } else {
+          const realRotRate = (data.rotationSpeed / 0.9) * REAL_EARTH_ROT_RAD_PER_SEC;
+          mesh.rotation.y += realRotRate * dt;
+          if (cloudsMesh) {
+            cloudsMesh.rotation.y += realRotRate * 1.15 * dt;
+          }
+        }
+      } else {
+        if (data.orbitSpeed !== 0) {
+          // 케플러 제2법칙: 태양에 가까울수록(근일점) 빠르게 공전
+          const keplerFactor = 1 / Math.max(0.4, 1 - e * Math.cos(entry.angle));
+          entry.angle += data.orbitSpeed * dt * 0.25 * state.speedMultiplier * keplerFactor;
+        }
+        mesh.rotation.y += data.rotationSpeed * dt * 0.8 * state.speedMultiplier;
+        if (cloudsMesh) {
+          cloudsMesh.rotation.y += data.rotationSpeed * dt * 1.05 * state.speedMultiplier;
+        }
       }
     }
 
