@@ -216,10 +216,19 @@ export function createSpaceEventsController({
 
   function applyEarthViewCamera() {
     const earthPos = getBodyWorldPos('earth');
+    const moonEntry = bodyEntries.get('moon');
     let lookTarget = new THREE.Vector3(0, 0, 0);
 
     if (activeEvent === 'solar-eclipse') {
-      lookTarget.set(0, 0, 0); // 태양을 가리는 달 바라보기
+      // 달을 지구 쪽으로 조금 더 가까이 두어 달의 겉보기 크기가 태양을 완전히 가리도록(개기일식) 설정
+      if (moonEntry) {
+        moonEntry.orbitGroup.position.set(-2.25, 0, 0);
+        moonEntry.mesh.scale.setScalar(0.75);
+        moonEntry.orbitGroup.updateMatrixWorld(true);
+      }
+      descEl.textContent =
+        '🌑 지구 땅 위에서 본 개기일식! 달이 해를 완전히 가려서 해가 안 보이고, 테두리의 빛(코로나)만 반짝여요!';
+      lookTarget.set(0, 0, 0);
     } else if (activeEvent === 'lunar-eclipse') {
       lookTarget = getBodyWorldPos('moon');
     } else if (activeEvent === 'comet') {
@@ -244,8 +253,15 @@ export function createSpaceEventsController({
     controls.minDistance = 0.4;
     controls.maxDistance = 12000;
     const earthPos = getBodyWorldPos('earth');
+    const moonEntry = bodyEntries.get('moon');
 
     if (activeEvent === 'solar-eclipse') {
+      if (moonEntry) {
+        moonEntry.mesh.scale.setScalar(moonEntry.data.kidRadius);
+        alignBodyToWorldX(moonEntry, Math.PI);
+      }
+      descEl.textContent =
+        '태양 — 달 — 지구가 일직선으로 섰어요! 달이 햇빛을 가려서 지구 표면에 동그란 그림자가 생긴 걸 보세요!';
       controls.target.copy(earthPos);
       camera.position.set(earthPos.x - 3.6, earthPos.y + 1.8, earthPos.z + 3.8);
     } else if (activeEvent === 'lunar-eclipse') {
@@ -305,6 +321,8 @@ export function createSpaceEventsController({
 
     const moonEntry = bodyEntries.get('moon');
     if (moonEntry) {
+      const r = state.scaleMode === 'real' ? moonEntry.data.realRadius : moonEntry.data.kidRadius;
+      moonEntry.mesh.scale.setScalar(r);
       moonEntry.mesh.material.emissive.setHex(0x000000);
       moonEntry.mesh.material.emissiveIntensity = 0;
     }
