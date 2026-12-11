@@ -909,7 +909,19 @@ document.getElementById('btn-close-card').addEventListener('click', () => {
   updateSelectedUI(null);
 });
 
+const hudTopEl = document.querySelector('.hud-top');
+function syncHudBottomVar() {
+  if (!hudTopEl) return;
+  const bottom = Math.ceil(hudTopEl.getBoundingClientRect().bottom + 10);
+  document.documentElement.style.setProperty('--hud-bottom', `${bottom}px`);
+}
+syncHudBottomVar();
+if (window.ResizeObserver && hudTopEl) {
+  new ResizeObserver(syncHudBottomVar).observe(hudTopEl);
+}
+
 window.addEventListener('resize', () => {
+  syncHudBottomVar();
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
