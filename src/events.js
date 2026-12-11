@@ -540,6 +540,10 @@ export function createSpaceEventsController({
         .addScaledVector(normal, 0.14);
       controls.minDistance = 0.05;
       controls.maxDistance = 0.8;
+      controls.minPolarAngle = THREE.MathUtils.degToRad(95);
+      controls.maxPolarAngle = THREE.MathUtils.degToRad(172);
+      controls.enableZoom = false;
+      controls.enablePan = false;
       prevNormalForDayNight.copy(normal);
       hasPrevNormalForDayNight = true;
       eventCamPadEl?.classList.remove('hidden');
@@ -607,6 +611,10 @@ export function createSpaceEventsController({
       }
       personMarker.visible = true;
       camera.up.set(0, 1, 0);
+      controls.minPolarAngle = 0;
+      controls.maxPolarAngle = Math.PI;
+      controls.enableZoom = true;
+      controls.enablePan = true;
       horizonGroup.visible = false;
       compassLabels.forEach((l) => (l.visible = false));
       eventCamPadEl?.classList.add('hidden');
@@ -678,6 +686,10 @@ export function createSpaceEventsController({
     camera.up.set(0, 1, 0);
     controls.minDistance = 0.4;
     controls.maxDistance = 12000;
+    controls.minPolarAngle = 0;
+    controls.maxPolarAngle = Math.PI;
+    controls.enableZoom = true;
+    controls.enablePan = true;
     viewpointBtn.classList.remove('active');
     viewpointBtn.textContent = '🌍 지구 시점';
     personMarker.visible = false;
