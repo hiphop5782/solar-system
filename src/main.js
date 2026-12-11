@@ -964,7 +964,7 @@ function initStandaloneGlobe() {
       setGlobePanelCollapsed(false);
     });
 
-    const labelObj = new THREE.CSS2DObject(pinBtn);
+    const labelObj = new CSS2DObject(pinBtn);
     labelObj.position.set(x * 1.045, y * 1.045, z * 1.045);
     labelObj.visible = false;
     globePinsGroup.add(labelObj);
