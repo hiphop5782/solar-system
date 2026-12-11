@@ -372,6 +372,12 @@ export function createSpaceEventsController({
 
   function applyEarthViewCamera() {
     const earthPos = getBodyWorldPos('earth');
+    const sunEntry = bodyEntries.get('sun');
+    if (sunEntry) {
+      const sr = state.scaleMode === 'real' ? sunEntry.data.realRadius : sunEntry.data.kidRadius;
+      sunEntry.mesh.scale.setScalar(sr);
+    }
+
     const moonEntry = bodyEntries.get('moon');
     let lookTarget = new THREE.Vector3(0, 0, 0);
 
@@ -396,6 +402,11 @@ export function createSpaceEventsController({
     } else if (activeEvent === 'voyager-1') {
       lookTarget = voyagerGroup.position.clone();
     } else if (activeEvent === 'day-night') {
+      const sunEntry = bodyEntries.get('sun');
+      if (sunEntry) {
+        // 사람 시점에서는 태양이 실제 하늘의 해 크기처럼 아담하게 보이도록 겉보기 크기 조정
+        sunEntry.mesh.scale.setScalar(3.2);
+      }
       horizonGroup.visible = true;
       updateDayNight(0);
       return;
@@ -415,6 +426,12 @@ export function createSpaceEventsController({
     controls.minDistance = 0.4;
     controls.maxDistance = 12000;
     const earthPos = getBodyWorldPos('earth');
+    const sunEntry = bodyEntries.get('sun');
+    if (sunEntry) {
+      const sr = state.scaleMode === 'real' ? sunEntry.data.realRadius : sunEntry.data.kidRadius;
+      sunEntry.mesh.scale.setScalar(sr);
+    }
+
     const moonEntry = bodyEntries.get('moon');
 
     if (activeEvent === 'solar-eclipse') {
@@ -445,10 +462,15 @@ export function createSpaceEventsController({
       controls.target.set(35, 10, 0);
       camera.position.set(10, 65, 130);
     } else if (activeEvent === 'day-night') {
+      const sunEntry = bodyEntries.get('sun');
+      if (sunEntry) {
+        const sunR = state.scaleMode === 'real' ? sunEntry.data.realRadius : sunEntry.data.kidRadius;
+        sunEntry.mesh.scale.setScalar(sunR);
+      }
       camera.up.set(0, 1, 0);
       horizonGroup.visible = false;
       controls.target.copy(earthPos);
-      camera.position.copy(earthPos).add(new THREE.Vector3(-2.6, 1.8, 3.6));
+      camera.position.copy(earthPos).add(new THREE.Vector3(-0.95, 0.55, 1.35));
     }
   }
 
@@ -490,6 +512,12 @@ export function createSpaceEventsController({
       if (entry.perihelionGroup) {
         entry.perihelionGroup.rotation.y = THREE.MathUtils.degToRad(entry.data.perihelionDeg || 0);
       }
+    }
+
+    const sunEntry = bodyEntries.get('sun');
+    if (sunEntry) {
+      const sr = state.scaleMode === 'real' ? sunEntry.data.realRadius : sunEntry.data.kidRadius;
+      sunEntry.mesh.scale.setScalar(sr);
     }
 
     const moonEntry = bodyEntries.get('moon');
@@ -543,11 +571,21 @@ export function createSpaceEventsController({
     savedScaleMode = state.scaleMode;
     state.selectedId = null;
 
-    if (state.scaleMode !== 'kid') {
+    if (eventType === 'day-night') {
+      if (state.scaleMode !== 'real') {
+        applyScaleMode('real');
+      }
+    } else if (state.scaleMode !== 'kid') {
       applyScaleMode('kid');
     }
 
     const earthEntry = bodyEntries.get('earth');
+    const sunEntry = bodyEntries.get('sun');
+    if (sunEntry) {
+      const sr = state.scaleMode === 'real' ? sunEntry.data.realRadius : sunEntry.data.kidRadius;
+      sunEntry.mesh.scale.setScalar(sr);
+    }
+
     const moonEntry = bodyEntries.get('moon');
 
     if (eventType === 'solar-eclipse') {
@@ -717,11 +755,11 @@ export function createSpaceEventsController({
 
       const earthPos = getBodyWorldPos('earth');
       controls.target.copy(earthPos);
-      camera.position.copy(earthPos).add(new THREE.Vector3(-2.6, 1.8, 3.6));
+      camera.position.copy(earthPos).add(new THREE.Vector3(-0.95, 0.55, 1.35));
 
       showBanner(
-        '🌅 해가 뜨고 지는 이유 (지구 자전)',
-        '노란 사람이 지구와 함께 빙글빙글 돌고 있어요! "🌍 지구 시점"을 누르면 땅 위에서 해가 뜨고 지는 모습을 직접 볼 수 있어요!'
+        '🌅 해가 뜨고 지는 이유 (실제 비율)',
+        '실제 크기 비율로 보는 지구와 태양이에요! 노란 사람이 지구와 함께 돌고 있어요. "🌍 지구 시점"을 누르면 땅 위에서 떠오르는 실제 크기의 해를 볼 수 있어요!'
       );
     }
   }
