@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { CELESTIAL_BODIES } from './data/planets.js?v=36';
 import { CONSTELLATIONS } from './data/constellations.js?v=36';
-import { COUNTRIES, getCountrySkyHint } from './data/countries.js?v=36';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS } from './data/countries.js?v=38';
 import { createSpaceEventsController } from './events.js?v=36';
 import {
   createSunTexture,
@@ -724,6 +724,7 @@ function exitEarthSkyView() {
 // --- Earth Globe Detail Mode (진짜 지구본 자세히 보기 - 독립 위성 지구) ---
 const globePanel = document.getElementById('globe-panel');
 const globeDescEl = document.getElementById('globe-desc');
+const globeCitiesEl = document.getElementById('globe-cities');
 const btnGlobeSpin = document.getElementById('btn-globe-spin');
 const btnGlobeClouds = document.getElementById('btn-globe-clouds');
 const btnGlobeAxis = document.getElementById('btn-globe-axis');
@@ -737,6 +738,7 @@ let globeSphere = null;
 let globeClouds = null;
 let globeAxisGroup = null;
 let globePinsGroup = null;
+let globeCityMarker = null;
 let globeKeyLight = null;
 let globeFillLight = null;
 let savedPlayStateForGlobe = true;
@@ -849,6 +851,13 @@ function initStandaloneGlobe() {
   globePinsGroup = new THREE.Group();
   globeSphere.add(globePinsGroup);
 
+  globeCityMarker = new THREE.Mesh(
+    new THREE.SphereGeometry(0.052, 12, 12),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+  );
+  globeCityMarker.visible = false;
+  globeSphere.add(globeCityMarker);
+
   const pinDotGeo = new THREE.SphereGeometry(0.036, 10, 10);
   const pinDotMat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
 
@@ -882,7 +891,47 @@ function initStandaloneGlobe() {
 
     pinBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      globeDescEl.textContent = `${c.emoji} ${c.name} — ${getCountrySkyHint(c)}`;
+      const details = GLOBE_COUNTRY_DETAILS[c.id];
+      globeDescEl.textContent = `${c.emoji} ${c.name} — ${details ? details.desc : getCountrySkyHint(c)}`;
+      if (globeCityMarker) globeCityMarker.visible = false;
+
+      if (globeCitiesEl) {
+        globeCitiesEl.innerHTML = '';
+        if (details && details.cities && details.cities.length > 0) {
+          for (const city of details.cities) {
+            const cBtn = document.createElement('button');
+            cBtn.type = 'button';
+            cBtn.className = 'globe-city-btn';
+            cBtn.textContent = `📍 ${city.name}`;
+            cBtn.addEventListener('click', () => {
+              globeCitiesEl.querySelectorAll('.globe-city-btn').forEach((b) => b.classList.remove('active'));
+              cBtn.classList.add('active');
+              globeDescEl.textContent = `${c.emoji} ${city.name} — ${city.desc}`;
+              const cLat = THREE.MathUtils.degToRad(city.lat);
+              const cLon = THREE.MathUtils.degToRad(city.lon);
+              const cr = GLOBE_RADIUS * 1.015;
+              const cx = cr * Math.cos(cLat) * Math.cos(cLon);
+              const cy = cr * Math.sin(cLat);
+              const cz = -cr * Math.cos(cLat) * Math.sin(cLon);
+              if (globeCityMarker) {
+                globeCityMarker.position.set(cx, cy, cz);
+                globeCityMarker.visible = true;
+                const cityWorld = new THREE.Vector3();
+                globeCityMarker.getWorldPosition(cityWorld);
+                const cDir = cityWorld.normalize();
+                const zoomDist = THREE.MathUtils.clamp(camera.position.length(), GLOBE_RADIUS * 1.38, GLOBE_RADIUS * 3.2);
+                controls.target.set(0, 0, 0);
+                camera.position.copy(cDir.multiplyScalar(zoomDist));
+              }
+            });
+            globeCitiesEl.appendChild(cBtn);
+          }
+          globeCitiesEl.classList.remove('hidden');
+        } else {
+          globeCitiesEl.classList.add('hidden');
+        }
+      }
+
       const pinWorld = new THREE.Vector3();
       dot.getWorldPosition(pinWorld);
       const dir = pinWorld.normalize();
@@ -950,6 +999,11 @@ function enterEarthGlobeMode() {
 
   planetDockEl.classList.add('hidden');
   globePanel?.classList.remove('hidden');
+  if (globeCitiesEl) {
+    globeCitiesEl.innerHTML = '';
+    globeCitiesEl.classList.add('hidden');
+  }
+  if (globeCityMarker) globeCityMarker.visible = false;
   globeDescEl.textContent = '손가락이나 마우스로 지구를 빙글빙글 돌려보고, 나라 핀을 눌러보세요!';
 }
 
@@ -958,6 +1012,7 @@ function exitEarthGlobeMode() {
   state.earthGlobeMode = false;
 
   if (standaloneGlobeRoot) standaloneGlobeRoot.visible = false;
+  if (globeCityMarker) globeCityMarker.visible = false;
   setGlobePinLabelsVisible(false);
   setSolarSystemVisible(true);
 

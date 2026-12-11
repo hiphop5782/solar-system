@@ -524,6 +524,40 @@ body:-webkit-full-screen {
   display: block;
 }
 
+.globe-cities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.globe-cities.hidden {
+  display: none;
+}
+
+.globe-city-btn {
+  border: 1px solid rgba(86, 207, 225, 0.45);
+  background: rgba(86, 207, 225, 0.12);
+  color: #e0f7ff;
+  font-family: 'Jua', sans-serif;
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.12s;
+}
+
+.globe-city-btn:hover {
+  background: rgba(86, 207, 225, 0.25);
+  transform: translateY(-1px);
+}
+
+.globe-city-btn.active {
+  background: linear-gradient(135deg, #56cfe1, #38bdf8);
+  border-color: #7dd3fc;
+  color: #0b132b;
+}
+
 .card-moons {
   margin-top: 12px;
   background: rgba(86, 207, 225, 0.08);
