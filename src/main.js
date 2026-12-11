@@ -706,15 +706,47 @@ function updateSelectedUI(id) {
   }
 
   const data = bodyEntries.get(id).data;
-  document.getElementById('card-emoji').textContent = data.emoji;
+  document.getElementById('card-emoji').textContent = data.emoji || '🪐';
   document.getElementById('card-title').textContent = data.name;
-  document.getElementById('card-nickname').textContent = data.nickname;
-  document.getElementById('card-desc').textContent = data.desc;
-  document.getElementById('stat-size').textContent = data.sizeText;
-  document.getElementById('stat-orbit').textContent = data.orbitText;
-  document.getElementById('stat-temp').textContent = data.tempText;
-  document.getElementById('stat-moons').textContent = data.moonsText;
-  document.getElementById('card-fact').textContent = data.fact;
+  document.getElementById('card-nickname').textContent = data.nickname || '';
+  document.getElementById('card-desc').textContent = data.desc || '';
+  document.getElementById('stat-size').textContent = data.sizeText || '-';
+  document.getElementById('stat-orbit-label').textContent =
+    data.type === 'moon' ? '🔄 공전 · 자전 시간' : '☀️ 한 바퀴 도는 시간';
+  document.getElementById('stat-orbit').textContent = data.orbitText || '-';
+  document.getElementById('stat-temp').textContent = data.tempText || '-';
+  document.getElementById('stat-moons').textContent = data.moonsText || '-';
+  document.getElementById('card-fact').textContent = data.fact || '';
+
+  const moonsSection = document.getElementById('card-moons-section');
+  const moonsTitle = document.getElementById('card-moons-title');
+  const moonsList = document.getElementById('card-moons-list');
+  moonsList.innerHTML = '';
+
+  const childMoons = CELESTIAL_BODIES.filter((b) => b.parentId === id);
+  if (childMoons.length > 0) {
+    moonsTitle.textContent = `🌙 ${data.name}의 달 친구들 (눌러서 보기)`;
+    for (const m of childMoons) {
+      const btn = document.createElement('button');
+      btn.className = 'card-moon-btn';
+      btn.textContent = `${m.emoji} ${m.name}`;
+      btn.addEventListener('click', () => selectBody(m.id));
+      moonsList.appendChild(btn);
+    }
+    moonsSection.classList.remove('hidden');
+  } else if (data.parentId && bodyEntries.has(data.parentId)) {
+    const parent = bodyEntries.get(data.parentId).data;
+    moonsTitle.textContent = `🪐 ${parent.name} 주위를 돌고 있어요`;
+    const backBtn = document.createElement('button');
+    backBtn.className = 'card-moon-btn';
+    backBtn.textContent = `↩️ ${parent.emoji} ${parent.name}으로 돌아가기`;
+    backBtn.addEventListener('click', () => selectBody(parent.id));
+    moonsList.appendChild(backBtn);
+    moonsSection.classList.remove('hidden');
+  } else {
+    moonsSection.classList.add('hidden');
+  }
+
   infoCard.classList.remove('hidden');
 }
 
