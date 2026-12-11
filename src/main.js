@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=14';
-import { CONSTELLATIONS } from './data/constellations.js?v=14';
-import { createSpaceEventsController } from './events.js?v=14';
+import { CELESTIAL_BODIES } from './data/planets.js?v=15';
+import { CONSTELLATIONS } from './data/constellations.js?v=15';
+import { createSpaceEventsController } from './events.js?v=15';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -16,7 +16,7 @@ import {
   createSaturnTexture,
   createSaturnRingTexture,
   createIceGiantTexture
-} from './textures.js?v=14';
+} from './textures.js?v=15';
 
 // --- State ---
 const state = {
