@@ -658,6 +658,9 @@ function lookAtConstellation(id) {
 }
 
 function enterEarthSkyView(initialConstellationId = 'big-dipper') {
+  if (typeof eventsController !== 'undefined' && eventsController.isActive()) {
+    eventsController.exitEvent();
+  }
   state.earthSkyMode = true;
   state.selectedId = null;
   hasPrevTarget = false;
