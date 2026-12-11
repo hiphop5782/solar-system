@@ -959,6 +959,10 @@ document.getElementById('btn-exit-event').addEventListener('click', () => {
   eventsController.exitEvent();
 });
 
+document.getElementById('btn-event-viewpoint').addEventListener('click', () => {
+  eventsController.toggleEarthViewpoint();
+});
+
 const clock = new THREE.Clock();
 const currentTargetPos = new THREE.Vector3();
 const deltaMove = new THREE.Vector3();

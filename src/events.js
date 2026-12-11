@@ -82,8 +82,10 @@ export function createSpaceEventsController({
   const descEl = document.getElementById('event-desc');
   const progressWrap = document.getElementById('event-progress-wrap');
   const progressBar = document.getElementById('event-progress-bar');
+  const viewpointBtn = document.getElementById('btn-event-viewpoint');
 
   let activeEvent = null;
+  let earthViewpoint = false;
   let savedPlayState = true;
   let savedScaleMode = 'kid';
   let missionProgress = 0;
@@ -204,7 +206,91 @@ export function createSpaceEventsController({
   const tempVec2 = new THREE.Vector3();
   const tempCtrl = new THREE.Vector3();
 
+  function setEarthVisibility(visible) {
+    const earthEntry = bodyEntries.get('earth');
+    if (!earthEntry) return;
+    earthEntry.mesh.visible = visible;
+    if (earthEntry.cloudsMesh) earthEntry.cloudsMesh.visible = visible;
+    if (earthEntry.labelObj) earthEntry.labelObj.visible = visible && state.showLabels;
+  }
+
+  function applyEarthViewCamera() {
+    const earthPos = getBodyWorldPos('earth');
+    let lookTarget = new THREE.Vector3(0, 0, 0);
+
+    if (activeEvent === 'solar-eclipse') {
+      lookTarget.set(0, 0, 0); // 태양을 가리는 달 바라보기
+    } else if (activeEvent === 'lunar-eclipse') {
+      lookTarget = getBodyWorldPos('moon');
+    } else if (activeEvent === 'comet') {
+      cometGroup.getWorldPosition(lookTarget);
+    } else if (activeEvent === 'alignment') {
+      lookTarget = getBodyWorldPos('jupiter');
+    } else if (activeEvent === 'moon-probe' || activeEvent === 'mars-probe') {
+      lookTarget = probeGroup.position.clone();
+    }
+
+    const dir = lookTarget.clone().sub(earthPos);
+    if (dir.lengthSq() < 0.0001) dir.set(1, 0, 0);
+    dir.normalize();
+
+    camera.position.copy(earthPos);
+    controls.target.copy(earthPos).addScaledVector(dir, 0.35);
+    controls.minDistance = 0.05;
+    controls.maxDistance = 0.8;
+  }
+
+  function applySpaceViewCamera() {
+    controls.minDistance = 0.4;
+    controls.maxDistance = 12000;
+    const earthPos = getBodyWorldPos('earth');
+
+    if (activeEvent === 'solar-eclipse') {
+      controls.target.copy(earthPos);
+      camera.position.set(earthPos.x - 3.6, earthPos.y + 1.8, earthPos.z + 3.8);
+    } else if (activeEvent === 'lunar-eclipse') {
+      controls.target.copy(earthPos).add(new THREE.Vector3(1.5, 0, 0));
+      camera.position.set(earthPos.x + 5.5, earthPos.y + 2.8, earthPos.z + 6.5);
+    } else if (activeEvent === 'comet') {
+      const cometWorld = new THREE.Vector3();
+      cometGroup.getWorldPosition(cometWorld);
+      controls.target.copy(cometWorld);
+      camera.position.copy(cometWorld).add(new THREE.Vector3(10, 8, 16));
+    } else if (activeEvent === 'alignment') {
+      controls.target.set(42, 0, 0);
+      camera.position.set(28, 32, 86);
+    } else if (activeEvent === 'moon-probe' || activeEvent === 'mars-probe') {
+      const pos = probeGroup.position.clone();
+      controls.target.copy(pos);
+      camera.position.copy(pos).add(new THREE.Vector3(3, 2.5, 5));
+    }
+  }
+
+  function setEarthViewpoint(enabled) {
+    earthViewpoint = enabled;
+    setEarthVisibility(!enabled);
+    viewpointBtn.classList.toggle('active', enabled);
+    viewpointBtn.textContent = enabled ? '🚀 우주 시점' : '🌍 지구 시점';
+    if (enabled) {
+      applyEarthViewCamera();
+    } else {
+      applySpaceViewCamera();
+    }
+  }
+
+  function toggleEarthViewpoint() {
+    if (!activeEvent) return;
+    setEarthViewpoint(!earthViewpoint);
+  }
+
   function restoreSolarSystemState() {
+    earthViewpoint = false;
+    setEarthVisibility(true);
+    controls.minDistance = 0.4;
+    controls.maxDistance = 12000;
+    viewpointBtn.classList.remove('active');
+    viewpointBtn.textContent = '🌍 지구 시점';
+
     for (const entry of bodyEntries.values()) {
       if (entry.nodeGroup) {
         entry.nodeGroup.rotation.y = THREE.MathUtils.degToRad(entry.data.ascendingNodeDeg || 0);
@@ -389,7 +475,14 @@ export function createSpaceEventsController({
     tailMat.opacity = THREE.MathUtils.clamp(12 / distToSun, 0.2, 0.65);
 
     if (activeEvent === 'comet') {
-      controls.target.lerp(worldPos, 0.08);
+      if (earthViewpoint) {
+        const earthPos = getBodyWorldPos('earth');
+        const dir = worldPos.clone().sub(earthPos).normalize();
+        camera.position.copy(earthPos);
+        controls.target.lerp(earthPos.clone().addScaledVector(dir, 0.35), 0.08);
+      } else {
+        controls.target.lerp(worldPos, 0.08);
+      }
     }
   }
 
@@ -458,9 +551,15 @@ export function createSpaceEventsController({
           : '🔴 3단계: 붉은 행성 화성이 눈앞에 보여요! 착륙 준비 중!';
       }
 
-      controls.target.lerp(pos, 0.12);
-      const camOffset = isMoon ? new THREE.Vector3(1.8, 1.5, 3.2) : new THREE.Vector3(3.5, 3.2, 6.5);
-      camera.position.lerp(pos.clone().add(camOffset), 0.08);
+      if (earthViewpoint) {
+        const dir = pos.clone().sub(startPos).normalize();
+        camera.position.copy(startPos);
+        controls.target.lerp(startPos.clone().addScaledVector(dir, 0.35), 0.12);
+      } else {
+        controls.target.lerp(pos, 0.12);
+        const camOffset = isMoon ? new THREE.Vector3(1.8, 1.5, 3.2) : new THREE.Vector3(3.5, 3.2, 6.5);
+        camera.position.lerp(pos.clone().add(camOffset), 0.08);
+      }
     } else {
       // Orbit around destination!
       missionOrbitAngle += dt * 1.4;
@@ -474,7 +573,13 @@ export function createSpaceEventsController({
       descEl.textContent = isMoon
         ? '🎉 달 도착! 다누리 탐사선이 달 주위를 돌며 지도를 그리고 있어요!'
         : '🎉 화성 도착! 탐사선이 붉은 모래 사막과 화산을 관찰하고 있어요!';
-      controls.target.lerp(endPos, 0.08);
+      if (earthViewpoint) {
+        const dir = endPos.clone().sub(startPos).normalize();
+        camera.position.copy(startPos);
+        controls.target.lerp(startPos.clone().addScaledVector(dir, 0.35), 0.08);
+      } else {
+        controls.target.lerp(endPos, 0.08);
+      }
     }
   }
 
@@ -489,6 +594,7 @@ export function createSpaceEventsController({
   return {
     startEvent,
     exitEvent,
+    toggleEarthViewpoint,
     update,
     isActive: () => Boolean(activeEvent)
   };
