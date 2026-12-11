@@ -469,6 +469,61 @@ body:-webkit-full-screen {
   margin-bottom: 4px;
 }
 
+.card-globe-btn {
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(86, 207, 225, 0.55);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.25), rgba(37, 99, 235, 0.35));
+  color: #f0f9ff;
+  font-family: 'Jua', sans-serif;
+  font-size: 15px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.12s;
+}
+
+.card-globe-btn:hover {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.4), rgba(37, 99, 235, 0.5));
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.card-globe-btn.hidden {
+  display: none;
+}
+
+.globe-pin-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(10, 17, 38, 0.82);
+  border: 1px solid rgba(255, 209, 102, 0.55);
+  color: #fff;
+  font-family: 'Jua', sans-serif;
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  transition: transform 0.15s, border-color 0.15s;
+}
+
+.globe-pin-label:hover {
+  transform: scale(1.12);
+  border-color: #ffd166;
+}
+
+.globe-pin-label img {
+  width: 14px;
+  height: 10px;
+  object-fit: cover;
+  border-radius: 2px;
+  display: block;
+}
+
 .card-moons {
   margin-top: 12px;
   background: rgba(86, 207, 225, 0.08);

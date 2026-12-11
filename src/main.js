@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=28';
-import { CONSTELLATIONS } from './data/constellations.js?v=28';
-import { COUNTRIES } from './data/countries.js?v=28';
-import { createSpaceEventsController } from './events.js?v=35';
+import { CELESTIAL_BODIES } from './data/planets.js?v=36';
+import { CONSTELLATIONS } from './data/constellations.js?v=36';
+import { COUNTRIES, getCountrySkyHint } from './data/countries.js?v=36';
+import { createSpaceEventsController } from './events.js?v=36';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -29,6 +29,10 @@ const state = {
   showLabels: true,
   showConstellations: true,
   earthSkyMode: false,
+  earthGlobeMode: false,
+  globeAutoSpin: false,
+  globeShowClouds: true,
+  globeShowAxis: true,
   selectedId: null,
   selectedConstellationId: null
 };
@@ -581,6 +585,7 @@ function focusCameraOnBody(id) {
 
 function resetOverviewCamera() {
   if (state.earthSkyMode) exitEarthSkyView();
+  if (state.earthGlobeMode) exitEarthGlobeMode();
   state.selectedId = null;
   hasPrevTarget = false;
   updateSelectedUI(null);
@@ -658,6 +663,7 @@ function lookAtConstellation(id) {
 }
 
 function enterEarthSkyView(initialConstellationId = 'big-dipper') {
+  if (state.earthGlobeMode) exitEarthGlobeMode();
   if (typeof eventsController !== 'undefined' && eventsController.isActive()) {
     eventsController.exitEvent();
   }
@@ -714,6 +720,219 @@ function exitEarthSkyView() {
   controls.minDistance = 0.4;
   controls.maxDistance = 12000;
 }
+
+// --- Earth Globe Detail Mode (진짜 지구본 자세히 보기) ---
+const globePanel = document.getElementById('globe-panel');
+const globeDescEl = document.getElementById('globe-desc');
+const btnGlobeSpin = document.getElementById('btn-globe-spin');
+const btnGlobeClouds = document.getElementById('btn-globe-clouds');
+const btnGlobeAxis = document.getElementById('btn-globe-axis');
+
+const GLOBE_PIN_IDS = ['kr', 'jp', 'cn', 'in', 'ae', 'gb', 'fr', 'eg', 'za', 'no', 'us', 'ca', 'mx', 'br', 'ec', 'au'];
+let globeGroup = null;
+let globePinsGroup = null;
+let savedPlayStateForGlobe = true;
+
+function initEarthGlobeDecor() {
+  const earthEntry = bodyEntries.get('earth');
+  if (!earthEntry || globeGroup) return;
+
+  // Axial rod + equator ring on tiltGroup (tilted 23.44 deg like a real globe)
+  globeGroup = new THREE.Group();
+  globeGroup.visible = false;
+  earthEntry.tiltGroup.add(globeGroup);
+
+  const axisMat = new THREE.MeshBasicMaterial({
+    color: 0xe2e8f0,
+    transparent: true,
+    opacity: 0.72
+  });
+  const axisRod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 2.55, 12), axisMat);
+  globeGroup.add(axisRod);
+
+  const eqRing = new THREE.Mesh(
+    new THREE.TorusGeometry(1.015, 0.008, 8, 96),
+    new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.7 })
+  );
+  eqRing.rotation.x = Math.PI / 2;
+  globeGroup.add(eqRing);
+
+  // Country pins attached to Earth's rotating mesh
+  globePinsGroup = new THREE.Group();
+  globePinsGroup.visible = false;
+  earthEntry.mesh.add(globePinsGroup);
+
+  const pinDotGeo = new THREE.SphereGeometry(0.022, 8, 8);
+  const pinDotMat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
+
+  for (const id of GLOBE_PIN_IDS) {
+    const c = COUNTRIES.find((item) => item.id === id);
+    if (!c) continue;
+    const lat = THREE.MathUtils.degToRad(c.lat);
+    const lon = THREE.MathUtils.degToRad(c.lon);
+    const r = 1.012;
+    const x = r * Math.cos(lat) * Math.cos(lon);
+    const y = r * Math.sin(lat);
+    const z = -r * Math.cos(lat) * Math.sin(lon);
+
+    const dot = new THREE.Mesh(pinDotGeo, pinDotMat);
+    dot.position.set(x, y, z);
+    globePinsGroup.add(dot);
+
+    const pinBtn = document.createElement('button');
+    pinBtn.type = 'button';
+    pinBtn.className = 'globe-pin-label';
+    pinBtn.title = c.name;
+
+    const flagImg = document.createElement('img');
+    flagImg.src = `https://flagcdn.com/w20/${c.id}.png`;
+    flagImg.alt = c.name;
+    flagImg.loading = 'lazy';
+    flagImg.addEventListener('error', () => {
+      flagImg.remove();
+    });
+    const labelSpan = document.createElement('span');
+    labelSpan.textContent = c.name.split(' ')[0];
+    pinBtn.append(flagImg, labelSpan);
+
+    pinBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      globeDescEl.textContent = `${c.emoji} ${c.name} — ${getCountrySkyHint(c)}`;
+      const earthPos = getBodyWorldPos('earth');
+      const pinWorld = new THREE.Vector3();
+      dot.getWorldPosition(pinWorld);
+      const dir = pinWorld.sub(earthPos).normalize();
+      const curDist = Math.max(camera.position.distanceTo(earthPos), 2.2);
+      controls.target.copy(earthPos);
+      camera.position.copy(earthPos).addScaledVector(dir, curDist);
+    });
+
+    const labelObj = new THREE.CSS2DObject(pinBtn);
+    labelObj.position.set(x * 1.05, y * 1.05, z * 1.05);
+    labelObj.visible = false;
+    globePinsGroup.add(labelObj);
+    dot.userData.labelObj = labelObj;
+  }
+}
+
+function setGlobePinLabelsVisible(visible) {
+  if (!globePinsGroup) return;
+  globePinsGroup.visible = visible;
+  globePinsGroup.children.forEach((child) => {
+    if (child.userData.labelObj) {
+      child.userData.labelObj.visible = visible;
+    }
+  });
+}
+
+function enterEarthGlobeMode() {
+  initEarthGlobeDecor();
+  if (state.earthSkyMode) exitEarthSkyView();
+  if (typeof eventsController !== 'undefined' && eventsController.isActive()) {
+    eventsController.exitEvent();
+  }
+  if (state.scaleMode !== 'kid') {
+    applyScaleMode('kid');
+  }
+
+  state.earthGlobeMode = true;
+  state.selectedId = null;
+  hasPrevTarget = false;
+  updateSelectedUI(null);
+
+  savedPlayStateForGlobe = state.isPlaying;
+  state.isPlaying = false;
+  btnPlayPause.textContent = '▶️ 재생';
+
+  // Bright even lighting so all continents are visible like a physical desk globe
+  ambientLight.color.setHex(0xffffff);
+  ambientLight.intensity = 1.45;
+
+  const earthEntry = bodyEntries.get('earth');
+  if (earthEntry) {
+    const r = earthEntry.data.kidRadius;
+    if (earthEntry.labelObj) earthEntry.labelObj.visible = false;
+    if (earthEntry.orbitLine) earthEntry.orbitLine.visible = false;
+    if (earthEntry.cloudsMesh) earthEntry.cloudsMesh.visible = state.globeShowClouds;
+    if (globeGroup) {
+      globeGroup.scale.setScalar(r);
+      globeGroup.visible = state.globeShowAxis;
+    }
+    setGlobePinLabelsVisible(true);
+
+    const earthPos = getBodyWorldPos('earth');
+    prevTargetPos.copy(earthPos);
+    hasPrevTarget = true;
+    controls.minDistance = r * 1.45;
+    controls.maxDistance = r * 7.0;
+    controls.target.copy(earthPos);
+
+    // Face Korea/Asia initially
+    const krPin = globePinsGroup?.children.find((ch) => ch.userData?.labelObj);
+    const dir = new THREE.Vector3(0.4, 0.45, 0.8).normalize();
+    if (krPin) {
+      const pWorld = new THREE.Vector3();
+      krPin.getWorldPosition(pWorld);
+      dir.copy(pWorld).sub(earthPos).normalize();
+    }
+    camera.position.copy(earthPos).addScaledVector(dir, r * 3.1);
+  }
+
+  planetDockEl.classList.add('hidden');
+  globePanel?.classList.remove('hidden');
+  globeDescEl.textContent = '손가락이나 마우스로 지구를 빙글빙글 돌려보고, 나라 핀을 눌러보세요!';
+}
+
+function exitEarthGlobeMode() {
+  if (!state.earthGlobeMode) return;
+  state.earthGlobeMode = false;
+
+  ambientLight.color.setHex(0x1f2b4d);
+  ambientLight.intensity = 0.32;
+
+  state.isPlaying = savedPlayStateForGlobe;
+  btnPlayPause.textContent = state.isPlaying ? '⏸️ 멈춤' : '▶️ 재생';
+
+  const earthEntry = bodyEntries.get('earth');
+  if (earthEntry) {
+    if (earthEntry.labelObj) earthEntry.labelObj.visible = state.showLabels;
+    if (earthEntry.orbitLine) earthEntry.orbitLine.visible = state.showOrbits;
+    if (earthEntry.cloudsMesh) earthEntry.cloudsMesh.visible = true;
+  }
+  if (globeGroup) globeGroup.visible = false;
+  setGlobePinLabelsVisible(false);
+
+  globePanel?.classList.add('hidden');
+  planetDockEl.classList.remove('hidden');
+
+  controls.minDistance = 0.4;
+  controls.maxDistance = 12000;
+}
+
+document.getElementById('btn-earth-globe')?.addEventListener('click', enterEarthGlobeMode);
+document.getElementById('btn-exit-globe')?.addEventListener('click', resetOverviewCamera);
+
+btnGlobeSpin?.addEventListener('click', () => {
+  state.globeAutoSpin = !state.globeAutoSpin;
+  btnGlobeSpin.classList.toggle('active', state.globeAutoSpin);
+});
+
+btnGlobeClouds?.addEventListener('click', () => {
+  state.globeShowClouds = !state.globeShowClouds;
+  btnGlobeClouds.classList.toggle('active', state.globeShowClouds);
+  const earthEntry = bodyEntries.get('earth');
+  if (earthEntry?.cloudsMesh && state.earthGlobeMode) {
+    earthEntry.cloudsMesh.visible = state.globeShowClouds;
+  }
+});
+
+btnGlobeAxis?.addEventListener('click', () => {
+  state.globeShowAxis = !state.globeShowAxis;
+  btnGlobeAxis.classList.toggle('active', state.globeShowAxis);
+  if (globeGroup && state.earthGlobeMode) {
+    globeGroup.visible = state.globeShowAxis;
+  }
+});
 
 // --- UI: Info Card & Bottom Dock ---
 const infoCard = document.getElementById('info-card');
@@ -772,6 +991,10 @@ function updateSelectedUI(id) {
   document.getElementById('card-fact').textContent = data.fact || '';
 
   const moonsSection = document.getElementById('card-moons-section');
+  const earthGlobeBtn = document.getElementById('btn-earth-globe');
+  if (earthGlobeBtn) {
+    earthGlobeBtn.classList.toggle('hidden', id !== 'earth');
+  }
   const moonsTitle = document.getElementById('card-moons-title');
   const moonsList = document.getElementById('card-moons-list');
   moonsList.innerHTML = '';
@@ -805,6 +1028,7 @@ function updateSelectedUI(id) {
 
 function selectBody(id) {
   if (state.earthSkyMode) exitEarthSkyView();
+  if (state.earthGlobeMode) exitEarthGlobeMode();
   if (eventsController && eventsController.isActive()) eventsController.exitEvent();
   state.selectedId = id;
   updateSelectedUI(id);
@@ -1048,6 +1272,7 @@ document.querySelectorAll('.event-item-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     closeMobileMenu();
     if (state.earthSkyMode) exitEarthSkyView();
+    if (state.earthGlobeMode) exitEarthGlobeMode();
     eventsController.startEvent(btn.dataset.event);
   });
 });
@@ -1142,8 +1367,16 @@ function animate() {
   updateAsteroids(dt);
   eventsController.update(dt);
 
-  // Follow selected planet or Earth (in Earth Sky View) smoothly as it orbits
-  const followId = state.earthSkyMode ? 'earth' : state.selectedId;
+  if (state.earthGlobeMode && state.globeAutoSpin) {
+    const earthEntry = bodyEntries.get('earth');
+    if (earthEntry) {
+      earthEntry.mesh.rotation.y += dt * 0.25;
+      if (earthEntry.cloudsMesh) earthEntry.cloudsMesh.rotation.y += dt * 0.28;
+    }
+  }
+
+  // Follow selected planet or Earth (in Earth Sky / Globe View) smoothly as it orbits
+  const followId = state.earthSkyMode || state.earthGlobeMode ? 'earth' : state.selectedId;
   if (followId) {
     getBodyWorldPos(followId, currentTargetPos);
     if (hasPrevTarget) {
