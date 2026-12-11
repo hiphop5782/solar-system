@@ -139,7 +139,14 @@ export function createSpaceEventsController({
   const progressWrap = document.getElementById('event-progress-wrap');
   const progressBar = document.getElementById('event-progress-bar');
   const viewpointBtn = document.getElementById('btn-event-viewpoint');
+  const playPauseBtnEl = document.getElementById('btn-play-pause');
   const eventCountriesEl = document.getElementById('event-countries');
+
+  function syncPlayPauseBtn() {
+    if (playPauseBtnEl) {
+      playPauseBtnEl.textContent = state.isPlaying ? '⏸️ 멈춤' : '▶️ 재생';
+    }
+  }
 
   let activeCountry = COUNTRIES[0]; // 기본: 한국 (서울)
 
@@ -489,7 +496,11 @@ export function createSpaceEventsController({
     } else if (activeEvent === 'alignment') {
       lookTarget = getBodyWorldPos('jupiter');
     } else if (activeEvent === 'moon-probe' || activeEvent === 'mars-probe') {
-      lookTarget = probeGroup.position.clone();
+      if (missionData && missionData.phase === 'waiting-window') {
+        lookTarget = getBodyWorldPos(missionData.type === 'moon' ? 'moon' : 'mars');
+      } else {
+        lookTarget = probeGroup.position.clone();
+      }
     } else if (activeEvent === 'voyager-1') {
       lookTarget = voyagerGroup.position.clone();
     } else if (activeEvent === 'day-night') {
@@ -720,11 +731,11 @@ export function createSpaceEventsController({
       savedSpeedMultiplier = state.speedMultiplier;
       savedRealTimeMode = state.realTimeMode;
       state.realTimeMode = false;
-      state.isPlaying = true;
+      state.isPlaying = false;
       state.speedMultiplier = 0.15;
       alignBodyToWorldX(earthEntry, 0);
-      // 달을 일식 직전 위치(약 10도 앞)에 두어 실제로 움직이며 해를 가리는 과정을 감상
-      alignBodyToWorldX(moonEntry, Math.PI - 0.18);
+      // 달이 태양을 정면으로 가리는 개기일식 정지 상태로 시작
+      alignBodyToWorldX(moonEntry, Math.PI);
 
       const earthPos = getBodyWorldPos('earth');
       controls.target.copy(earthPos);
@@ -732,17 +743,17 @@ export function createSpaceEventsController({
 
       showBanner(
         '🌑 개기일식 체험',
-        '달이 천천히 움직이며 태양과 지구 사이로 지나가요! 지구 표면에 생기는 달의 그림자를 살펴보세요.'
+        '달이 태양을 완전히 가린 개기일식 순간이에요! 재생 버튼을 누르면 달이 움직이는 과정도 볼 수 있어요.'
       );
     } else if (eventType === 'lunar-eclipse') {
       savedSpeedMultiplier = state.speedMultiplier;
       savedRealTimeMode = state.realTimeMode;
       state.realTimeMode = false;
-      state.isPlaying = true;
+      state.isPlaying = false;
       state.speedMultiplier = 0.15;
       alignBodyToWorldX(earthEntry, 0);
-      // 달을 월식 직전 위치에 두어 지구 그림자 속으로 들어가는 과정을 감상
-      alignBodyToWorldX(moonEntry, -0.15);
+      // 달이 지구 그림자 정중앙에 들어간 개기월식 정지 상태로 시작
+      alignBodyToWorldX(moonEntry, 0);
       // Blood moon tint inside Earth's shadow
       moonEntry.mesh.material.emissive.setHex(0x8a1c0c);
       moonEntry.mesh.material.emissiveIntensity = 0.72;
@@ -753,7 +764,7 @@ export function createSpaceEventsController({
 
       showBanner(
         '🌕 개기월식 (블러드문)',
-        '달이 지구의 그림자 속으로 천천히 들어가며 붉은 빛(블러드문)으로 변하는 모습을 보세요!'
+        '달이 지구 그림자 속에 들어가 붉게 빛나는 블러드문 순간이에요! 재생 버튼을 누르면 달의 이동도 볼 수 있어요.'
       );
     } else if (eventType === 'comet') {
       savedSpeedMultiplier = state.speedMultiplier;
@@ -780,11 +791,11 @@ export function createSpaceEventsController({
       savedSpeedMultiplier = state.speedMultiplier;
       savedRealTimeMode = state.realTimeMode;
       state.realTimeMode = false;
-      state.isPlaying = true;
+      state.isPlaying = false;
       state.speedMultiplier = 0.15;
       for (const entry of bodyEntries.values()) {
         if (entry.data.type === 'planet') {
-          alignBodyToWorldX(entry, -0.05);
+          alignBodyToWorldX(entry, 0);
         }
       }
       controls.target.set(42, 0, 0);
@@ -792,7 +803,7 @@ export function createSpaceEventsController({
 
       showBanner(
         '🪐 행성 일렬 정렬 (행성 직렬)',
-        '태양계 8개 행성이 한 줄로 나란히 스쳐 지나가는 순간이에요! 안쪽 행성이 더 빠르게 움직여 곧 흩어집니다.'
+        '태양계 8개 행성이 한 줄로 나란히 정렬된 순간이에요! 재생 버튼을 누르면 안쪽 행성이 더 빠르게 흩어집니다.'
       );
     } else if (eventType === 'moon-probe' || eventType === 'mars-probe') {
       savedSpeedMultiplier = state.speedMultiplier;
@@ -910,6 +921,9 @@ export function createSpaceEventsController({
         '나라를 바꾸면 지구 반대편의 낮·밤 시차와 북반구·남반구의 다른 하늘을 바로 비교할 수 있어요! "🌍 지구 시점"을 눌러보세요!'
       );
     }
+
+    syncPlayPauseBtn();
+    setEarthViewpoint(true);
   }
 
   function exitEvent() {
@@ -918,6 +932,7 @@ export function createSpaceEventsController({
     restoreSolarSystemState();
     bannerEl.classList.add('hidden');
     state.isPlaying = savedPlayState;
+    syncPlayPauseBtn();
     state.speedMultiplier = savedSpeedMultiplier;
     state.realTimeMode = savedRealTimeMode;
     if (savedScaleMode !== state.scaleMode) {
