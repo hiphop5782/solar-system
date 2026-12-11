@@ -683,6 +683,48 @@ body:-webkit-full-screen {
   display: block;
 }
 
+.event-cam-pad {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.event-cam-pad.hidden {
+  display: none;
+}
+
+.cam-pad-label {
+  font-family: 'Jua', sans-serif;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+
+.cam-arrow-btn {
+  border: 1px solid rgba(147, 197, 253, 0.35);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  font-size: 14px;
+  width: 34px;
+  height: 30px;
+  border-radius: 10px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s, border-color 0.15s, transform 0.12s;
+}
+
+.cam-arrow-btn:hover {
+  background: rgba(255, 209, 102, 0.22);
+  border-color: var(--accent);
+}
+
+.cam-arrow-btn:active {
+  transform: scale(0.92);
+}
+
 /* Bottom Planet Dock */
 .planet-dock {
   position: fixed;
