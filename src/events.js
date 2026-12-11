@@ -191,19 +191,22 @@ export function createSpaceEventsController({
   const COMET_A = 44;
   const COMET_E = 0.68;
   const COMET_B = COMET_A * Math.sqrt(1 - COMET_E * COMET_E);
-  let cometAngle = 0.35;
+  const COMET_START_ANGLE = -1.15;
+  const COMET_END_ANGLE = 1.35;
+  let cometAngle = COMET_START_ANGLE;
+  let cometActive = false;
 
-  // Comet orbit line
+  // Comet one-shot flyby arc
   const cometOrbitPts = [];
-  for (let i = 0; i <= 160; i++) {
-    const E = (i / 160) * Math.PI * 2;
+  for (let i = 0; i <= 96; i++) {
+    const E = COMET_START_ANGLE + (i / 96) * (COMET_END_ANGLE - COMET_START_ANGLE);
     cometOrbitPts.push(
       new THREE.Vector3((Math.cos(E) - COMET_E) * COMET_A, 0, Math.sin(E) * COMET_B)
     );
   }
-  const cometOrbitLine = new THREE.LineLoop(
+  const cometOrbitLine = new THREE.Line(
     new THREE.BufferGeometry().setFromPoints(cometOrbitPts),
-    new THREE.LineBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.22 })
+    new THREE.LineBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.25 })
   );
   cometOrbitLine.visible = false;
   cometContainer.add(cometOrbitLine);
@@ -651,6 +654,7 @@ export function createSpaceEventsController({
       moonEntry.mesh.material.emissiveIntensity = 0;
     }
 
+    cometActive = false;
     cometOrbitLine.visible = false;
     cometGroup.visible = false;
     probeGroup.visible = false;
@@ -756,7 +760,9 @@ export function createSpaceEventsController({
       savedRealTimeMode = state.realTimeMode;
       state.realTimeMode = false;
       state.isPlaying = true;
-      cometAngle = -0.7; // approaching perihelion near Sun
+      state.speedMultiplier = Math.max(state.speedMultiplier, 0.35);
+      cometAngle = COMET_START_ANGLE; // approaching perihelion near Sun
+      cometActive = true;
       cometOrbitLine.visible = true;
       cometGroup.visible = true;
       updateComet(0);
@@ -767,7 +773,8 @@ export function createSpaceEventsController({
 
       showBanner(
         '☄️ 혜성과 별똥별 체험',
-        '얼음 덩어리 혜성이 태양 가까이 날아오며 긴 꼬리를 만들었어요! 꼬리는 항상 태양의 반대쪽을 향하고, 하늘엔 별똥별이 떨어져요!'
+        '얼음 덩어리 혜성이 태양을 한 번 스쳐 지나가요! 꼬리는 항상 태양의 반대쪽을 향하고, 하늘엔 별똥별이 떨어져요!',
+        true
       );
     } else if (eventType === 'alignment') {
       savedSpeedMultiplier = state.speedMultiplier;
@@ -921,11 +928,33 @@ export function createSpaceEventsController({
   }
 
   function updateComet(dt) {
-    if (!cometGroup.visible) return;
+    if (!cometActive || !cometGroup.visible) return;
     if (state.isPlaying) {
       const kepler = 1 / Math.max(0.3, 1 - COMET_E * Math.cos(cometAngle));
       cometAngle += dt * 0.25 * state.speedMultiplier * kepler;
     }
+
+    const progress = THREE.MathUtils.clamp(
+      (cometAngle - COMET_START_ANGLE) / (COMET_END_ANGLE - COMET_START_ANGLE),
+      0,
+      1
+    );
+    if (activeEvent === 'comet') {
+      progressBar.style.width = `${progress * 100}%`;
+    }
+
+    if (cometAngle >= COMET_END_ANGLE) {
+      cometActive = false;
+      cometGroup.visible = false;
+      cometOrbitLine.visible = false;
+      if (activeEvent === 'comet') {
+        titleEl.textContent = '☄️ 혜성이 멀리 날아갔어요!';
+        descEl.textContent =
+          '혜성이 태양을 한 번 스쳐 지나가며 긴 꼬리를 보여주고 다시 깊은 우주로 떠났어요!';
+      }
+      return;
+    }
+
     cometGroup.position.set(
       (Math.cos(cometAngle) - COMET_E) * COMET_A,
       0,
@@ -956,7 +985,7 @@ export function createSpaceEventsController({
   }
 
   function updateMeteors(dt) {
-    if (activeEvent === 'comet' || state.earthSkyMode) {
+    if ((activeEvent === 'comet' && cometActive) || state.earthSkyMode) {
       meteorSpawnTimer -= dt;
       if (meteorSpawnTimer <= 0) {
         spawnMeteor();
