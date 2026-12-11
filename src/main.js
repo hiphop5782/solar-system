@@ -840,6 +840,29 @@ document.getElementById('btn-earth-sky').addEventListener('click', () => {
 document.getElementById('btn-exit-sky').addEventListener('click', resetOverviewCamera);
 
 document.getElementById('btn-overview').addEventListener('click', resetOverviewCamera);
+
+const btnFullscreen = document.getElementById('btn-fullscreen');
+if (!document.fullscreenEnabled) {
+  btnFullscreen.style.display = 'none';
+} else {
+  btnFullscreen.addEventListener('click', async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // Ignore fullscreen rejection if browser blocks it
+    }
+  });
+
+  document.addEventListener('fullscreenchange', () => {
+    const isFull = Boolean(document.fullscreenElement);
+    btnFullscreen.classList.toggle('active', isFull);
+    btnFullscreen.textContent = isFull ? '⛶ 창모드' : '⛶ 전체화면';
+  });
+}
 document.getElementById('btn-close-card').addEventListener('click', () => {
   state.selectedId = null;
   hasPrevTarget = false;
