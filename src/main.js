@@ -842,27 +842,57 @@ document.getElementById('btn-exit-sky').addEventListener('click', resetOverviewC
 document.getElementById('btn-overview').addEventListener('click', resetOverviewCamera);
 
 const btnFullscreen = document.getElementById('btn-fullscreen');
-if (!document.fullscreenEnabled) {
-  btnFullscreen.style.display = 'none';
-} else {
-  btnFullscreen.addEventListener('click', async () => {
-    try {
-      if (!document.fullscreenElement) {
-        await document.documentElement.requestFullscreen();
-      } else {
-        await document.exitFullscreen();
-      }
-    } catch {
-      // Ignore fullscreen rejection if browser blocks it
-    }
-  });
 
-  document.addEventListener('fullscreenchange', () => {
-    const isFull = Boolean(document.fullscreenElement);
-    btnFullscreen.classList.toggle('active', isFull);
-    btnFullscreen.textContent = isFull ? '⛶ 창모드' : '⛶ 전체화면';
-  });
+function getFullscreenElement() {
+  return (
+    document.fullscreenElement ||
+    document.webkitFullscreenElement ||
+    document.mozFullScreenElement ||
+    document.msFullscreenElement ||
+    null
+  );
 }
+
+function updateFullscreenButton() {
+  const isFull = Boolean(getFullscreenElement());
+  btnFullscreen.classList.toggle('active', isFull);
+  btnFullscreen.textContent = isFull ? '⛶ 창모드' : '⛶ 전체화면';
+}
+
+btnFullscreen.addEventListener('click', async () => {
+  const root = document.documentElement;
+  const req =
+    root.requestFullscreen ||
+    root.webkitRequestFullscreen ||
+    root.mozRequestFullScreen ||
+    root.msRequestFullscreen;
+  const exit =
+    document.exitFullscreen ||
+    document.webkitExitFullscreen ||
+    document.mozCancelFullScreen ||
+    document.msExitFullscreen;
+
+  try {
+    if (!getFullscreenElement()) {
+      if (req) {
+        await req.call(root);
+      } else {
+        alert('이 브라우저에서는 전체화면 버튼을 지원하지 않아요. 키보드의 F11 키를 눌러보세요!');
+      }
+    } else if (exit) {
+      await exit.call(document);
+    }
+  } catch (err) {
+    console.warn('Fullscreen request failed:', err);
+    alert('전체화면 전환이 브라우저에서 차단되었어요. 키보드의 F11 키를 눌러보세요!');
+  }
+  updateFullscreenButton();
+});
+
+document.addEventListener('fullscreenchange', updateFullscreenButton);
+document.addEventListener('webkitfullscreenchange', updateFullscreenButton);
+document.addEventListener('mozfullscreenchange', updateFullscreenButton);
+document.addEventListener('MSFullscreenChange', updateFullscreenButton);
 document.getElementById('btn-close-card').addEventListener('click', () => {
   state.selectedId = null;
   hasPrevTarget = false;
