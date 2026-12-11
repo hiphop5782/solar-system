@@ -1,0 +1,64 @@
+# 🚀 신기한 우주 여행 (3D 태양계) — 프로젝트 인수인계 문서
+
+6세 아이가 태양계와 우주를 쉽고 재미있게 이해할 수 있도록 만든 **인터랙티브 3D 웹 애플리케이션**입니다.
+메인 PC에서 이어서 작업할 때 이 문서와 [docs/conversation_history.md](docs/conversation_history.md)를 참고하면 전체 맥락을 그대로 이어갈 수 있습니다.
+
+---
+
+## 1. 기술 스택 및 배포 구조
+- **프론트엔드**: 순수 HTML / CSS / JavaScript (ES Modules, 빌드 도구 없음)
+- **3D 엔진**: Three.js (`0.170.0`, `importmap`으로 CDN 로드 — `OrbitControls`, `CSS2DRenderer`)
+- **호스팅 / 도메인**: GitHub Pages + 커스텀 도메인 `https://solar.sysout.co.kr` (`CNAME`)
+- **자동 배포**: [.github/workflows/deploy.yml](.github/workflows/deploy.yml)
+  - `deploy` 브랜치에 push되면 `index.html`, `styles.css`, `CNAME`, `src/`만 `_site/`로 모아 GitHub Pages에 자동 배포합니다.
+  - **작업 규칙**: `main`에서 개발/커밋 후 `deploy` 브랜치로 병합하여 push합니다.
+  - **캐시 주의**: GitHub Pages + Cloudflare 앞단 캐시(최대 10분) 때문에 코드 수정 시 `index.html`과 `src/main.js`·`src/events.js`의 import 쿼리 문자열(`?v=17` 등)을 함께 올려주는 것이 좋습니다.
+
+---
+
+## 2. 파일 구성
+- [index.html](index.html) — 상단 HUD, 우측 설명 카드, 지구 하늘 별자리 패널, 우주 체험 배너, 하단 행성 도크
+- [styles.css](styles.css) — `Jua` + `Noto Sans KR` 폰트, 유리 질감 UI, 반응형 레이아웃 (`--hud-bottom` 동적 계산)
+- [src/main.js](src/main.js) — 3D 씬, 태양 점광원(`PointLight`) 실시간 그림자, 소행성대, 실제 천구 좌표 별자리, 지구 하늘 보기, 전체화면(`requestFullscreen`) 처리
+- [src/textures.js](src/textures.js) — 외부 이미지 없이 캔버스로 생성하는 태양·행성·구름·토성 고리(카시니 간극) 절차적 텍스처
+- [src/data/planets.js](src/data/planets.js) — 태양, 8개 행성, 주요 위성 13개 데이터 (`kidRadius`/`kidDistance` 탐험 비율 + `realRadius`/`realDistance` 실제 비율, `eccentricity`, `inclinationDeg`, `ascendingNodeDeg`, `perihelionDeg`, 6세 눈높이 설명)
+- [src/data/constellations.js](src/data/constellations.js) — J2000 적경·적위 좌표 기반 7개 별자리(북두칠성, 북극성, 카시오페이아, 오리온자리, 남십자성, 백조자리, 전갈자리)
+- [src/data/countries.js](src/data/countries.js) — 나라별 위도·경도 데이터 (`한국`, `미국`, `영국`, `호주`, `북극권`, `적도`)
+- [src/events.js](src/events.js) — 7가지 `✨ 우주 체험` 시뮬레이션 컨트롤러
+
+---
+
+## 3. 구현된 주요 기능 및 설계 결정
+1. **두 가지 비율 모드**
+   - `🌟 탐험 비율` (기본): 모든 행성과 고리가 한눈에 잘 보이도록 모은 비율
+   - `🔭 실제 비율`: 태양(지구 109배)과 행성 크기·공전 거리(AU) 실제 비율
+2. **실제 3D 타원 궤도 & 케플러 법칙**
+   - 원 궤도가 아닌 실제 이심률(`eccentricity`), 궤도 경사(`inclinationDeg`), 승교점(`ascendingNodeDeg`), 근일점(`perihelionDeg`)을 반영하고, 태양에 가까울수록 빠르게 도는 케플러 제2법칙을 적용했습니다.
+3. **행성별 위성 & 라벨 규칙**
+   - 화성(2), 목성(4), 토성(3), 천왕성(2), 해왕성(1), 지구(달) 위성을 모두 3D로 공전시킵니다.
+   - 전체 지도에서 시야를 가리지 않도록 **모든 위성(`달` 포함)은 지도 위 라벨(`showLabelOnMap: false`)을 숨기고**, 하단 도크 및 행성 설명 카드 내부 버튼(`🌙 이 행성의 달 친구들`)으로 탐색하도록 구성했습니다.
+4. **기본 속도 체계**
+   - 처음 접속 시 정신없지 않도록 **`기본(1배속)`**(`speedMultiplier = 0.1`)으로 시작하며 `2배속`, `5배속`, `10배속`, `50배속`으로 조절할 수 있습니다.
+5. **`🔭 지구 하늘` (별자리 & 나라별 하늘)**
+   - 지구 자전축 기울기(23.44°)를 반영한 천구 위에 실제 별자리를 배치했습니다.
+   - 나라 선택(`한국`, `미국`, `영국`, `호주`, `북극권`, `적도`) 시 해당 위도에 맞는 대표 별자리 방향을 비춰줍니다.
+6. **`✨ 우주 체험 ▾` (7가지 시뮬레이션, 자유 카메라 & 지구 시점 지원)**
+   - `🌑 개기일식 체험`: 지구 시점 시 달이 태양을 100% 가려 코로나만 보이는 실제 일식 연출
+   - `🌕 개기월식 (블러드문)`: 지구 그림자 속 붉은 달 연출
+   - `🌅 해가 뜨고 지는 이유`: 실제 비율(`real`) + 지평선 나침반(`동쪽`·`남쪽`·`서쪽`·`북쪽`) + 나라별 위도·경도(낮/밤 시차 및 북반구·남반구 차이) 체험
+   - `☄️ 혜성과 별똥별`: 태양 반대쪽으로 뻗는 혜성 꼬리 + 유성우
+   - `🪐 행성 일렬 정렬`: 8개 행성 직렬 통과(느린 공전)
+   - `🚀 달 탐사선 발사` / `🛰️ 화성 탐사선 발사`: 공전 중 발사 창 대기 → 미래 랑데부 지점(노란 원)을 향한 곡선 전이 궤도 비행 (카메라 앵글 고정 없음)
+   - `🛸 보이저 1호 태양계 탈출`: 1977 그랜드 투어(목성·토성 스윙바이 후 35° 상승해 성간 우주 탈출)
+7. **전체화면 모드 (`⛶ 전체화면`)**: 크로스 브라우저 Fullscreen API 적용 (광고는 아이 몰입도 유지를 위해 넣지 않기로 결정).
+
+---
+
+## 4. 메인 PC에서 이어서 작업하기
+```powershell
+git clone https://github.com/hiphop5782/solar-system.git
+cd solar-system
+# 로컬 테스트 서버 실행
+python -m http.server 8765
+```
+새 AI 대화에서 *"PROJECT_CONTEXT.md 읽고 이어서 작업하자"*고 요청하면 됩니다.
