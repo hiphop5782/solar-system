@@ -67,6 +67,60 @@ function buildProbeMesh() {
   return { group, flame };
 }
 
+function buildVoyagerMesh() {
+  const group = new THREE.Group();
+
+  const dishMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    roughness: 0.35,
+    metalness: 0.2,
+    side: THREE.DoubleSide
+  });
+  const busMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    metalness: 0.6,
+    roughness: 0.4
+  });
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xfbbf24,
+    metalness: 0.9,
+    roughness: 0.2,
+    emissive: 0x78350f,
+    emissiveIntensity: 0.35
+  });
+
+  // High-gain parabolic dish antenna (pointing back toward Earth/Sun)
+  const dish = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.2, 24, 1, true), dishMat);
+  dish.rotation.x = -Math.PI / 2;
+  dish.position.z = -0.1;
+  group.add(dish);
+
+  // Octagonal bus body
+  const bus = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.18, 8), busMat);
+  bus.rotation.x = Math.PI / 2;
+  bus.position.z = 0.08;
+  group.add(bus);
+
+  // Golden Record plaque on the side
+  const record = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 20), goldMat);
+  record.rotation.z = Math.PI / 2;
+  record.position.set(0.23, 0, 0.08);
+  group.add(record);
+
+  // Long magnetometer boom
+  const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.35, 8), busMat);
+  boom.rotation.z = Math.PI / 2;
+  boom.position.set(-0.7, 0, 0.08);
+  group.add(boom);
+
+  // RTG power boom
+  const rtgBoom = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.65, 8), busMat);
+  rtgBoom.position.set(0, -0.35, 0.08);
+  group.add(rtgBoom);
+
+  return group;
+}
+
 export function createSpaceEventsController({
   scene,
   camera,
@@ -219,10 +273,32 @@ export function createSpaceEventsController({
     meteors.push({ line, vel, life: 0, maxLife: 0.9 + Math.random() * 0.6 });
   }
 
-  // --- 3. Spacecraft Probe (달/화성 탐사선) ---
+  // --- 3. Spacecraft Probe (달/화성 탐사선) & Voyager 1 ---
   const { group: probeGroup, flame: probeFlame } = buildProbeMesh();
   probeGroup.visible = false;
   scene.add(probeGroup);
+
+  const voyagerGroup = buildVoyagerMesh();
+  voyagerGroup.visible = false;
+  scene.add(voyagerGroup);
+
+  const voyagerPlannedLine = new THREE.Line(
+    new THREE.BufferGeometry(),
+    new THREE.LineBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.5 })
+  );
+  voyagerPlannedLine.visible = false;
+  scene.add(voyagerPlannedLine);
+
+  const voyagerFlownLine = new THREE.Line(
+    new THREE.BufferGeometry(),
+    new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.95 })
+  );
+  voyagerFlownLine.visible = false;
+  scene.add(voyagerFlownLine);
+
+  let voyagerCurve = null;
+  let voyagerProgress = 0;
+  const voyagerFlownPts = [];
 
   const trailLineMat = new THREE.LineBasicMaterial({
     color: 0x38bdf8,
@@ -268,6 +344,8 @@ export function createSpaceEventsController({
       lookTarget = getBodyWorldPos('jupiter');
     } else if (activeEvent === 'moon-probe' || activeEvent === 'mars-probe') {
       lookTarget = probeGroup.position.clone();
+    } else if (activeEvent === 'voyager-1') {
+      lookTarget = voyagerGroup.position.clone();
     }
 
     const dir = lookTarget.clone().sub(earthPos);
@@ -310,6 +388,9 @@ export function createSpaceEventsController({
       const pos = probeGroup.position.clone();
       controls.target.copy(pos);
       camera.position.copy(pos).add(new THREE.Vector3(3, 2.5, 5));
+    } else if (activeEvent === 'voyager-1') {
+      controls.target.set(35, 10, 0);
+      camera.position.set(10, 65, 130);
     }
   }
 
@@ -360,10 +441,14 @@ export function createSpaceEventsController({
 
     cometOrbitLine.visible = false;
     probeGroup.visible = false;
+    voyagerGroup.visible = false;
+    voyagerPlannedLine.visible = false;
+    voyagerFlownLine.visible = false;
     trailLine.visible = false;
     flownLine.visible = false;
     beaconGroup.visible = false;
     missionData = null;
+    voyagerCurve = null;
   }
 
   function showBanner(title, desc, showProgress = false) {
@@ -525,6 +610,42 @@ export function createSpaceEventsController({
           true
         );
       }
+    } else if (eventType === 'voyager-1') {
+      savedSpeedMultiplier = state.speedMultiplier;
+      state.isPlaying = true;
+      state.speedMultiplier = 0.25;
+      voyagerProgress = 0;
+      voyagerFlownPts.length = 0;
+
+      // 1977년 그랜드 투어 배치: 지구 → 목성(스윙바이) → 토성(스윙바이 후 35도 위쪽으로 성간 탈출)
+      const jupiterEntry = bodyEntries.get('jupiter');
+      const saturnEntry = bodyEntries.get('saturn');
+      alignBodyToWorldX(earthEntry, 0);
+      alignBodyToWorldX(jupiterEntry, 0.65);
+      alignBodyToWorldX(saturnEntry, 1.35);
+
+      const pEarth = getBodyWorldPos('earth');
+      const pJup = getBodyWorldPos('jupiter').add(new THREE.Vector3(2.2, 0, -3.5)); // 목성 스윙바이 지점
+      const pSat = getBodyWorldPos('saturn').add(new THREE.Vector3(3.5, 1.5, -2.5)); // 토성 스윙바이 지점
+      // 토성 이후 황도면 위로 약 35도 각도로 태양계 밖(해왕성 너머 r=145)으로 상승
+      const pOuter1 = new THREE.Vector3(pSat.x + 28, 22, pSat.z - 36);
+      const pOuter2 = new THREE.Vector3(pSat.x + 62, 46, pSat.z - 78);
+
+      voyagerCurve = new THREE.CatmullRomCurve3([pEarth, pJup, pSat, pOuter1, pOuter2]);
+      voyagerPlannedLine.geometry.dispose();
+      voyagerPlannedLine.geometry = new THREE.BufferGeometry().setFromPoints(voyagerCurve.getPoints(140));
+      voyagerPlannedLine.visible = true;
+      voyagerFlownLine.visible = true;
+      voyagerGroup.visible = true;
+
+      controls.target.set(35, 10, 0);
+      camera.position.set(10, 65, 130);
+
+      showBanner(
+        '🛸 보이저 1호 태양계 탈출 (그랜드 투어)',
+        '1977년 출발한 보이저 1호가 목성과 토성의 중력 도움(스윙바이)을 받아 태양계 평면 위로 35° 꺾여 성간 우주로 날아가는 실제 경로예요!',
+        true
+      );
     }
   }
 
@@ -801,11 +922,57 @@ export function createSpaceEventsController({
     }
   }
 
+  function updateVoyager(dt) {
+    if (!voyagerCurve) return;
+    const duration = 18;
+    if (voyagerProgress < 1) {
+      voyagerProgress = Math.min(1, voyagerProgress + dt / duration);
+      progressBar.style.width = `${Math.round(voyagerProgress * 100)}%`;
+
+      const pos = voyagerCurve.getPointAt(voyagerProgress);
+      const nextPos = voyagerCurve.getPointAt(Math.min(1, voyagerProgress + 0.01));
+      voyagerGroup.position.copy(pos);
+      voyagerGroup.lookAt(nextPos);
+
+      voyagerFlownPts.push(pos.clone());
+      if (voyagerFlownPts.length > 1) {
+        voyagerFlownLine.geometry.dispose();
+        voyagerFlownLine.geometry = new THREE.BufferGeometry().setFromPoints(voyagerFlownPts);
+      }
+
+      if (voyagerProgress < 0.24) {
+        descEl.textContent =
+          '🛸 1단계: 지구 출발! 거대한 목성의 중력을 이용해 속도를 높일 거예요(스윙바이).';
+      } else if (voyagerProgress < 0.48) {
+        descEl.textContent =
+          '⚡ 2단계: 목성 스윙바이 성공! 로켓 연료 없이도 목성의 힘으로 엄청나게 빨라져서 토성으로 날아가요!';
+      } else if (voyagerProgress < 0.72) {
+        descEl.textContent =
+          '🪐 3단계: 토성 스윙바이 통과! 태양계 평면 위쪽(35° 각도)으로 방향을 틀어 위로 솟아오르고 있어요!';
+      } else {
+        descEl.textContent =
+          '🌌 4단계: 해왕성 너머 태양계 경계 돌파! 보이저 1호에는 지구의 음악과 인사를 담은 "골든 레코드"가 실려 있어요!';
+      }
+    } else {
+      descEl.textContent =
+        '✨ 성간 우주 비행 중! 지금도 초속 17km의 엄청난 속도로 태양계 밖 끝없는 우주를 날아가고 있답니다!';
+    }
+
+    if (earthViewpoint) {
+      const earthPos = getBodyWorldPos('earth', tempVec);
+      const dir = voyagerGroup.position.clone().sub(earthPos).normalize();
+      camera.position.copy(earthPos);
+      controls.target.copy(earthPos).addScaledVector(dir, 0.35);
+    }
+  }
+
   function update(dt) {
     updateComet(dt);
     updateMeteors(dt);
     if (activeEvent === 'moon-probe' || activeEvent === 'mars-probe') {
       updateProbeMission(dt);
+    } else if (activeEvent === 'voyager-1') {
+      updateVoyager(dt);
     }
   }
 
