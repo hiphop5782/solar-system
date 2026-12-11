@@ -370,6 +370,14 @@ export function createSpaceEventsController({
     if (earthEntry.labelObj) earthEntry.labelObj.visible = visible && state.showLabels;
   }
 
+  function setOrbitsVisibility(visible) {
+    for (const entry of bodyEntries.values()) {
+      if (entry.orbitLine) {
+        entry.orbitLine.visible = visible && state.showOrbits;
+      }
+    }
+  }
+
   function applyEarthViewCamera() {
     const earthPos = getBodyWorldPos('earth');
     const sunEntry = bodyEntries.get('sun');
@@ -407,6 +415,7 @@ export function createSpaceEventsController({
         // 사람 시점에서는 태양이 실제 하늘의 해 크기처럼 아담하게 보이도록 겉보기 크기 조정
         sunEntry.mesh.scale.setScalar(3.2);
       }
+      personMarker.visible = false;
       horizonGroup.visible = true;
       updateDayNight(0);
       return;
@@ -467,6 +476,7 @@ export function createSpaceEventsController({
         const sunR = state.scaleMode === 'real' ? sunEntry.data.realRadius : sunEntry.data.kidRadius;
         sunEntry.mesh.scale.setScalar(sunR);
       }
+      personMarker.visible = true;
       camera.up.set(0, 1, 0);
       horizonGroup.visible = false;
       controls.target.copy(earthPos);
@@ -477,6 +487,7 @@ export function createSpaceEventsController({
   function setEarthViewpoint(enabled) {
     earthViewpoint = enabled;
     setEarthVisibility(!enabled);
+    setOrbitsVisibility(!enabled);
     viewpointBtn.classList.toggle('active', enabled);
     viewpointBtn.textContent = enabled ? '🚀 우주 시점' : '🌍 지구 시점';
     if (enabled) {
@@ -494,6 +505,7 @@ export function createSpaceEventsController({
   function restoreSolarSystemState() {
     earthViewpoint = false;
     setEarthVisibility(true);
+    setOrbitsVisibility(true);
     camera.up.set(0, 1, 0);
     controls.minDistance = 0.4;
     controls.maxDistance = 12000;
