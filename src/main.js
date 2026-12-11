@@ -721,48 +721,135 @@ function exitEarthSkyView() {
   controls.maxDistance = 12000;
 }
 
-// --- Earth Globe Detail Mode (진짜 지구본 자세히 보기) ---
+// --- Earth Globe Detail Mode (진짜 지구본 자세히 보기 - 독립 위성 지구) ---
 const globePanel = document.getElementById('globe-panel');
 const globeDescEl = document.getElementById('globe-desc');
 const btnGlobeSpin = document.getElementById('btn-globe-spin');
 const btnGlobeClouds = document.getElementById('btn-globe-clouds');
 const btnGlobeAxis = document.getElementById('btn-globe-axis');
 
+const GLOBE_RADIUS = 3.0;
 const GLOBE_PIN_IDS = ['kr', 'jp', 'cn', 'in', 'ae', 'gb', 'fr', 'eg', 'za', 'no', 'us', 'ca', 'mx', 'br', 'ec', 'au'];
-let globeGroup = null;
+const GLOBE_TEX_BASE = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/planets/';
+let standaloneGlobeRoot = null;
+let globeTiltGroup = null;
+let globeSphere = null;
+let globeClouds = null;
+let globeAxisGroup = null;
 let globePinsGroup = null;
+let globeKeyLight = null;
+let globeFillLight = null;
 let savedPlayStateForGlobe = true;
 
-function initEarthGlobeDecor() {
-  const earthEntry = bodyEntries.get('earth');
-  if (!earthEntry || globeGroup) return;
+function setSolarSystemVisible(visible) {
+  for (const entry of bodyEntries.values()) {
+    entry.orbitGroup.visible = visible;
+    if (entry.orbitLine) entry.orbitLine.visible = visible && state.showOrbits;
+    if (entry.labelObj) entry.labelObj.visible = visible && state.showLabels;
+  }
+  asteroidMesh.visible = visible;
+  constellationGroup.visible = visible && state.showConstellations;
+  for (const cEntry of constellationEntries.values()) {
+    cEntry.labelObj.visible = visible && state.showConstellations;
+  }
+  sunLight.visible = visible;
+}
 
-  // Axial rod + equator ring on tiltGroup (tilted 23.44 deg like a real globe)
-  globeGroup = new THREE.Group();
-  globeGroup.visible = false;
-  earthEntry.tiltGroup.add(globeGroup);
+function initStandaloneGlobe() {
+  if (standaloneGlobeRoot) return;
 
-  const axisMat = new THREE.MeshBasicMaterial({
-    color: 0xe2e8f0,
-    transparent: true,
-    opacity: 0.72
+  standaloneGlobeRoot = new THREE.Group();
+  standaloneGlobeRoot.visible = false;
+  scene.add(standaloneGlobeRoot);
+
+  globeKeyLight = new THREE.DirectionalLight(0xfff8eb, 1.55);
+  globeKeyLight.position.set(10, 6, 12);
+  standaloneGlobeRoot.add(globeKeyLight);
+
+  globeFillLight = new THREE.DirectionalLight(0x93c5fd, 0.55);
+  globeFillLight.position.set(-10, -4, -8);
+  standaloneGlobeRoot.add(globeFillLight);
+
+  globeTiltGroup = new THREE.Group();
+  globeTiltGroup.rotation.z = THREE.MathUtils.degToRad(23.44);
+  standaloneGlobeRoot.add(globeTiltGroup);
+
+  const texLoader = new THREE.TextureLoader();
+  texLoader.setCrossOrigin('anonymous');
+
+  const colorMap = texLoader.load(`${GLOBE_TEX_BASE}earth_atmos_2048.jpg`, undefined, undefined, () => {
+    globeSphere.material.map = createEarthTexture();
+    globeSphere.material.needsUpdate = true;
   });
-  const axisRod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 2.55, 12), axisMat);
-  globeGroup.add(axisRod);
+  colorMap.colorSpace = THREE.SRGBColorSpace;
+  colorMap.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+
+  const normalMap = texLoader.load(`${GLOBE_TEX_BASE}earth_normal_2048.jpg`);
+  const specularMap = texLoader.load(`${GLOBE_TEX_BASE}earth_specular_2048.jpg`);
+  const cloudsMap = texLoader.load(`${GLOBE_TEX_BASE}earth_clouds_1024.png`, undefined, undefined, () => {
+    globeClouds.material.map = createEarthCloudsTexture();
+    globeClouds.material.needsUpdate = true;
+  });
+
+  globeSphere = new THREE.Mesh(
+    new THREE.SphereGeometry(GLOBE_RADIUS, 96, 96),
+    new THREE.MeshPhongMaterial({
+      map: colorMap,
+      normalMap,
+      normalScale: new THREE.Vector2(1.4, 1.4),
+      specularMap,
+      specular: new THREE.Color(0x5588bb),
+      shininess: 28
+    })
+  );
+  globeTiltGroup.add(globeSphere);
+
+  globeClouds = new THREE.Mesh(
+    new THREE.SphereGeometry(GLOBE_RADIUS * 1.008, 96, 96),
+    new THREE.MeshLambertMaterial({
+      map: cloudsMap,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false
+    })
+  );
+  globeTiltGroup.add(globeClouds);
+
+  const globeAtmo = new THREE.Mesh(
+    new THREE.SphereGeometry(GLOBE_RADIUS * 1.036, 64, 64),
+    new THREE.MeshBasicMaterial({
+      color: 0x60a5fa,
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.BackSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    })
+  );
+  globeTiltGroup.add(globeAtmo);
+
+  // Axial rod + equator ring
+  globeAxisGroup = new THREE.Group();
+  globeTiltGroup.add(globeAxisGroup);
+
+  const axisRod = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.025, 0.025, GLOBE_RADIUS * 2.45, 16),
+    new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.68 })
+  );
+  globeAxisGroup.add(axisRod);
 
   const eqRing = new THREE.Mesh(
-    new THREE.TorusGeometry(1.015, 0.008, 8, 96),
-    new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.7 })
+    new THREE.TorusGeometry(GLOBE_RADIUS * 1.014, 0.014, 10, 128),
+    new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.72 })
   );
   eqRing.rotation.x = Math.PI / 2;
-  globeGroup.add(eqRing);
+  globeAxisGroup.add(eqRing);
 
-  // Country pins attached to Earth's rotating mesh
+  // Country pins attached to globeSphere
   globePinsGroup = new THREE.Group();
-  globePinsGroup.visible = false;
-  earthEntry.mesh.add(globePinsGroup);
+  globeSphere.add(globePinsGroup);
 
-  const pinDotGeo = new THREE.SphereGeometry(0.022, 8, 8);
+  const pinDotGeo = new THREE.SphereGeometry(0.036, 10, 10);
   const pinDotMat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
 
   for (const id of GLOBE_PIN_IDS) {
@@ -770,7 +857,7 @@ function initEarthGlobeDecor() {
     if (!c) continue;
     const lat = THREE.MathUtils.degToRad(c.lat);
     const lon = THREE.MathUtils.degToRad(c.lon);
-    const r = 1.012;
+    const r = GLOBE_RADIUS * 1.01;
     const x = r * Math.cos(lat) * Math.cos(lon);
     const y = r * Math.sin(lat);
     const z = -r * Math.cos(lat) * Math.sin(lon);
@@ -788,9 +875,7 @@ function initEarthGlobeDecor() {
     flagImg.src = `https://flagcdn.com/w20/${c.id}.png`;
     flagImg.alt = c.name;
     flagImg.loading = 'lazy';
-    flagImg.addEventListener('error', () => {
-      flagImg.remove();
-    });
+    flagImg.addEventListener('error', () => flagImg.remove());
     const labelSpan = document.createElement('span');
     labelSpan.textContent = c.name.split(' ')[0];
     pinBtn.append(flagImg, labelSpan);
@@ -798,17 +883,16 @@ function initEarthGlobeDecor() {
     pinBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       globeDescEl.textContent = `${c.emoji} ${c.name} — ${getCountrySkyHint(c)}`;
-      const earthPos = getBodyWorldPos('earth');
       const pinWorld = new THREE.Vector3();
       dot.getWorldPosition(pinWorld);
-      const dir = pinWorld.sub(earthPos).normalize();
-      const curDist = Math.max(camera.position.distanceTo(earthPos), 2.2);
-      controls.target.copy(earthPos);
-      camera.position.copy(earthPos).addScaledVector(dir, curDist);
+      const dir = pinWorld.normalize();
+      const curDist = THREE.MathUtils.clamp(camera.position.length(), GLOBE_RADIUS * 1.38, GLOBE_RADIUS * 4.5);
+      controls.target.set(0, 0, 0);
+      camera.position.copy(dir.multiplyScalar(curDist));
     });
 
     const labelObj = new THREE.CSS2DObject(pinBtn);
-    labelObj.position.set(x * 1.05, y * 1.05, z * 1.05);
+    labelObj.position.set(x * 1.045, y * 1.045, z * 1.045);
     labelObj.visible = false;
     globePinsGroup.add(labelObj);
     dot.userData.labelObj = labelObj;
@@ -826,13 +910,10 @@ function setGlobePinLabelsVisible(visible) {
 }
 
 function enterEarthGlobeMode() {
-  initEarthGlobeDecor();
+  initStandaloneGlobe();
   if (state.earthSkyMode) exitEarthSkyView();
   if (typeof eventsController !== 'undefined' && eventsController.isActive()) {
     eventsController.exitEvent();
-  }
-  if (state.scaleMode !== 'kid') {
-    applyScaleMode('kid');
   }
 
   state.earthGlobeMode = true;
@@ -844,39 +925,28 @@ function enterEarthGlobeMode() {
   state.isPlaying = false;
   btnPlayPause.textContent = '▶️ 재생';
 
-  // Bright even lighting so all continents are visible like a physical desk globe
+  setSolarSystemVisible(false);
+  standaloneGlobeRoot.visible = true;
+  if (globeClouds) globeClouds.visible = state.globeShowClouds;
+  if (globeAxisGroup) globeAxisGroup.visible = state.globeShowAxis;
+  setGlobePinLabelsVisible(true);
+
   ambientLight.color.setHex(0xffffff);
-  ambientLight.intensity = 1.45;
+  ambientLight.intensity = 1.05;
 
-  const earthEntry = bodyEntries.get('earth');
-  if (earthEntry) {
-    const r = earthEntry.data.kidRadius;
-    if (earthEntry.labelObj) earthEntry.labelObj.visible = false;
-    if (earthEntry.orbitLine) earthEntry.orbitLine.visible = false;
-    if (earthEntry.cloudsMesh) earthEntry.cloudsMesh.visible = state.globeShowClouds;
-    if (globeGroup) {
-      globeGroup.scale.setScalar(r);
-      globeGroup.visible = state.globeShowAxis;
-    }
-    setGlobePinLabelsVisible(true);
+  controls.minDistance = GLOBE_RADIUS * 1.35;
+  controls.maxDistance = GLOBE_RADIUS * 5.5;
+  controls.target.set(0, 0, 0);
 
-    const earthPos = getBodyWorldPos('earth');
-    prevTargetPos.copy(earthPos);
-    hasPrevTarget = true;
-    controls.minDistance = r * 1.45;
-    controls.maxDistance = r * 7.0;
-    controls.target.copy(earthPos);
-
-    // Face Korea/Asia initially
-    const krPin = globePinsGroup?.children.find((ch) => ch.userData?.labelObj);
-    const dir = new THREE.Vector3(0.4, 0.45, 0.8).normalize();
-    if (krPin) {
-      const pWorld = new THREE.Vector3();
-      krPin.getWorldPosition(pWorld);
-      dir.copy(pWorld).sub(earthPos).normalize();
-    }
-    camera.position.copy(earthPos).addScaledVector(dir, r * 3.1);
+  // Face Korea/Asia initially
+  const krDot = globePinsGroup?.children.find((ch) => ch.userData?.labelObj);
+  const dir = new THREE.Vector3(0.4, 0.45, 0.8).normalize();
+  if (krDot) {
+    const pWorld = new THREE.Vector3();
+    krDot.getWorldPosition(pWorld);
+    dir.copy(pWorld).normalize();
   }
+  camera.position.copy(dir.multiplyScalar(GLOBE_RADIUS * 2.9));
 
   planetDockEl.classList.add('hidden');
   globePanel?.classList.remove('hidden');
@@ -887,20 +957,15 @@ function exitEarthGlobeMode() {
   if (!state.earthGlobeMode) return;
   state.earthGlobeMode = false;
 
+  if (standaloneGlobeRoot) standaloneGlobeRoot.visible = false;
+  setGlobePinLabelsVisible(false);
+  setSolarSystemVisible(true);
+
   ambientLight.color.setHex(0x1f2b4d);
   ambientLight.intensity = 0.32;
 
   state.isPlaying = savedPlayStateForGlobe;
   btnPlayPause.textContent = state.isPlaying ? '⏸️ 멈춤' : '▶️ 재생';
-
-  const earthEntry = bodyEntries.get('earth');
-  if (earthEntry) {
-    if (earthEntry.labelObj) earthEntry.labelObj.visible = state.showLabels;
-    if (earthEntry.orbitLine) earthEntry.orbitLine.visible = state.showOrbits;
-    if (earthEntry.cloudsMesh) earthEntry.cloudsMesh.visible = true;
-  }
-  if (globeGroup) globeGroup.visible = false;
-  setGlobePinLabelsVisible(false);
 
   globePanel?.classList.add('hidden');
   planetDockEl.classList.remove('hidden');
@@ -920,17 +985,16 @@ btnGlobeSpin?.addEventListener('click', () => {
 btnGlobeClouds?.addEventListener('click', () => {
   state.globeShowClouds = !state.globeShowClouds;
   btnGlobeClouds.classList.toggle('active', state.globeShowClouds);
-  const earthEntry = bodyEntries.get('earth');
-  if (earthEntry?.cloudsMesh && state.earthGlobeMode) {
-    earthEntry.cloudsMesh.visible = state.globeShowClouds;
+  if (globeClouds && state.earthGlobeMode) {
+    globeClouds.visible = state.globeShowClouds;
   }
 });
 
 btnGlobeAxis?.addEventListener('click', () => {
   state.globeShowAxis = !state.globeShowAxis;
   btnGlobeAxis.classList.toggle('active', state.globeShowAxis);
-  if (globeGroup && state.earthGlobeMode) {
-    globeGroup.visible = state.globeShowAxis;
+  if (globeAxisGroup && state.earthGlobeMode) {
+    globeAxisGroup.visible = state.globeShowAxis;
   }
 });
 
@@ -1367,16 +1431,17 @@ function animate() {
   updateAsteroids(dt);
   eventsController.update(dt);
 
-  if (state.earthGlobeMode && state.globeAutoSpin) {
-    const earthEntry = bodyEntries.get('earth');
-    if (earthEntry) {
-      earthEntry.mesh.rotation.y += dt * 0.25;
-      if (earthEntry.cloudsMesh) earthEntry.cloudsMesh.rotation.y += dt * 0.28;
+  if (state.earthGlobeMode) {
+    if (state.globeAutoSpin && globeSphere) {
+      globeSphere.rotation.y += dt * 0.18;
+    }
+    if (globeClouds && state.globeShowClouds) {
+      globeClouds.rotation.y += dt * (state.globeAutoSpin ? 0.22 : 0.015);
     }
   }
 
-  // Follow selected planet or Earth (in Earth Sky / Globe View) smoothly as it orbits
-  const followId = state.earthSkyMode || state.earthGlobeMode ? 'earth' : state.selectedId;
+  // Follow selected planet or Earth (in Earth Sky View) smoothly as it orbits
+  const followId = state.earthSkyMode ? 'earth' : state.earthGlobeMode ? null : state.selectedId;
   if (followId) {
     getBodyWorldPos(followId, currentTargetPos);
     if (hasPrevTarget) {
