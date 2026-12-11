@@ -762,6 +762,19 @@ const btnGlobeAxis = document.getElementById('btn-globe-axis');
 
 const GLOBE_RADIUS = 3.0;
 const GLOBE_TEX_BASE = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/planets/';
+const THREEX_TEX_BASE = 'https://cdn.jsdelivr.net/gh/jeromeetienne/threex.planets@master/images/';
+const REAL_PLANET_TEX_FILES = {
+  sun: 'sunmap.jpg',
+  mercury: 'mercurymap.jpg',
+  venus: 'venusmap.jpg',
+  mars: 'marsmap1k.jpg',
+  jupiter: 'jupitermap.jpg',
+  saturn: 'saturnmap.jpg',
+  uranus: 'uranusmap.jpg',
+  neptune: 'neptunemap.jpg'
+};
+const realPlanetTexCache = new Map();
+let inspectTexLoader = null;
 let standaloneGlobeRoot = null;
 let globeTiltGroup = null;
 let globeSphere = null;
@@ -816,6 +829,7 @@ function initStandaloneGlobe() {
 
   const texLoader = new THREE.TextureLoader();
   texLoader.setCrossOrigin('anonymous');
+  inspectTexLoader = texLoader;
 
   const colorMap = texLoader.load(`${GLOBE_TEX_BASE}earth_atmos_2048.jpg`, undefined, undefined, () => {
     globeSphere.material.map = createEarthTexture();
@@ -1088,6 +1102,36 @@ function buildLandmarkPins(bodyId, bodyEmoji) {
   landmarkPinsGroup.visible = true;
 }
 
+function getOrLoadRealPlanetTexture(bodyId, targetMat, fallbackTex) {
+  if (realPlanetTexCache.has(bodyId)) {
+    return realPlanetTexCache.get(bodyId);
+  }
+  const file = REAL_PLANET_TEX_FILES[bodyId];
+  if (!file || !inspectTexLoader) return fallbackTex;
+
+  const tex = inspectTexLoader.load(
+    `${THREEX_TEX_BASE}${file}`,
+    () => {
+      if (state.earthGlobeMode && state.inspectBodyId === bodyId) {
+        targetMat.map = tex;
+        targetMat.needsUpdate = true;
+      }
+    },
+    undefined,
+    () => {
+      realPlanetTexCache.set(bodyId, fallbackTex);
+      if (state.earthGlobeMode && state.inspectBodyId === bodyId) {
+        targetMat.map = fallbackTex;
+        targetMat.needsUpdate = true;
+      }
+    }
+  );
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  realPlanetTexCache.set(bodyId, tex);
+  return tex;
+}
+
 function enterEarthGlobeMode(bodyId = 'earth') {
   initStandaloneGlobe();
   if (state.earthSkyMode) exitEarthSkyView();
@@ -1128,6 +1172,9 @@ function enterEarthGlobeMode(bodyId = 'earth') {
     globeAtmo.visible = false;
     btnGlobeClouds?.classList.add('hidden');
   } else if (bodyId === 'sun') {
+    const sunReal = getOrLoadRealPlanetTexture('sun', sunGlobeMat, createSunTexture());
+    sunGlobeMat.map = sunReal;
+    sunGlobeMat.needsUpdate = true;
     globeSphere.material = sunGlobeMat;
     globeClouds.visible = false;
     globeAtmo.material.color.setHex(0xffb703);
@@ -1135,7 +1182,8 @@ function enterEarthGlobeMode(bodyId = 'earth') {
     globeAtmo.visible = true;
     btnGlobeClouds?.classList.add('hidden');
   } else {
-    planetGlobeMat.map = targetEntry.mesh?.material?.map || getTextureForBody(bodyId);
+    const fallbackTex = targetEntry.mesh?.material?.map || getTextureForBody(bodyId);
+    planetGlobeMat.map = getOrLoadRealPlanetTexture(bodyId, planetGlobeMat, fallbackTex);
     planetGlobeMat.needsUpdate = true;
     globeSphere.material = planetGlobeMat;
     globeClouds.visible = false;
