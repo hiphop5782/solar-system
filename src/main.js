@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=27';
-import { CONSTELLATIONS } from './data/constellations.js?v=27';
-import { COUNTRIES } from './data/countries.js?v=27';
-import { createSpaceEventsController } from './events.js?v=27';
+import { CELESTIAL_BODIES } from './data/planets.js?v=28';
+import { CONSTELLATIONS } from './data/constellations.js?v=28';
+import { COUNTRIES } from './data/countries.js?v=28';
+import { createSpaceEventsController } from './events.js?v=28';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -1001,9 +1001,7 @@ const eventsController = createSpaceEventsController({
   resetOverviewCamera
 });
 
-// Events dropdown & buttons
-const btnEventsMenu = document.getElementById('btn-events-menu');
-const eventsDropdown = document.getElementById('events-dropdown');
+// Space events & sidebar drawer buttons
 const controlsBarEl = document.getElementById('controls-bar');
 const btnMobileMenu = document.getElementById('btn-mobile-menu');
 const btnCloseMobileMenu = document.getElementById('btn-close-mobile-menu');
@@ -1036,20 +1034,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeMobileMenu();
 });
 
-btnEventsMenu.addEventListener('click', (e) => {
-  e.stopPropagation();
-  eventsDropdown.classList.toggle('hidden');
-});
-
-document.addEventListener('click', (e) => {
-  if (!eventsDropdown.contains(e.target) && e.target !== btnEventsMenu) {
-    eventsDropdown.classList.add('hidden');
-  }
-});
-
 document.querySelectorAll('.event-item-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
-    eventsDropdown.classList.add('hidden');
     closeMobileMenu();
     if (state.earthSkyMode) exitEarthSkyView();
     eventsController.startEvent(btn.dataset.event);
