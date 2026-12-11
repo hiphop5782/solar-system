@@ -987,6 +987,37 @@ const eventsController = createSpaceEventsController({
 // Events dropdown & buttons
 const btnEventsMenu = document.getElementById('btn-events-menu');
 const eventsDropdown = document.getElementById('events-dropdown');
+const controlsBarEl = document.getElementById('controls-bar');
+const btnMobileMenu = document.getElementById('btn-mobile-menu');
+const btnCloseMobileMenu = document.getElementById('btn-close-mobile-menu');
+const mobileMenuBackdrop = document.getElementById('mobile-menu-backdrop');
+
+function openMobileMenu() {
+  if (!controlsBarEl) return;
+  controlsBarEl.classList.add('open');
+  mobileMenuBackdrop?.classList.remove('hidden');
+  btnMobileMenu?.setAttribute('aria-expanded', 'true');
+}
+
+function closeMobileMenu() {
+  if (!controlsBarEl) return;
+  controlsBarEl.classList.remove('open');
+  mobileMenuBackdrop?.classList.add('hidden');
+  btnMobileMenu?.setAttribute('aria-expanded', 'false');
+}
+
+btnMobileMenu?.addEventListener('click', () => {
+  if (controlsBarEl?.classList.contains('open')) {
+    closeMobileMenu();
+  } else {
+    openMobileMenu();
+  }
+});
+btnCloseMobileMenu?.addEventListener('click', closeMobileMenu);
+mobileMenuBackdrop?.addEventListener('click', closeMobileMenu);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeMobileMenu();
+});
 
 btnEventsMenu.addEventListener('click', (e) => {
   e.stopPropagation();
@@ -1002,9 +1033,18 @@ document.addEventListener('click', (e) => {
 document.querySelectorAll('.event-item-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     eventsDropdown.classList.add('hidden');
+    closeMobileMenu();
     if (state.earthSkyMode) exitEarthSkyView();
     eventsController.startEvent(btn.dataset.event);
   });
+});
+
+document.getElementById('btn-earth-sky')?.addEventListener('click', () => {
+  if (window.innerWidth <= 900) closeMobileMenu();
+});
+
+document.getElementById('btn-overview')?.addEventListener('click', () => {
+  if (window.innerWidth <= 900) closeMobileMenu();
 });
 
 document.getElementById('btn-exit-event').addEventListener('click', () => {
