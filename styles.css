@@ -608,6 +608,41 @@ body:-webkit-full-screen {
   color: var(--accent);
 }
 
+.country-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+  margin-bottom: 8px;
+}
+
+.country-buttons.hidden {
+  display: none;
+}
+
+.country-btn {
+  border: 1px solid rgba(255, 209, 102, 0.3);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
+  font-family: 'Jua', sans-serif;
+  font-size: 12px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.15s;
+}
+
+.country-btn:hover {
+  background: rgba(255, 209, 102, 0.18);
+  transform: translateY(-1px);
+}
+
+.country-btn.active {
+  background: linear-gradient(135deg, #ffd166, #f4a261);
+  border-color: #ffd166;
+  color: #161822;
+}
+
 /* Bottom Planet Dock */
 .planet-dock {
   position: fixed;
