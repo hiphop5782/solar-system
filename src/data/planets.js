@@ -266,6 +266,7 @@ export const CELESTIAL_BODIES = [
     showInDock: false,
     showLabelOnMap: false,
     color: '#9c8c7e',
+    nickname: '화성 바로 옆을 빠르게 도는 감자 모양 달',
     kidRadius: 0.16,
     kidDistance: 1.7,
     realRadius: REAL_EARTH_RADIUS * 0.03,
@@ -273,7 +274,13 @@ export const CELESTIAL_BODIES = [
     orbitSpeed: 6.5,
     rotationSpeed: 0.5,
     tiltDeg: 1,
-    inclinationDeg: 1.1
+    inclinationDeg: 1.1,
+    desc: '화성의 두 달 중 더 크고 가까운 위성이에요. 둥글지 않고 울퉁불퉁한 감자처럼 생겼어요.',
+    sizeText: '지름 약 22km (서울만 해요!)',
+    orbitText: '공전·자전 약 7시간 39분',
+    tempText: '아주 추워요 (-40℃ ~ -110℃)',
+    moonsText: '화성의 첫째 위성',
+    fact: '화성이 한 바퀴 자전하기도 전에 화성 주위를 3바퀴나 도는 초고속 달이에요!'
   },
   {
     id: 'deimos',
@@ -284,6 +291,7 @@ export const CELESTIAL_BODIES = [
     showInDock: false,
     showLabelOnMap: false,
     color: '#b0a295',
+    nickname: '화성 바깥쪽을 도는 작은 바위 달',
     kidRadius: 0.13,
     kidDistance: 2.3,
     realRadius: REAL_EARTH_RADIUS * 0.025,
@@ -291,7 +299,13 @@ export const CELESTIAL_BODIES = [
     orbitSpeed: 4.2,
     rotationSpeed: 0.4,
     tiltDeg: 1,
-    inclinationDeg: 1.8
+    inclinationDeg: 1.8,
+    desc: '포보스보다 작고 화성에서 더 멀리 떨어져 도는 작은 위성이에요.',
+    sizeText: '지름 약 12km (아주 작아요)',
+    orbitText: '공전·자전 약 30시간 (1.26일)',
+    tempText: '매우 추워요 (-40℃ 이하)',
+    moonsText: '화성의 둘째 위성',
+    fact: '하늘에서 보면 우리 달보다 훨씬 작아서 마치 밝은 별처럼 반짝인대요!'
   },
 
   // --- 목성의 갈릴레이 4대 위성 (라벨 비표시) ---
@@ -304,6 +318,7 @@ export const CELESTIAL_BODIES = [
     showInDock: false,
     showLabelOnMap: false,
     color: '#e8c547',
+    nickname: '화산이 펑펑 터지는 노란 달',
     kidRadius: 0.34,
     kidDistance: 4.6,
     realRadius: REAL_EARTH_RADIUS * 0.286,
@@ -311,7 +326,13 @@ export const CELESTIAL_BODIES = [
     orbitSpeed: 5.2,
     rotationSpeed: 0.6,
     tiltDeg: 0,
-    inclinationDeg: 0.4
+    inclinationDeg: 0.4,
+    desc: '목성의 거대한 힘 때문에 땅이 흔들려서 태양계에서 화산 활동이 가장 활발한 위성이에요.',
+    sizeText: '우리 달보다 조금 커요',
+    orbitText: '공전·자전 약 1일 18시간',
+    tempText: '화산은 펄펄, 땅은 꽁꽁 🌋',
+    moonsText: '목성의 위성 (갈릴레이 4대 위성)',
+    fact: '노랗고 붉은 색깔이 마치 치즈와 토마토가 올라간 피자처럼 보여요!'
   },
   {
     id: 'europa',
@@ -322,6 +343,7 @@ export const CELESTIAL_BODIES = [
     showInDock: false,
     showLabelOnMap: false,
     color: '#d9d4c7',
+    nickname: '두꺼운 얼음 아래 바다가 숨겨진 달',
     kidRadius: 0.3,
     kidDistance: 5.7,
     realRadius: REAL_EARTH_RADIUS * 0.245,
@@ -329,7 +351,13 @@ export const CELESTIAL_BODIES = [
     orbitSpeed: 3.9,
     rotationSpeed: 0.5,
     tiltDeg: 0.1,
-    inclinationDeg: 0.5
+    inclinationDeg: 0.5,
+    desc: '온통 매끈한 얼음으로 덮여 있고, 그 얼음 밑에는 지구보다도 많은 물이 담긴 거대한 바다가 있대요!',
+    sizeText: '우리 달보다 살짝 작아요',
+    orbitText: '공전·자전 약 3일 13시간',
+    tempText: '영하 160도 얼음 세상 🧊',
+    moonsText: '목성의 위성 (갈릴레이 4대 위성)',
+    fact: '얼음 아래 따뜻한 바다 속에 우주 생명체가 살고 있을지도 모른다고 과학자들이 탐사 중이에요!'
   },
   {
     id: 'ganymede',
@@ -340,6 +368,7 @@ export const CELESTIAL_BODIES = [
     showInDock: false,
     showLabelOnMap: false,
     color: '#a39789',
+    nickname: '태양계에서 가장 큰 왕 위성',
     kidRadius: 0.46,
     kidDistance: 7.0,
     realRadius: REAL_EARTH_RADIUS * 0.413,
@@ -347,7 +376,13 @@ export const CELESTIAL_BODIES = [
     orbitSpeed: 2.8,
     rotationSpeed: 0.4,
     tiltDeg: 0.2,
-    inclinationDeg: 0.2
+    inclinationDeg: 0.2,
+    desc: '태양계의 모든 위성 중에서 가장 거대해요! 행성인 수성보다도 크답니다.',
+    sizeText: '수성보다 커요! (지구 지름의 41%)',
+    orbitText: '공전·자전 약 7일 4시간',
+    tempText: '영하 160도 ❄️',
+    moonsText: '목성의 위성 (갈릴레이 4대 위성)',
+    fact: '위성인데도 지구처럼 자기장을 가지고 있어서 오로라가 생기는 아주 특별한 달이에요!'
   },
   {
     id: 'callisto',
@@ -358,6 +393,7 @@ export const CELESTIAL_BODIES = [
     showInDock: false,
     showLabelOnMap: false,
     color: '#7a7268',
+    nickname: '별똥별 구덩이가 가득한 오래된 달',
     kidRadius: 0.42,
     kidDistance: 8.4,
     realRadius: REAL_EARTH_RADIUS * 0.378,
@@ -365,7 +401,13 @@ export const CELESTIAL_BODIES = [
     orbitSpeed: 2.0,
     rotationSpeed: 0.35,
     tiltDeg: 0.2,
-    inclinationDeg: 0.3
+    inclinationDeg: 0.3,
+    desc: '수십억 년 동안 우주 돌멩이들과 부딪힌 크레이터 자국이 빼곡하게 남아 있는 달이에요.',
+    sizeText: '수성과 크기가 비슷해요',
+    orbitText: '공전·자전 약 16일 17시간',
+    tempText: '영하 140도 🌑',
+    moonsText: '목성의 위성 (갈릴레이 4대 위성)',
+    fact: '갈릴레이가 망원경으로 처음 발견한 목성의 4개 큰 달 중 가장 바깥쪽을 돌아요!'
   },
 
   // --- 토성의 주요 위성 (고리 바깥쪽 궤도, 라벨 비표시) ---
@@ -378,6 +420,7 @@ export const CELESTIAL_BODIES = [
     showInDock: false,
     showLabelOnMap: false,
     color: '#eef6ff',
+    nickname: '하얀 얼음 분수를 뿜어내는 반짝이 달',
     kidRadius: 0.22,
     kidDistance: 7.5,
     realRadius: REAL_EARTH_RADIUS * 0.04,
@@ -385,7 +428,13 @@ export const CELESTIAL_BODIES = [
     orbitSpeed: 4.8,
     rotationSpeed: 0.5,
     tiltDeg: 0,
-    inclinationDeg: 0.1
+    inclinationDeg: 0.1,
+    desc: '새하얀 눈으로 덮여 있어서 태양 빛을 거울처럼 반짝반짝 반사해요.',
+    sizeText: '지름 약 500km (작은 얼음별)',
+    orbitText: '공전·자전 약 1일 9시간',
+    tempText: '영하 200도 ❄️',
+    moonsText: '토성의 위성',
+    fact: '남극 땅속에서 우주를 향해 거대한 얼음 물줄기(간헐천)를 로켓처럼 뿜어낸답니다!'
   },
   {
     id: 'rhea',
@@ -396,6 +445,7 @@ export const CELESTIAL_BODIES = [
     showInDock: false,
     showLabelOnMap: false,
     color: '#c9c6be',
+    nickname: '토성의 두 번째로 큰 얼음 달',
     kidRadius: 0.28,
     kidDistance: 8.4,
     realRadius: REAL_EARTH_RADIUS * 0.12,
@@ -403,7 +453,13 @@ export const CELESTIAL_BODIES = [
     orbitSpeed: 3.4,
     rotationSpeed: 0.4,
     tiltDeg: 0.3,
-    inclinationDeg: 0.35
+    inclinationDeg: 0.35,
+    desc: '바위와 얼음이 섞여 있고 표면에 하얀 얼음 절벽이 있는 토성의 큰 위성이에요.',
+    sizeText: '우리 달의 약 절반 크기',
+    orbitText: '공전·자전 약 4일 12시간',
+    tempText: '영하 180도 🧊',
+    moonsText: '토성의 위성',
+    fact: '레아는 항상 같은 면만 토성을 바라보며 돌기 때문에 공전 시간과 자전 시간이 똑같아요!'
   },
   {
     id: 'titan',
@@ -414,6 +470,7 @@ export const CELESTIAL_BODIES = [
     showInDock: false,
     showLabelOnMap: false,
     color: '#e0a958',
+    nickname: '주황색 구름과 호수가 있는 신비한 달',
     kidRadius: 0.45,
     kidDistance: 9.8,
     realRadius: REAL_EARTH_RADIUS * 0.404,
@@ -421,7 +478,13 @@ export const CELESTIAL_BODIES = [
     orbitSpeed: 2.3,
     rotationSpeed: 0.35,
     tiltDeg: 0.3,
-    inclinationDeg: 0.3
+    inclinationDeg: 0.3,
+    desc: '두꺼운 주황색 공기(대기)를 가지고 있는 태양계 유일의 위성이에요. 강과 호수도 있답니다!',
+    sizeText: '수성보다 크고 달의 1.5배!',
+    orbitText: '공전·자전 약 15일 23시간',
+    tempText: '영하 180도 🌬️',
+    moonsText: '토성에서 가장 큰 위성',
+    fact: '타이탄의 호수는 물이 아니라 차가운 액체 메탄으로 채워져 있고, 하늘에서 메탄 비가 내려요!'
   },
 
   // --- 천왕성의 주요 위성 (라벨 비표시) ---
@@ -434,6 +497,7 @@ export const CELESTIAL_BODIES = [
     showInDock: false,
     showLabelOnMap: false,
     color: '#c4cdd6',
+    nickname: '천왕성에서 가장 큰 요정 여왕 달',
     kidRadius: 0.26,
     kidDistance: 3.6,
     realRadius: REAL_EARTH_RADIUS * 0.124,
@@ -441,7 +505,13 @@ export const CELESTIAL_BODIES = [
     orbitSpeed: 3.5,
     rotationSpeed: 0.4,
     tiltDeg: 0,
-    inclinationDeg: 0.3
+    inclinationDeg: 0.3,
+    desc: '셰익스피어 이야기의 요정 여왕 이름을 딴 천왕성의 대장 위성이에요.',
+    sizeText: '우리 달의 약 절반 크기',
+    orbitText: '공전·자전 약 8일 17시간',
+    tempText: '영하 200도 🧊',
+    moonsText: '천왕성에서 가장 큰 위성',
+    fact: '천왕성이 옆으로 누워 있어서 티타니아도 천왕성 주위를 세로로 빙글빙글 돌아요!'
   },
   {
     id: 'oberon',
@@ -452,6 +522,7 @@ export const CELESTIAL_BODIES = [
     showInDock: false,
     showLabelOnMap: false,
     color: '#9ea6b0',
+    nickname: '천왕성 가장 바깥쪽의 어두운 달',
     kidRadius: 0.24,
     kidDistance: 4.5,
     realRadius: REAL_EARTH_RADIUS * 0.119,
@@ -459,7 +530,13 @@ export const CELESTIAL_BODIES = [
     orbitSpeed: 2.6,
     rotationSpeed: 0.35,
     tiltDeg: 0,
-    inclinationDeg: 0.1
+    inclinationDeg: 0.1,
+    desc: '천왕성의 큰 위성들 중 가장 바깥쪽을 도는 오래된 얼음·바위 위성이에요.',
+    sizeText: '우리 달의 약 44% 크기',
+    orbitText: '공전·자전 약 13일 11시간',
+    tempText: '영하 200도 🌑',
+    moonsText: '천왕성의 위성',
+    fact: '표면에 아주 높은 산이 우뚝 솟아 있어서 우주선이 지나가다 사진을 찍기도 했어요!'
   },
 
   // --- 해왕성의 주요 위성 (역방향 공전, 라벨 비표시) ---
@@ -472,6 +549,7 @@ export const CELESTIAL_BODIES = [
     showInDock: false,
     showLabelOnMap: false,
     color: '#d8c8d4',
+    nickname: '거꾸로 도는 차가운 얼음 달',
     kidRadius: 0.34,
     kidDistance: 3.8,
     realRadius: REAL_EARTH_RADIUS * 0.212,
@@ -479,6 +557,12 @@ export const CELESTIAL_BODIES = [
     orbitSpeed: -3.2, // 역방향 공전
     rotationSpeed: 0.4,
     tiltDeg: 0,
-    inclinationDeg: 23.0
+    inclinationDeg: 23.0,
+    desc: '해왕성의 큰 위성 중에서 유일하게 다른 행성·달들과 반대 방향으로 공전하는 신기한 달이에요.',
+    sizeText: '우리 달보다 조금 작아요',
+    orbitText: '공전·자전 약 5일 21시간 (역방향)',
+    tempText: '영하 235도 (엄청 차가워요!) 🥶',
+    moonsText: '해왕성에서 가장 큰 위성',
+    fact: '원래는 카이퍼 벨트에 있던 작은 별이었는데 해왕성의 중력에 붙잡혀 위성이 되었대요!'
   }
 ];
