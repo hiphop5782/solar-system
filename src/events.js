@@ -88,8 +88,37 @@ export function createSpaceEventsController({
   let earthViewpoint = false;
   let savedPlayState = true;
   let savedScaleMode = 'kid';
+  let savedSpeedMultiplier = 1;
   let missionProgress = 0;
   let missionOrbitAngle = 0;
+  let missionData = null;
+
+  // Target rendezvous beacon (미래 만날 위치 마커)
+  const beaconGroup = new THREE.Group();
+  const beaconRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.65, 0.9, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85
+    })
+  );
+  beaconRing.rotation.x = Math.PI / 2;
+  beaconGroup.add(beaconRing);
+  beaconGroup.visible = false;
+  scene.add(beaconGroup);
+
+  // Flown path trail (탐사선이 실제로 지나온 궤적)
+  const flownPoints = [];
+  const flownLineMat = new THREE.LineBasicMaterial({
+    color: 0xfbbf24,
+    transparent: true,
+    opacity: 0.9
+  });
+  const flownLine = new THREE.Line(new THREE.BufferGeometry(), flownLineMat);
+  flownLine.visible = false;
+  scene.add(flownLine);
 
   // --- 1. Comet (혜성) ---
   const cometContainer = new THREE.Group();
@@ -330,6 +359,9 @@ export function createSpaceEventsController({
     cometOrbitLine.visible = false;
     probeGroup.visible = false;
     trailLine.visible = false;
+    flownLine.visible = false;
+    beaconGroup.visible = false;
+    missionData = null;
   }
 
   function showBanner(title, desc, showProgress = false) {
@@ -429,26 +461,118 @@ export function createSpaceEventsController({
         '태양계 8개 행성이 아주 드물게 한 줄로 나란히 줄을 섰어요! 수성부터 해왕성까지 차례대로 살펴보세요.'
       );
     } else if (eventType === 'moon-probe' || eventType === 'mars-probe') {
-      state.isPlaying = false;
+      savedSpeedMultiplier = state.speedMultiplier;
+      state.isPlaying = true;
+      state.speedMultiplier = eventType === 'moon-probe' ? 0.5 : 1;
       missionProgress = 0;
       missionOrbitAngle = 0;
+      flownPoints.length = 0;
       probeGroup.visible = true;
       trailLine.visible = true;
+      flownLine.visible = true;
+      beaconGroup.visible = true;
 
       if (eventType === 'moon-probe') {
+        alignBodyToWorldX(earthEntry, 0);
+        alignBodyToWorldX(moonEntry, 0.2);
+
+        const duration = 7.5;
+        const speed = state.speedMultiplier;
+        // Simulate Moon's exact future local angle after `duration` seconds
+        let simMoonAngle = moonEntry.angle;
+        const me = moonEntry.data.eccentricity || 0;
+        const steps = 120;
+        const stepDt = duration / steps;
+        for (let i = 0; i < steps; i++) {
+          const kf = 1 / Math.max(0.4, 1 - me * Math.cos(simMoonAngle));
+          simMoonAngle += moonEntry.data.orbitSpeed * stepDt * 0.25 * speed * kf;
+        }
+        const mDist = moonEntry.data.kidDistance;
+        const mB = Math.sqrt(1 - me * me);
+        const arrivalLocal = new THREE.Vector3(
+          (Math.cos(simMoonAngle) - me) * mDist,
+          0,
+          Math.sin(simMoonAngle) * mDist * mB
+        );
+        const startLocal = new THREE.Vector3(0, 0, 0);
+
+        missionData = {
+          type: 'moon',
+          duration,
+          startLocal,
+          arrivalLocal,
+          startAngle: moonEntry.angle,
+          endAngle: simMoonAngle,
+          targetRadius: mDist
+        };
+
+        const earthPos = getBodyWorldPos('earth');
+        controls.target.copy(earthPos);
+        camera.position.copy(earthPos).add(new THREE.Vector3(0, 8.5, 11.5));
+
         showBanner(
-          '🚀 달 탐사선 다누리 발사!',
-          '지구에서 출발한 우주선이 달을 향해 날아가고 있어요!',
+          '🚀 달 탐사선 발사! (공전 중 랑데부)',
+          '지구도 태양을 돌고, 달도 지구를 돌아요! 달의 현재 위치가 아니라 "미래에 만날 위치(노란 원)"를 향해 곡선으로 날아가요!',
           true
         );
       } else {
-        // Place Mars ahead of Earth for a clean curved trajectory
         alignBodyToWorldX(earthEntry, 0);
         const marsEntry = bodyEntries.get('mars');
-        alignBodyToWorldX(marsEntry, 0.85);
+        // Mars starts slightly behind Earth (-0.25 rad) and catches up to future rendezvous
+        alignBodyToWorldX(marsEntry, -0.25);
+
+        const duration = 12;
+        const speed = state.speedMultiplier;
+        let simEarthAngle = earthEntry.angle;
+        let simMarsAngle = marsEntry.angle;
+        const ee = earthEntry.data.eccentricity || 0;
+        const me = marsEntry.data.eccentricity || 0;
+        const steps = 120;
+        const stepDt = duration / steps;
+        for (let i = 0; i < steps; i++) {
+          const ekf = 1 / Math.max(0.4, 1 - ee * Math.cos(simEarthAngle));
+          simEarthAngle += earthEntry.data.orbitSpeed * stepDt * 0.25 * speed * ekf;
+          const mkf = 1 / Math.max(0.4, 1 - me * Math.cos(simMarsAngle));
+          simMarsAngle += marsEntry.data.orbitSpeed * stepDt * 0.25 * speed * mkf;
+        }
+
+        const eDist = earthEntry.data.kidDistance;
+        const mDist = marsEntry.data.kidDistance;
+        const mB = Math.sqrt(1 - me * me);
+        const arrivalWorld = new THREE.Vector3(
+          (Math.cos(simMarsAngle) - me) * mDist,
+          0,
+          Math.sin(simMarsAngle) * mDist * mB
+        );
+
+        // Pre-build sun-centered spiral transfer path from Earth's launch point to Mars's future point
+        const plannedPts = [];
+        for (let i = 0; i <= 80; i++) {
+          const u = i / 80;
+          const r = THREE.MathUtils.lerp(eDist * (1 - ee), arrivalWorld.length(), u);
+          const ang = THREE.MathUtils.lerp(0, Math.atan2(arrivalWorld.z, arrivalWorld.x), u);
+          const yArc = Math.sin(u * Math.PI) * 2.5;
+          plannedPts.push(new THREE.Vector3(Math.cos(ang) * r, yArc, Math.sin(ang) * r));
+        }
+        trailLine.geometry.dispose();
+        trailLine.geometry = new THREE.BufferGeometry().setFromPoints(plannedPts);
+        beaconGroup.position.copy(arrivalWorld);
+
+        missionData = {
+          type: 'mars',
+          duration,
+          startR: eDist * (1 - ee),
+          endR: arrivalWorld.length(),
+          endAng: Math.atan2(arrivalWorld.z, arrivalWorld.x),
+          arrivalWorld
+        };
+
+        controls.target.set(0, 0, 20);
+        camera.position.set(-18, 48, 62);
+
         showBanner(
-          '🛰️ 화성 탐사선 발사!',
-          '지구에서 출발한 탐사선이 붉은 행성 화성을 향해 긴 우주 여행을 시작했어요!',
+          '🛰️ 화성 탐사선 발사! (호만 전이 궤도)',
+          '지구와 화성이 각자 속도로 공전하고 있어요! 화성이 앞으로 도착할 미래 위치(노란 원)를 계산해 둥근 전이 궤도로 날아가요!',
           true
         );
       }
@@ -457,10 +581,14 @@ export function createSpaceEventsController({
 
   function exitEvent() {
     if (!activeEvent) return;
+    const wasProbe = activeEvent === 'moon-probe' || activeEvent === 'mars-probe';
     activeEvent = null;
     restoreSolarSystemState();
     bannerEl.classList.add('hidden');
     state.isPlaying = savedPlayState;
+    if (wasProbe) {
+      state.speedMultiplier = savedSpeedMultiplier;
+    }
     if (savedScaleMode !== state.scaleMode) {
       applyScaleMode(savedScaleMode);
     } else {
@@ -527,76 +655,107 @@ export function createSpaceEventsController({
   }
 
   function updateProbeMission(dt) {
-    const isMoon = activeEvent === 'moon-probe';
+    if (!missionData) return;
+    const isMoon = missionData.type === 'moon';
     const targetId = isMoon ? 'moon' : 'mars';
-    const duration = isMoon ? 8 : 12;
+    const earthPos = getBodyWorldPos('earth', tempVec);
+    const targetPos = getBodyWorldPos(targetId, tempVec2);
 
-    const startPos = getBodyWorldPos('earth', tempVec);
-    const endPos = getBodyWorldPos(targetId, tempVec2);
+    if (isMoon) {
+      // Update predicted rendezvous beacon in Earth's moving frame
+      const predictedMoonWorld = earthPos.clone().add(missionData.arrivalLocal);
+      beaconGroup.position.copy(predictedMoonWorld);
 
-    // Curved transfer control point
-    tempCtrl
-      .addVectors(startPos, endPos)
-      .multiplyScalar(0.5)
-      .add(new THREE.Vector3(0, isMoon ? 2.2 : 7.5, isMoon ? 1.5 : -6));
+      // Update planned curved spiral path in Earth's moving frame
+      const plannedPts = [];
+      for (let i = 0; i <= 50; i++) {
+        const u = i / 50;
+        const r = THREE.MathUtils.lerp(1.35, missionData.targetRadius, u);
+        const ang = THREE.MathUtils.lerp(0.2, missionData.endAngle, u);
+        plannedPts.push(
+          earthPos.clone().add(new THREE.Vector3(Math.cos(ang) * r, Math.sin(u * Math.PI) * 1.1, Math.sin(ang) * r))
+        );
+      }
+      trailLine.geometry.dispose();
+      trailLine.geometry = new THREE.BufferGeometry().setFromPoints(plannedPts);
+    }
 
-    const curve = new THREE.QuadraticBezierCurve3(startPos.clone(), tempCtrl.clone(), endPos.clone());
-    trailLine.geometry.dispose();
-    trailLine.geometry = new THREE.BufferGeometry().setFromPoints(curve.getPoints(64));
+    beaconRing.rotation.z += dt * 1.8;
 
     if (missionProgress < 1) {
-      missionProgress = Math.min(1, missionProgress + dt / duration);
+      missionProgress = Math.min(1, missionProgress + dt / missionData.duration);
       progressBar.style.width = `${Math.round(missionProgress * 100)}%`;
 
-      const pos = curve.getPoint(missionProgress);
-      const nextPos = curve.getPoint(Math.min(1, missionProgress + 0.02));
+      const getPosAt = (u) => {
+        if (isMoon) {
+          const r = THREE.MathUtils.lerp(1.35, missionData.targetRadius, u);
+          const ang = THREE.MathUtils.lerp(0.2, missionData.endAngle, u);
+          return earthPos
+            .clone()
+            .add(new THREE.Vector3(Math.cos(ang) * r, Math.sin(u * Math.PI) * 1.1, Math.sin(ang) * r));
+        }
+        const r = THREE.MathUtils.lerp(missionData.startR, missionData.endR, u);
+        const ang = THREE.MathUtils.lerp(0, missionData.endAng, u);
+        return new THREE.Vector3(Math.cos(ang) * r, Math.sin(u * Math.PI) * 2.5, Math.sin(ang) * r);
+      };
+
+      const pos = getPosAt(missionProgress);
+      const nextPos = getPosAt(Math.min(1, missionProgress + 0.02));
       probeGroup.position.copy(pos);
       probeGroup.lookAt(nextPos);
       probeFlame.visible = true;
       probeFlame.scale.z = 0.8 + Math.random() * 0.4;
 
+      flownPoints.push(pos.clone());
+      if (flownPoints.length > 1) {
+        flownLine.geometry.dispose();
+        flownLine.geometry = new THREE.BufferGeometry().setFromPoints(flownPoints);
+      }
+
       if (missionProgress < 0.35) {
         descEl.textContent = isMoon
-          ? '🚀 1단계: 지구 대기권을 빠져나와 달을 향해 힘차게 날아가고 있어요!'
-          : '🛰️ 1단계: 지구를 떠나 깊은 우주 속으로 날아가고 있어요!';
+          ? '🚀 1단계: 지구도 달도 계속 도는 중! 달이 앞으로 올 미래 위치(노란 원)를 향해 출발했어요!'
+          : '🛰️ 1단계: 화성보다 먼저 출발! 지구가 안쪽에서 더 빨리 돌고, 탐사선은 둥근 호만 궤도로 날아가요!';
       } else if (missionProgress < 0.85) {
         descEl.textContent = isMoon
-          ? '🌌 2단계: 캄캄한 우주 길을 따라 달에 점점 가까워지고 있어요!'
-          : '🌌 2단계: 태양 주위 우주 고속도로를 달려 화성에 다가가고 있어요!';
+          ? '🌀 2단계: 지구가 움직이는 동안 달의 공전 궤도를 따라 휘어지며 접근 중이에요!'
+          : '🌀 2단계: 우주선이 태양 주위를 크게 휘어 돌며 바깥쪽 화성 궤도로 다가가고 있어요!';
       } else {
         descEl.textContent = isMoon
-          ? '🌙 3단계: 속도를 줄이며 달 궤도에 진입하고 있어요!'
-          : '🔴 3단계: 붉은 행성 화성이 눈앞에 보여요! 착륙 준비 중!';
+          ? '🎯 3단계: 움직이던 달과 탐사선이 약속한 미래 위치에서 딱 만났어요!'
+          : '🎯 3단계: 공전하던 화성이 드디어 노란 원에 도착! 탐사선과 랑데부 성공!';
       }
 
       if (earthViewpoint) {
-        const dir = pos.clone().sub(startPos).normalize();
-        camera.position.copy(startPos);
-        controls.target.lerp(startPos.clone().addScaledVector(dir, 0.35), 0.12);
+        const dir = pos.clone().sub(earthPos).normalize();
+        camera.position.copy(earthPos);
+        controls.target.lerp(earthPos.clone().addScaledVector(dir, 0.35), 0.12);
+      } else if (isMoon) {
+        controls.target.lerp(earthPos, 0.1);
+        camera.position.lerp(earthPos.clone().add(new THREE.Vector3(0, 8.5, 11.5)), 0.08);
       } else {
-        controls.target.lerp(pos, 0.12);
-        const camOffset = isMoon ? new THREE.Vector3(1.8, 1.5, 3.2) : new THREE.Vector3(3.5, 3.2, 6.5);
-        camera.position.lerp(pos.clone().add(camOffset), 0.08);
+        controls.target.lerp(pos, 0.06);
       }
     } else {
-      // Orbit around destination!
+      // Orbit around destination while destination continues orbiting!
+      beaconGroup.visible = false;
       missionOrbitAngle += dt * 1.4;
       const orbitR = isMoon ? 0.85 : 1.75;
-      const pos = endPos
+      const pos = targetPos
         .clone()
         .add(new THREE.Vector3(Math.cos(missionOrbitAngle) * orbitR, 0.25, Math.sin(missionOrbitAngle) * orbitR));
       probeGroup.position.copy(pos);
-      probeGroup.lookAt(endPos);
+      probeGroup.lookAt(targetPos);
       probeFlame.visible = false;
       descEl.textContent = isMoon
-        ? '🎉 달 도착! 다누리 탐사선이 달 주위를 돌며 지도를 그리고 있어요!'
-        : '🎉 화성 도착! 탐사선이 붉은 모래 사막과 화산을 관찰하고 있어요!';
+        ? '🎉 달 랑데부 성공! 계속 공전하는 달 주위를 탐사선이 함께 돌고 있어요!'
+        : '🎉 화성 랑데부 성공! 계속 공전하는 화성 주위를 탐사선이 함께 돌며 탐사하고 있어요!';
       if (earthViewpoint) {
-        const dir = endPos.clone().sub(startPos).normalize();
-        camera.position.copy(startPos);
-        controls.target.lerp(startPos.clone().addScaledVector(dir, 0.35), 0.08);
+        const dir = targetPos.clone().sub(earthPos).normalize();
+        camera.position.copy(earthPos);
+        controls.target.lerp(earthPos.clone().addScaledVector(dir, 0.35), 0.08);
       } else {
-        controls.target.lerp(endPos, 0.08);
+        controls.target.lerp(targetPos, 0.08);
       }
     }
   }
