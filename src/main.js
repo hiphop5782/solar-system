@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { CELESTIAL_BODIES } from './data/planets.js';
 import { CONSTELLATIONS } from './data/constellations.js';
+import { createSpaceEventsController } from './events.js';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -341,7 +342,9 @@ for (const data of CELESTIAL_BODIES) {
 
   bodyEntries.set(data.id, {
     data,
+    nodeGroup,
     inclinationGroup,
+    perihelionGroup,
     orbitGroup,
     tiltGroup,
     mesh,
@@ -752,6 +755,7 @@ function updateSelectedUI(id) {
 
 function selectBody(id) {
   if (state.earthSkyMode) exitEarthSkyView();
+  if (eventsController && eventsController.isActive()) eventsController.exitEvent();
   state.selectedId = id;
   updateSelectedUI(id);
   focusCameraOnBody(id);
@@ -839,7 +843,13 @@ document.getElementById('btn-earth-sky').addEventListener('click', () => {
 
 document.getElementById('btn-exit-sky').addEventListener('click', resetOverviewCamera);
 
-document.getElementById('btn-overview').addEventListener('click', resetOverviewCamera);
+document.getElementById('btn-overview').addEventListener('click', () => {
+  if (eventsController.isActive()) {
+    eventsController.exitEvent();
+  } else {
+    resetOverviewCamera();
+  }
+});
 
 const btnFullscreen = document.getElementById('btn-fullscreen');
 
@@ -911,6 +921,44 @@ buildPlanetDock();
 buildConstellationButtons();
 applyScaleMode('kid');
 
+const eventsController = createSpaceEventsController({
+  scene,
+  camera,
+  controls,
+  state,
+  bodyEntries,
+  getBodyWorldPos,
+  applyScaleMode,
+  resetOverviewCamera
+});
+
+// Events dropdown & buttons
+const btnEventsMenu = document.getElementById('btn-events-menu');
+const eventsDropdown = document.getElementById('events-dropdown');
+
+btnEventsMenu.addEventListener('click', (e) => {
+  e.stopPropagation();
+  eventsDropdown.classList.toggle('hidden');
+});
+
+document.addEventListener('click', (e) => {
+  if (!eventsDropdown.contains(e.target) && e.target !== btnEventsMenu) {
+    eventsDropdown.classList.add('hidden');
+  }
+});
+
+document.querySelectorAll('.event-item-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    eventsDropdown.classList.add('hidden');
+    if (state.earthSkyMode) exitEarthSkyView();
+    eventsController.startEvent(btn.dataset.event);
+  });
+});
+
+document.getElementById('btn-exit-event').addEventListener('click', () => {
+  eventsController.exitEvent();
+});
+
 const clock = new THREE.Clock();
 const currentTargetPos = new THREE.Vector3();
 const deltaMove = new THREE.Vector3();
@@ -948,6 +996,7 @@ function animate() {
   }
 
   updateAsteroids(dt);
+  eventsController.update(dt);
 
   // Follow selected planet or Earth (in Earth Sky View) smoothly as it orbits
   const followId = state.earthSkyMode ? 'earth' : state.selectedId;
