@@ -143,6 +143,7 @@ export function createSpaceEventsController({
   const playPauseBtnEl = document.getElementById('btn-play-pause');
   const eventCountriesEl = document.getElementById('event-countries');
   const eventCamPadEl = document.getElementById('event-cam-pad');
+  const planetDockEl = document.querySelector('.planet-dock');
 
   function syncPlayPauseBtn() {
     if (playPauseBtnEl) {
@@ -547,12 +548,16 @@ export function createSpaceEventsController({
       prevNormalForDayNight.copy(normal);
       hasPrevNormalForDayNight = true;
       eventCamPadEl?.classList.remove('hidden');
+      planetDockEl?.classList.add('hidden');
+      bannerEl.classList.add('day-night-earth-mode');
 
       updateDayNight();
       return;
     }
 
     eventCamPadEl?.classList.add('hidden');
+    planetDockEl?.classList.remove('hidden');
+    bannerEl.classList.remove('day-night-earth-mode');
 
     const dir = lookTarget.clone().sub(earthPos);
     if (dir.lengthSq() < 0.0001) dir.set(1, 0, 0);
@@ -618,6 +623,8 @@ export function createSpaceEventsController({
       horizonGroup.visible = false;
       compassLabels.forEach((l) => (l.visible = false));
       eventCamPadEl?.classList.add('hidden');
+      planetDockEl?.classList.remove('hidden');
+      bannerEl.classList.remove('day-night-earth-mode');
       hasPrevNormalForDayNight = false;
       controls.target.copy(earthPos);
       camera.position.copy(earthPos).add(new THREE.Vector3(-0.95, 0.55, 1.35));
@@ -697,6 +704,8 @@ export function createSpaceEventsController({
     compassLabels.forEach((l) => (l.visible = false));
     eventCountriesEl.classList.add('hidden');
     eventCamPadEl?.classList.add('hidden');
+    planetDockEl?.classList.remove('hidden');
+    bannerEl.classList.remove('day-night-earth-mode');
     hasPrevNormalForDayNight = false;
 
     for (const entry of bodyEntries.values()) {

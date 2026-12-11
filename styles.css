@@ -684,45 +684,76 @@ body:-webkit-full-screen {
 }
 
 .event-cam-pad {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 27;
 }
 
 .event-cam-pad.hidden {
   display: none;
 }
 
-.cam-pad-label {
-  font-family: 'Jua', sans-serif;
-  font-size: 12px;
-  color: var(--text-muted);
-  margin-right: 2px;
-}
-
 .cam-arrow-btn {
-  border: 1px solid rgba(147, 197, 253, 0.35);
-  background: rgba(255, 255, 255, 0.08);
+  position: fixed;
+  pointer-events: auto;
+  border: 1px solid rgba(147, 197, 253, 0.45);
+  background: rgba(12, 20, 44, 0.72);
+  backdrop-filter: blur(10px);
   color: #f8fafc;
-  font-size: 14px;
-  width: 34px;
-  height: 30px;
-  border-radius: 10px;
+  font-size: 18px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
   transition: background 0.15s, border-color 0.15s, transform 0.12s;
 }
 
+.cam-arrow-btn.cam-up {
+  top: calc(var(--hud-bottom, 68px) + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.cam-arrow-btn.cam-down {
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.cam-arrow-btn.cam-left {
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.cam-arrow-btn.cam-right {
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
 .cam-arrow-btn:hover {
-  background: rgba(255, 209, 102, 0.22);
+  background: rgba(255, 209, 102, 0.28);
   border-color: var(--accent);
 }
 
-.cam-arrow-btn:active {
-  transform: scale(0.92);
+.cam-arrow-btn.cam-up:active,
+.cam-arrow-btn.cam-down:active {
+  transform: translateX(-50%) scale(0.92);
+}
+
+.cam-arrow-btn.cam-left:active,
+.cam-arrow-btn.cam-right:active {
+  transform: translateY(-50%) scale(0.92);
+}
+
+.event-banner.day-night-earth-mode {
+  bottom: 24px;
 }
 
 /* Bottom Planet Dock */
@@ -971,6 +1002,11 @@ body:-webkit-full-screen {
     width: auto;
     bottom: 92px;
     max-height: 42vh;
+  }
+
+  .event-banner.day-night-earth-mode {
+    bottom: 68px;
+    max-height: 38vh;
   }
 
   .sky-panel {
