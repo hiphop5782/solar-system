@@ -1002,6 +1002,22 @@ body:-webkit-full-screen {
   z-index: 40;
 }
 
+.hud-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.hud-back-btn {
+  border-color: rgba(255, 209, 102, 0.55);
+  color: var(--accent);
+}
+
+.hud-back-btn.hidden {
+  display: none;
+}
+
 .mobile-menu-btn {
   display: inline-flex;
   align-items: center;
