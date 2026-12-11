@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { COUNTRIES, getCountrySkyHint } from './data/countries.js?v=20';
+import { COUNTRIES, getCountrySkyHint } from './data/countries.js?v=27';
+import { createHorizonGroundTexture } from './textures.js?v=27';
 
 function createCometGlowTexture() {
   const canvas = document.createElement('canvas');
@@ -342,10 +343,12 @@ export function createSpaceEventsController({
   const horizonGround = new THREE.Mesh(
     new THREE.CircleGeometry(3.2, 48),
     new THREE.MeshBasicMaterial({
-      color: 0x166534,
+      map: createHorizonGroundTexture(),
+      color: 0xf0fdf4,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.94
+      opacity: 0.96,
+      depthWrite: false
     })
   );
   horizonGround.rotation.x = -Math.PI / 2;
@@ -457,6 +460,7 @@ export function createSpaceEventsController({
     if (!earthEntry) return;
     earthEntry.mesh.visible = visible;
     if (earthEntry.cloudsMesh) earthEntry.cloudsMesh.visible = visible;
+    if (earthEntry.atmosphereMesh) earthEntry.atmosphereMesh.visible = visible;
     if (earthEntry.labelObj) earthEntry.labelObj.visible = visible && state.showLabels;
   }
 
@@ -1320,10 +1324,15 @@ export function createSpaceEventsController({
 
       // Subtle blue sky tint during daytime, transparent at night so stars shine
       dayNightSkyTint.material.opacity = THREE.MathUtils.clamp((sunElevation + 0.1) * 0.45, 0, 0.42);
-      if (sunElevation > -0.15 && sunElevation <= 0.25) {
-        dayNightSkyTint.material.color.setHex(0xf97316); // 노을빛
-      } else {
+      if (sunElevation > 0.25) {
         dayNightSkyTint.material.color.setHex(0x38bdf8); // 낮 하늘빛
+        horizonGround.material.color.setHex(0xf0fdf4); // 밝고 화사한 풀밭
+      } else if (sunElevation > -0.15) {
+        dayNightSkyTint.material.color.setHex(0xf97316); // 노을빛
+        horizonGround.material.color.setHex(0xfed7aa); // 따뜻한 노을빛 풀밭
+      } else {
+        dayNightSkyTint.material.color.setHex(0x38bdf8);
+        horizonGround.material.color.setHex(0x64748b); // 차분한 달빛 아래 풀밭
       }
 
       // Keep camera attached to rotating ground (not chasing the Sun) so East->South->West motion is clear
