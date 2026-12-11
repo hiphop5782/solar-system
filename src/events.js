@@ -907,9 +907,7 @@ export function createSpaceEventsController({
     } else if (eventType === 'day-night') {
       savedSpeedMultiplier = state.speedMultiplier;
       savedRealTimeMode = state.realTimeMode;
-      state.realTimeMode = false;
       state.isPlaying = true;
-      state.speedMultiplier = 0.45;
       alignBodyToWorldX(earthEntry, 0);
       // 한국(경도 127도) 기준 동쪽 일출 직전에 맞추기
       earthEntry.mesh.rotation.y = Math.PI * 0.42 - THREE.MathUtils.degToRad(activeCountry.lon);

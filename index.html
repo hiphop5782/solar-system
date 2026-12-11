@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=27" />
+  <link rel="stylesheet" href="styles.css?v=28" />
   <script type="importmap">
     {
       "imports": {
@@ -66,21 +66,19 @@
         <button id="btn-toggle-labels" class="pill-btn active" title="행성 이름표 보이기">🏷️ 이름</button>
         <button id="btn-toggle-constellations" class="pill-btn active" title="밤하늘 별자리 보이기">⭐ 별자리</button>
         <button id="btn-earth-sky" class="pill-btn" title="지구에서 밤하늘 별자리 바라보기">🔭 지구 하늘</button>
-        <div class="dropdown-wrap">
-          <button id="btn-events-menu" class="pill-btn" title="신기한 우주 현상과 탐사선 체험">✨ 우주 체험 ▾</button>
-          <div id="events-dropdown" class="events-dropdown hidden">
-            <button class="event-item-btn" data-event="solar-eclipse">🌑 개기일식 체험</button>
-            <button class="event-item-btn" data-event="lunar-eclipse">🌕 개기월식 (블러드문)</button>
-            <button class="event-item-btn" data-event="day-night">🌅 해가 뜨고 지는 이유</button>
-            <button class="event-item-btn" data-event="comet">☄️ 혜성과 별똥별</button>
-            <button class="event-item-btn" data-event="alignment">🪐 행성 일렬 정렬</button>
-            <button class="event-item-btn" data-event="moon-probe">🚀 달 탐사선 발사</button>
-            <button class="event-item-btn" data-event="mars-probe">🛰️ 화성 탐사선 발사</button>
-            <button class="event-item-btn" data-event="voyager-1">🛸 보이저 1호 태양계 탈출</button>
-          </div>
-        </div>
         <button id="btn-overview" class="pill-btn" title="태양계 전체 보기">🌌 전체보기</button>
         <button id="btn-fullscreen" class="pill-btn" title="브라우저 전체화면으로 보기">⛶ 전체화면</button>
+      </div>
+
+      <div class="control-group" role="group" aria-label="✨ 우주 체험">
+        <button class="pill-btn event-item-btn" data-event="solar-eclipse">🌑 개기일식 체험</button>
+        <button class="pill-btn event-item-btn" data-event="lunar-eclipse">🌕 개기월식 (블러드문)</button>
+        <button class="pill-btn event-item-btn" data-event="day-night">🌅 해가 뜨고 지는 이유</button>
+        <button class="pill-btn event-item-btn" data-event="comet">☄️ 혜성과 별똥별</button>
+        <button class="pill-btn event-item-btn" data-event="alignment">🪐 행성 일렬 정렬</button>
+        <button class="pill-btn event-item-btn" data-event="moon-probe">🚀 달 탐사선 발사</button>
+        <button class="pill-btn event-item-btn" data-event="mars-probe">🛰️ 화성 탐사선 발사</button>
+        <button class="pill-btn event-item-btn" data-event="voyager-1">🛸 보이저 1호 태양계 탈출</button>
       </div>
     </div>
   </header>
@@ -162,6 +160,6 @@
     <div id="planet-buttons" class="planet-buttons"></div>
   </nav>
 
-  <script type="module" src="src/main.js?v=27"></script>
+  <script type="module" src="src/main.js?v=28"></script>
 </body>
 </html>
