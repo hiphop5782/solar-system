@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=15';
-import { CONSTELLATIONS } from './data/constellations.js?v=15';
-import { createSpaceEventsController } from './events.js?v=15';
+import { CELESTIAL_BODIES } from './data/planets.js?v=16';
+import { CONSTELLATIONS } from './data/constellations.js?v=16';
+import { COUNTRIES } from './data/countries.js?v=16';
+import { createSpaceEventsController } from './events.js?v=16';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -16,13 +17,13 @@ import {
   createSaturnTexture,
   createSaturnRingTexture,
   createIceGiantTexture
-} from './textures.js?v=15';
+} from './textures.js?v=16';
 
 // --- State ---
 const state = {
   scaleMode: 'kid', // 'kid' | 'real'
   isPlaying: true,
-  speedMultiplier: 1,
+  speedMultiplier: 0.1,
   showOrbits: true,
   showLabels: true,
   showConstellations: true,
@@ -578,8 +579,36 @@ function resetOverviewCamera() {
 // --- Earth Night Sky View (지구 입장에서 별자리 보기) ---
 const skyPanel = document.getElementById('sky-panel');
 const skyDescEl = document.getElementById('sky-desc');
+const skyCountriesEl = document.getElementById('sky-countries');
 const constellationButtonsEl = document.getElementById('constellation-buttons');
 const planetDockEl = document.querySelector('.planet-dock');
+let activeSkyCountryId = 'kr';
+
+function selectSkyCountry(countryId) {
+  const country = COUNTRIES.find((c) => c.id === countryId);
+  if (!country) return;
+  activeSkyCountryId = countryId;
+  skyCountriesEl.querySelectorAll('.country-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.id === countryId);
+  });
+
+  // Aim at the signature constellation visible from that country's latitude
+  const targetConstellation =
+    country.lat < 0 ? 'crux' : country.lat >= 60 ? 'ursa-minor' : country.lat === 0 ? 'orion' : 'big-dipper';
+  lookAtConstellation(targetConstellation);
+  skyDescEl.textContent = `${country.emoji} ${country.name}: ${country.skyHint}`;
+}
+
+function buildSkyCountries() {
+  for (const c of COUNTRIES) {
+    const btn = document.createElement('button');
+    btn.className = `country-btn${c.id === activeSkyCountryId ? ' active' : ''}`;
+    btn.dataset.id = c.id;
+    btn.textContent = `${c.emoji} ${c.name}`;
+    btn.addEventListener('click', () => selectSkyCountry(c.id));
+    skyCountriesEl.appendChild(btn);
+  }
+}
 
 function buildConstellationButtons() {
   for (const c of CONSTELLATIONS) {
@@ -930,6 +959,7 @@ window.addEventListener('resize', () => {
 
 // --- Initialize & Animate ---
 buildPlanetDock();
+buildSkyCountries();
 buildConstellationButtons();
 applyScaleMode('kid');
 

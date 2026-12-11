@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { COUNTRIES } from './data/countries.js?v=16';
 
 function createCometGlowTexture() {
   const canvas = document.createElement('canvas');
@@ -138,6 +139,9 @@ export function createSpaceEventsController({
   const progressWrap = document.getElementById('event-progress-wrap');
   const progressBar = document.getElementById('event-progress-bar');
   const viewpointBtn = document.getElementById('btn-event-viewpoint');
+  const eventCountriesEl = document.getElementById('event-countries');
+
+  let activeCountry = COUNTRIES[0]; // 기본: 한국 (서울)
 
   let activeEvent = null;
   let earthViewpoint = false;
@@ -351,9 +355,43 @@ export function createSpaceEventsController({
   }
   const eastLabelObj = makeCompassLabel('🌅 동쪽 (해 뜨는 곳)', 2.4, 0.2);
   const southLabelObj = makeCompassLabel('☀️ 남쪽 하늘', 0, 2.5);
+  const northLabelObj = makeCompassLabel('⭐ 북쪽 하늘', 0, -2.5);
   const westLabelObj = makeCompassLabel('🌇 서쪽 (해 지는 곳)', -2.4, 0.2);
-  const compassLabels = [eastLabelObj, southLabelObj, westLabelObj];
+  const compassLabels = [eastLabelObj, southLabelObj, northLabelObj, westLabelObj];
   compassLabels.forEach((l) => (l.visible = false));
+
+  function positionPersonForCountry(country) {
+    activeCountry = country;
+    const lat = THREE.MathUtils.degToRad(country.lat);
+    const lon = THREE.MathUtils.degToRad(country.lon);
+    const r = 1.01;
+    const x = r * Math.cos(lat) * Math.cos(lon);
+    const y = r * Math.sin(lat);
+    const z = -r * Math.cos(lat) * Math.sin(lon);
+    personMarker.position.set(x, y, z);
+    // Point personMarker outward along surface normal
+    const localNormal = new THREE.Vector3(x, y, z).normalize();
+    personMarker.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), localNormal);
+
+    eventCountriesEl.querySelectorAll('.country-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.id === country.id);
+    });
+  }
+
+  for (const c of COUNTRIES) {
+    const btn = document.createElement('button');
+    btn.className = `country-btn${c.id === activeCountry.id ? ' active' : ''}`;
+    btn.dataset.id = c.id;
+    btn.textContent = `${c.emoji} ${c.name}`;
+    btn.addEventListener('click', () => {
+      positionPersonForCountry(c);
+      if (activeEvent === 'day-night' && earthViewpoint) {
+        applyEarthViewCamera();
+      }
+    });
+    eventCountriesEl.appendChild(btn);
+  }
+  positionPersonForCountry(activeCountry);
 
   horizonGroup.visible = false;
   scene.add(horizonGroup);
@@ -448,16 +486,20 @@ export function createSpaceEventsController({
       const personWorld = new THREE.Vector3();
       personMarker.getWorldPosition(personWorld);
       const normal = personWorld.sub(earthPosNow).normalize();
-      const north = new THREE.Vector3(0, 1, 0);
+      const earthEntry = bodyEntries.get('earth');
+      const north = new THREE.Vector3(0, 1, 0).applyQuaternion(
+        earthEntry ? earthEntry.tiltGroup.quaternion : new THREE.Quaternion()
+      ).normalize();
       const eastDir = new THREE.Vector3().crossVectors(north, normal).normalize();
       const southDir = new THREE.Vector3().crossVectors(eastDir, normal).normalize();
+      const lookDir = activeCountry.lat < 0 ? southDir.clone().negate() : southDir;
 
       camera.up.copy(normal);
       camera.position.copy(earthPosNow);
-      // 남쪽 하늘을 정면으로 바라보면 왼쪽이 동쪽(해 뜨는 곳), 오른쪽이 서쪽(해 지는 곳)이 됨
+      // 북반구는 남쪽 하늘을, 남반구(호주)는 북쪽 하늘을 바라보도록 설정
       controls.target
         .copy(earthPosNow)
-        .addScaledVector(southDir, 0.32)
+        .addScaledVector(lookDir, 0.32)
         .addScaledVector(normal, 0.14);
       controls.minDistance = 0.05;
       controls.maxDistance = 0.8;
@@ -563,6 +605,7 @@ export function createSpaceEventsController({
     personMarker.visible = false;
     horizonGroup.visible = false;
     compassLabels.forEach((l) => (l.visible = false));
+    eventCountriesEl.classList.add('hidden');
     hasPrevNormalForDayNight = false;
 
     for (const entry of bodyEntries.values()) {
@@ -813,16 +856,18 @@ export function createSpaceEventsController({
       state.isPlaying = true;
       state.speedMultiplier = 0.45;
       alignBodyToWorldX(earthEntry, 0);
-      earthEntry.mesh.rotation.y = Math.PI * 0.42; // 동쪽 일출 직전부터 시작
+      // 한국(경도 127도) 기준 동쪽 일출 직전에 맞추기
+      earthEntry.mesh.rotation.y = Math.PI * 0.42 - THREE.MathUtils.degToRad(activeCountry.lon);
       personMarker.visible = true;
+      eventCountriesEl.classList.remove('hidden');
 
       const earthPos = getBodyWorldPos('earth');
       controls.target.copy(earthPos);
       camera.position.copy(earthPos).add(new THREE.Vector3(-0.95, 0.55, 1.35));
 
       showBanner(
-        '🌅 해가 뜨고 지는 이유 (실제 비율)',
-        '실제 크기 비율로 보는 지구와 태양이에요! 노란 사람이 지구와 함께 돌고 있어요. "🌍 지구 시점"을 누르면 땅 위에서 떠오르는 실제 크기의 해를 볼 수 있어요!'
+        '🌅 나라별 해가 뜨고 지는 이유',
+        '나라를 바꾸면 지구 반대편의 낮·밤 시차와 북반구·남반구의 다른 하늘을 바로 비교할 수 있어요! "🌍 지구 시점"을 눌러보세요!'
       );
     }
   }
@@ -1156,32 +1201,35 @@ export function createSpaceEventsController({
     const toSun = earthPos.clone().negate().normalize();
     const sunElevation = normal.dot(toSun); // +1: 정오, 0: 일출/일몰, -1: 한밤중
 
-    // Determine morning vs evening using cross product with Earth's north pole
-    const north = new THREE.Vector3(0, 1, 0);
+    // Determine morning vs evening using cross product with Earth's tilted north pole
+    const north = new THREE.Vector3(0, 1, 0)
+      .applyQuaternion(earthEntry.tiltGroup.quaternion)
+      .normalize();
     const eastDir = new THREE.Vector3().crossVectors(north, normal).normalize();
     const southDir = new THREE.Vector3().crossVectors(eastDir, normal).normalize();
     const isMorningSide = eastDir.dot(toSun) > 0;
+    const countryPrefix = `${activeCountry.emoji} ${activeCountry.name}`;
 
     if (sunElevation > 0.25) {
-      titleEl.textContent = '☀️ 낮 (남쪽 하늘 높이 떴어요!)';
+      titleEl.textContent = `${countryPrefix} — ☀️ 낮`;
       descEl.textContent = earthViewpoint
-        ? '지구가 돌아서 태양이 동쪽에서 남쪽 하늘 위로 높이 떠올랐어요. 환한 낮이에요!'
-        : '지구 위의 노란 사람이 햇빛을 정면으로 받고 있어요. 지금 이 곳은 환한 낮이에요!';
+        ? activeCountry.skyHint
+        : `${activeCountry.name}의 노란 사람이 햇빛을 정면으로 받고 있어요. 지금 이곳은 환한 낮이에요!`;
     } else if (sunElevation > -0.15) {
       if (isMorningSide) {
-        titleEl.textContent = '🌅 아침 (동쪽에서 해가 떠요!)';
+        titleEl.textContent = `${countryPrefix} — 🌅 아침 (일출)`;
         descEl.textContent =
-          '왼쪽 "🌅 동쪽" 지평선 위로 태양이 떠오르고 있어요! 지구가 회전하면서 해가 올라와요.';
+          '동쪽 지평선 위로 태양이 떠오르고 있어요! 다른 나라 버튼을 눌러 같은 시각 다른 나라가 낮인지 밤인지 비교해 보세요.';
       } else {
-        titleEl.textContent = '🌇 저녁 (서쪽으로 해가 져요!)';
+        titleEl.textContent = `${countryPrefix} — 🌇 저녁 (일몰)`;
         descEl.textContent =
-          '오른쪽 "🌇 서쪽" 지평선 아래로 태양이 내려가고 있어요! 곧 밤이 찾아옵니다.';
+          '서쪽 지평선 아래로 태양이 지고 있어요! 곧 별이 반짝이는 밤이 찾아옵니다.';
       }
     } else {
-      titleEl.textContent = '🌙 밤 (별이 반짝여요!)';
+      titleEl.textContent = `${countryPrefix} — 🌙 밤`;
       descEl.textContent = earthViewpoint
-        ? '해가 서쪽으로 지고 지구가 태양 반대쪽을 보고 있어요. 캄캄한 밤하늘에 별이 반짝여요!'
-        : '노란 사람이 지구의 어두운 그림자 쪽으로 들어갔어요. 지금 이 곳은 밤이에요!';
+        ? activeCountry.skyHint
+        : `${activeCountry.name}이(가) 지구의 어두운 그림자 쪽으로 들어갔어요. 지금 이곳은 별이 빛나는 밤이에요!`;
     }
 
     if (earthViewpoint) {
