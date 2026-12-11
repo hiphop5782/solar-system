@@ -4,7 +4,7 @@ import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer
 import { CELESTIAL_BODIES } from './data/planets.js?v=28';
 import { CONSTELLATIONS } from './data/constellations.js?v=28';
 import { COUNTRIES } from './data/countries.js?v=28';
-import { createSpaceEventsController } from './events.js?v=33';
+import { createSpaceEventsController } from './events.js?v=34';
 import {
   createSunTexture,
   createSunGlowTexture,
