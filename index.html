@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>신기한 우주 여행 — 3D 태양계</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Top HUD -->
+  <header class="hud-top">
+    <div class="brand">
+      <span class="brand-icon">🚀</span>
+      <div>
+        <h1>신기한 우주 여행</h1>
+        <p class="subtitle">우리가 사는 태양계를 3D로 탐험해요!</p>
+      </div>
+    </div>
+
+    <div class="controls-bar">
+      <div class="control-group" role="group" aria-label="비율 모드">
+        <button id="btn-scale-kid" class="pill-btn active" title="행성들이 잘 보이도록 모은 비율이에요">
+          🌟 탐험 비율
+        </button>
+        <button id="btn-scale-real" class="pill-btn" title="실제 우주의 크기와 거리 비율이에요">
+          🔭 실제 비율
+        </button>
+      </div>
+
+      <div class="control-group" role="group" aria-label="시간 조절">
+        <button id="btn-play-pause" class="pill-btn icon-text" title="움직임 멈추기 / 다시 시작">
+          ⏸️ 멈춤
+        </button>
+        <button class="pill-btn speed-btn active" data-speed="1">1배속</button>
+        <button class="pill-btn speed-btn" data-speed="5">5배속</button>
+        <button class="pill-btn speed-btn" data-speed="20">20배속</button>
+      </div>
+
+      <div class="control-group" role="group" aria-label="화면 표시">
+        <button id="btn-toggle-orbits" class="pill-btn active" title="행성이 도는 길 보이기">⭕ 길</button>
+        <button id="btn-toggle-labels" class="pill-btn active" title="행성 이름표 보이기">🏷️ 이름</button>
+        <button id="btn-overview" class="pill-btn" title="태양계 전체 보기">🌌 전체보기</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Kid-friendly Planet Info Card -->
+  <aside id="info-card" class="info-card hidden" aria-live="polite">
+    <button id="btn-close-card" class="close-btn" aria-label="닫기">✕</button>
+    <div class="card-header">
+      <span id="card-emoji" class="card-emoji">🌍</span>
+      <div>
+        <h2 id="card-title">지구</h2>
+        <span id="card-nickname" class="card-nickname">생명이 살아 숨 쉬는 푸른 별</span>
+      </div>
+    </div>
+    <p id="card-desc" class="card-desc"></p>
+    <div class="card-stats">
+      <div class="stat-item">
+        <span class="stat-label">📏 크기 비교</span>
+        <span id="stat-size" class="stat-value"></span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">☀️ 한 바퀴 도는 시간</span>
+        <span id="stat-orbit" class="stat-value"></span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">🌡️ 어떤 느낌일까?</span>
+        <span id="stat-temp" class="stat-value"></span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">🌙 달 친구</span>
+        <span id="stat-moons" class="stat-value"></span>
+      </div>
+    </div>
+    <div class="card-fun-fact">
+      <strong>💡 재미있는 비밀!</strong>
+      <p id="card-fact"></p>
+    </div>
+  </aside>
+
+  <!-- Helper hint for real scale mode -->
+  <div id="scale-hint" class="scale-hint hidden">
+    🔭 <strong>실제 비율 모드!</strong> 우주는 정말 넓어서 행성이 아주 작게 보여요. 아래 버튼을 눌러 행성으로 날아가 보세요!
+  </div>
+
+  <!-- Bottom Planet Selector Dock -->
+  <nav class="planet-dock" aria-label="행성 선택">
+    <div id="planet-buttons" class="planet-buttons"></div>
+  </nav>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
