@@ -1040,11 +1040,11 @@ document.querySelectorAll('.event-item-btn').forEach((btn) => {
 });
 
 document.getElementById('btn-earth-sky')?.addEventListener('click', () => {
-  if (window.innerWidth <= 900) closeMobileMenu();
+  closeMobileMenu();
 });
 
 document.getElementById('btn-overview')?.addEventListener('click', () => {
-  if (window.innerWidth <= 900) closeMobileMenu();
+  closeMobileMenu();
 });
 
 document.getElementById('btn-exit-event').addEventListener('click', () => {
