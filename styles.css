@@ -265,6 +265,34 @@ body:-webkit-full-screen {
   color: var(--accent);
 }
 
+.event-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.event-view-btn {
+  border: 1px solid rgba(86, 207, 225, 0.45);
+  background: rgba(86, 207, 225, 0.14);
+  color: #e0f7ff;
+  font-family: 'Jua', sans-serif;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.event-view-btn:hover {
+  background: rgba(86, 207, 225, 0.28);
+}
+
+.event-view-btn.active {
+  background: linear-gradient(135deg, #ffd166, #f4a261);
+  border-color: #ffd166;
+  color: #161822;
+}
+
 .event-exit-btn {
   border: 1px solid rgba(255, 255, 255, 0.22);
   background: rgba(255, 255, 255, 0.08);

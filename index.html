@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
   <script type="importmap">
     {
       "imports": {
@@ -131,7 +131,10 @@
   <div id="event-banner" class="event-banner hidden" aria-live="polite">
     <div class="event-banner-top">
       <strong id="event-title">🌑 개기일식 체험</strong>
-      <button id="btn-exit-event" class="event-exit-btn">✕ 끝내기</button>
+      <div class="event-banner-actions">
+        <button id="btn-event-viewpoint" class="event-view-btn">🌍 지구 시점</button>
+        <button id="btn-exit-event" class="event-exit-btn">✕ 끝내기</button>
+      </div>
     </div>
     <p id="event-desc" class="event-desc"></p>
     <div id="event-progress-wrap" class="event-progress-wrap hidden">
@@ -144,6 +147,6 @@
     <div id="planet-buttons" class="planet-buttons"></div>
   </nav>
 
-  <script type="module" src="src/main.js?v=4"></script>
+  <script type="module" src="src/main.js?v=5"></script>
 </body>
 </html>
