@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=20';
-import { CONSTELLATIONS } from './data/constellations.js?v=20';
-import { COUNTRIES } from './data/countries.js?v=20';
-import { createSpaceEventsController } from './events.js?v=24';
+import { CELESTIAL_BODIES } from './data/planets.js?v=27';
+import { CONSTELLATIONS } from './data/constellations.js?v=27';
+import { COUNTRIES } from './data/countries.js?v=27';
+import { createSpaceEventsController } from './events.js?v=27';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -17,7 +17,7 @@ import {
   createSaturnTexture,
   createSaturnRingTexture,
   createIceGiantTexture
-} from './textures.js?v=16';
+} from './textures.js?v=27';
 
 // --- State ---
 const state = {
@@ -266,8 +266,9 @@ for (const data of CELESTIAL_BODIES) {
     mesh.add(glowSprite);
   }
 
-  // Earth cloud layer
+  // Earth cloud layer & atmospheric halo
   let cloudsMesh = null;
+  let atmosphereMesh = null;
   if (data.id === 'earth') {
     const cloudMat = new THREE.MeshStandardMaterial({
       map: createEarthCloudsTexture(),
@@ -279,6 +280,18 @@ for (const data of CELESTIAL_BODIES) {
     cloudsMesh = new THREE.Mesh(sphereGeo, cloudMat);
     cloudsMesh.scale.setScalar(1.022);
     tiltGroup.add(cloudsMesh);
+
+    const atmoMat = new THREE.MeshBasicMaterial({
+      color: 0x60a5fa,
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.BackSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    atmosphereMesh = new THREE.Mesh(sphereGeo, atmoMat);
+    atmosphereMesh.scale.setScalar(1.065);
+    tiltGroup.add(atmosphereMesh);
   }
 
   // Saturn or Uranus rings
@@ -351,6 +364,7 @@ for (const data of CELESTIAL_BODIES) {
     tiltGroup,
     mesh,
     cloudsMesh,
+    atmosphereMesh,
     ringMesh,
     orbitLine,
     labelObj,
@@ -498,12 +512,13 @@ function applyScaleMode(mode) {
   const isReal = mode === 'real';
 
   for (const entry of bodyEntries.values()) {
-    const { data, mesh, cloudsMesh, ringMesh, orbitLine, labelObj } = entry;
+    const { data, mesh, cloudsMesh, atmosphereMesh, ringMesh, orbitLine, labelObj } = entry;
     const radius = isReal ? data.realRadius : data.kidRadius;
     const dist = isReal ? data.realDistance : data.kidDistance;
 
     mesh.scale.setScalar(radius);
     if (cloudsMesh) cloudsMesh.scale.setScalar(radius * 1.022);
+    if (atmosphereMesh) atmosphereMesh.scale.setScalar(radius * 1.065);
     if (ringMesh) ringMesh.scale.setScalar(radius);
     if (orbitLine) orbitLine.scale.setScalar(dist);
 
@@ -652,6 +667,7 @@ function enterEarthSkyView(initialConstellationId = 'big-dipper') {
   if (earthEntry) {
     earthEntry.mesh.visible = false;
     if (earthEntry.cloudsMesh) earthEntry.cloudsMesh.visible = false;
+    if (earthEntry.atmosphereMesh) earthEntry.atmosphereMesh.visible = false;
     if (earthEntry.labelObj) earthEntry.labelObj.visible = false;
   }
 
@@ -684,6 +700,7 @@ function exitEarthSkyView() {
   if (earthEntry) {
     earthEntry.mesh.visible = true;
     if (earthEntry.cloudsMesh) earthEntry.cloudsMesh.visible = true;
+    if (earthEntry.atmosphereMesh) earthEntry.atmosphereMesh.visible = true;
     if (earthEntry.labelObj) earthEntry.labelObj.visible = state.showLabels;
   }
 
