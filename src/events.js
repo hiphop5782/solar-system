@@ -147,68 +147,7 @@ export function createSpaceEventsController({
   const currentCountryFlagEl = document.getElementById('current-country-flag');
   const currentCountryNameEl = document.getElementById('current-country-name');
   const eventCamPadEl = document.getElementById('event-cam-pad');
-  const eventMoonPhasesEl = document.getElementById('event-moon-phases');
   const planetDockEl = document.querySelector('.planet-dock');
-
-  const MOON_PHASES = [
-    {
-      id: 'new',
-      label: '🌑 삭',
-      angle: Math.PI - 0.14,
-      title: '🌑 삭 (안 보이는 달)',
-      desc: '달이 태양과 지구 사이에 있어서 햇빛을 받는 쪽이 반대편이라 지구에서는 어둡게 보여요!'
-    },
-    {
-      id: 'waxing-crescent',
-      label: '🌒 초승달',
-      angle: Math.PI * 1.25,
-      title: '🌒 초승달',
-      desc: '해가 진 서쪽 하늘에 오른쪽 끝만 살짝 빛나는 눈썹 모양 초승달이에요!'
-    },
-    {
-      id: 'first-quarter',
-      label: '🌓 상현달(반달)',
-      angle: Math.PI * 1.5,
-      title: '🌓 상현달 (오른쪽 반달)',
-      desc: '달의 오른쪽 절반만 햇빛을 받아서 딱 반쪽 모양(D자)으로 보여요!'
-    },
-    {
-      id: 'waxing-gibbous',
-      label: '🌔 볼록달',
-      angle: Math.PI * 1.75,
-      title: '🌔 차오르는 볼록달',
-      desc: '반달보다 더 뚱뚱해져서 곧 동그란 보름달이 되려고 해요!'
-    },
-    {
-      id: 'full',
-      label: '🌕 보름달',
-      angle: 0.08,
-      title: '🌕 보름달 (망)',
-      desc: '지구 뒤쪽에서 태양 빛을 정면으로 받아 둥글고 환하게 빛나는 보름달이에요!'
-    },
-    {
-      id: 'waning-gibbous',
-      label: '🌖 기울어가는 달',
-      angle: Math.PI * 0.25,
-      title: '🌖 기울어가는 달',
-      desc: '보름달이 지난 뒤 오른쪽부터 조금씩 어두워지기 시작하는 모습이에요!'
-    },
-    {
-      id: 'last-quarter',
-      label: '🌗 하현달(반달)',
-      angle: Math.PI * 0.5,
-      title: '🌗 하현달 (왼쪽 반달)',
-      desc: '달의 왼쪽 절반만 햇빛을 받아서 반대쪽 반달 모양으로 보여요!'
-    },
-    {
-      id: 'waning-crescent',
-      label: '🌘 그믐달',
-      angle: Math.PI * 0.75,
-      title: '🌘 그믐달',
-      desc: '새벽 동쪽 하늘에 왼쪽 끝만 가늘게 빛나는 그믐달이에요! 곧 다시 삭이 돼요.'
-    }
-  ];
-  let activeMoonPhase = MOON_PHASES[1]; // 기본: 초승달
 
   function syncPlayPauseBtn() {
     if (playPauseBtnEl) {
@@ -518,43 +457,6 @@ export function createSpaceEventsController({
     window.dispatchEvent(new CustomEvent('solar:open-country-drawer'));
   });
 
-  function selectMoonPhase(phaseId) {
-    const found = MOON_PHASES.find((p) => p.id === phaseId) || MOON_PHASES[1];
-    activeMoonPhase = found;
-    eventMoonPhasesEl?.querySelectorAll('.moon-phase-btn').forEach((b) => {
-      b.classList.toggle('active', b.dataset.phase === found.id);
-    });
-
-    const earthEntry = bodyEntries.get('earth');
-    const moonEntry = bodyEntries.get('moon');
-    if (earthEntry && moonEntry) {
-      alignBodyToWorldX(earthEntry, 0);
-      alignBodyToWorldX(moonEntry, found.angle);
-    }
-
-    if (activeEvent === 'moon-phases') {
-      titleEl.textContent = found.title;
-      descEl.textContent = earthViewpoint
-        ? found.desc
-        : `🚀 우주에서 본 ${found.label} — 달은 항상 태양 쪽 절반만 밝지만, 지구에서 보는 각도에 따라 모양이 달라져요!`;
-      if (earthViewpoint) {
-        applyEarthViewCamera();
-      }
-    }
-  }
-
-  if (eventMoonPhasesEl) {
-    for (const p of MOON_PHASES) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `moon-phase-btn${p.id === activeMoonPhase.id ? ' active' : ''}`;
-      btn.dataset.phase = p.id;
-      btn.textContent = p.label;
-      btn.addEventListener('click', () => selectMoonPhase(p.id));
-      eventMoonPhasesEl.appendChild(btn);
-    }
-  }
-
   horizonGroup.visible = false;
   scene.add(horizonGroup);
 
@@ -620,10 +522,7 @@ export function createSpaceEventsController({
       moonEventLabelObj.position.set(0, mr * 1.6 + 0.08, 0);
       moonEventLabelObj.visible =
         state.showLabels &&
-        (activeEvent === 'day-night' ||
-          activeEvent === 'solar-eclipse' ||
-          activeEvent === 'lunar-eclipse' ||
-          activeEvent === 'moon-phases');
+        (activeEvent === 'day-night' || activeEvent === 'solar-eclipse' || activeEvent === 'lunar-eclipse');
     }
 
     if (activeEvent === 'solar-eclipse') {
@@ -637,12 +536,6 @@ export function createSpaceEventsController({
         '🌑 지구 땅 위에서 본 개기일식! 달이 해를 완전히 가려서 해가 안 보이고, 테두리의 빛(코로나)만 반짝여요!';
       lookTarget.set(0, 0, 0);
     } else if (activeEvent === 'lunar-eclipse') {
-      lookTarget = getBodyWorldPos('moon');
-    } else if (activeEvent === 'moon-phases') {
-      if (moonEntry) {
-        moonEntry.mesh.scale.setScalar(0.55);
-      }
-      descEl.textContent = activeMoonPhase.desc;
       lookTarget = getBodyWorldPos('moon');
     } else if (activeEvent === 'comet') {
       cometGroup.getWorldPosition(lookTarget);
@@ -742,13 +635,6 @@ export function createSpaceEventsController({
     } else if (activeEvent === 'lunar-eclipse') {
       controls.target.copy(earthPos).add(new THREE.Vector3(1.5, 0, 0));
       camera.position.set(earthPos.x + 5.5, earthPos.y + 2.8, earthPos.z + 6.5);
-    } else if (activeEvent === 'moon-phases') {
-      if (moonEntry) {
-        moonEntry.mesh.scale.setScalar(0.45);
-      }
-      descEl.textContent = `🚀 우주에서 본 ${activeMoonPhase.label} — 달은 항상 태양 쪽 절반만 밝지만, 지구에서 보는 각도에 따라 모양이 달라져요!`;
-      controls.target.copy(earthPos);
-      camera.position.set(earthPos.x - 1.2, earthPos.y + 6.5, earthPos.z + 5.8);
     } else if (activeEvent === 'comet') {
       const cometWorld = new THREE.Vector3();
       cometGroup.getWorldPosition(cometWorld);
@@ -860,7 +746,6 @@ export function createSpaceEventsController({
     compassLabels.forEach((l) => (l.visible = false));
     eventCountriesGroupEl?.classList.add('hidden');
     currentCountryBtnEl?.classList.add('hidden');
-    eventMoonPhasesEl?.classList.add('hidden');
     eventCamPadEl?.classList.add('hidden');
     planetDockEl?.classList.remove('hidden');
     bannerEl.classList.remove('day-night-earth-mode');
@@ -999,20 +884,6 @@ export function createSpaceEventsController({
         '🌕 개기월식 (블러드문)',
         '달이 지구 그림자 속에 들어가 붉게 빛나는 블러드문 순간이에요! 재생 버튼을 누르면 달의 이동도 볼 수 있어요.'
       );
-    } else if (eventType === 'moon-phases') {
-      savedSpeedMultiplier = state.speedMultiplier;
-      savedRealTimeMode = state.realTimeMode;
-      state.realTimeMode = false;
-      state.isPlaying = false;
-      state.speedMultiplier = 0.15;
-      eventMoonPhasesEl?.classList.remove('hidden');
-      selectMoonPhase(activeMoonPhase.id);
-
-      const earthPos = getBodyWorldPos('earth');
-      controls.target.copy(earthPos);
-      camera.position.set(earthPos.x - 1.2, earthPos.y + 6.5, earthPos.z + 5.8);
-
-      showBanner(activeMoonPhase.title, activeMoonPhase.desc);
     } else if (eventType === 'comet') {
       savedSpeedMultiplier = state.speedMultiplier;
       savedRealTimeMode = state.realTimeMode;
@@ -1619,12 +1490,10 @@ export function createSpaceEventsController({
         }
       }
     },
-    selectMoonPhase,
     getShareState: () => ({
       activeEvent,
       earthViewpoint,
-      countryId: activeCountry?.id || 'kr',
-      moonPhaseId: activeMoonPhase?.id || 'waxing-crescent'
+      countryId: activeCountry?.id || 'kr'
     }),
     update,
     isActive: () => Boolean(activeEvent)

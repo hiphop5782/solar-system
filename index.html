@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=52" />
+  <link rel="stylesheet" href="styles.css?v=53" />
   <script type="importmap">
     {
       "imports": {
@@ -83,7 +83,6 @@
       <div class="control-group" role="group" aria-label="✨ 우주 체험">
         <button class="pill-btn event-item-btn" data-event="solar-eclipse">🌑 개기일식 체험</button>
         <button class="pill-btn event-item-btn" data-event="lunar-eclipse">🌕 개기월식 (블러드문)</button>
-        <button class="pill-btn event-item-btn" data-event="moon-phases">🌓 달의 모양 변화</button>
         <button class="pill-btn event-item-btn" data-event="day-night">🌅 해가 뜨고 지는 이유</button>
         <button class="pill-btn event-item-btn" data-event="comet">☄️ 혜성과 별똥별</button>
         <button class="pill-btn event-item-btn" data-event="alignment">🪐 행성 일렬 정렬</button>
@@ -95,7 +94,7 @@
       <div id="event-countries-group" class="control-group hidden" role="group" aria-label="🌍 나라 선택">
         <div id="event-countries" class="country-buttons"></div>
       </div>
-      <div class="drawer-version">버전 v52 · <code id="app-build-sha">__BUILD_SHA__</code></div>
+      <div class="drawer-version">버전 v53 · <code id="app-build-sha">__BUILD_SHA__</code></div>
     </div>
   </header>
   <div id="mobile-menu-backdrop" class="mobile-menu-backdrop hidden"></div>
@@ -136,6 +135,10 @@
     <button id="btn-earth-globe" class="card-globe-btn hidden" type="button">
       🌍 지구본 자세히 보기
     </button>
+    <div id="card-moon-phases" class="card-moons hidden">
+      <strong>🌓 달 모양 각도로 보기</strong>
+      <div id="card-moon-phase-list" class="card-moons-list"></div>
+    </div>
     <div id="card-moons-section" class="card-moons hidden">
       <strong id="card-moons-title">🌙 이 행성의 달 친구들</strong>
       <div id="card-moons-list" class="card-moons-list"></div>
@@ -196,7 +199,6 @@
       <span id="current-country-name">한국 (서울)</span>
       <span class="current-country-change">🌐 나라 바꾸기</span>
     </button>
-    <div id="event-moon-phases" class="moon-phases-bar hidden" role="group" aria-label="달의 모양 선택"></div>
     <div id="event-progress-wrap" class="event-progress-wrap hidden">
       <div id="event-progress-bar" class="event-progress-bar"></div>
     </div>
@@ -215,6 +217,6 @@
     <div id="planet-buttons" class="planet-buttons"></div>
   </nav>
 
-  <script type="module" src="src/main.js?v=52"></script>
+  <script type="module" src="src/main.js?v=53"></script>
 </body>
 </html>

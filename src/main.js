@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=48';
-import { CONSTELLATIONS } from './data/constellations.js?v=48';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=48';
-import { BODY_LANDMARKS } from './data/landmarks.js?v=48';
-import { createSpaceEventsController } from './events.js?v=52';
+import { CELESTIAL_BODIES } from './data/planets.js?v=53';
+import { CONSTELLATIONS } from './data/constellations.js?v=53';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=53';
+import { BODY_LANDMARKS } from './data/landmarks.js?v=53';
+import { createSpaceEventsController } from './events.js?v=53';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -1563,6 +1563,50 @@ function updateSelectedUI(id) {
   document.getElementById('card-fact').textContent = data.fact || '';
 
   const moonsSection = document.getElementById('card-moons-section');
+  const moonPhasesSection = document.getElementById('card-moon-phases');
+  const moonPhaseList = document.getElementById('card-moon-phase-list');
+  if (moonPhasesSection && moonPhaseList) {
+    moonPhaseList.innerHTML = '';
+    if (id === 'moon') {
+      const MOON_VIEW_PHASES = [
+        { label: '🌑 삭', phi: Math.PI * 0.92 },
+        { label: '🌒 초승달', phi: Math.PI * 0.72 },
+        { label: '🌓 반달(상현)', phi: Math.PI * 0.5 },
+        { label: '🌔 볼록달', phi: Math.PI * 0.28 },
+        { label: '🌕 보름달', phi: 0 },
+        { label: '🌖 기울어가는 달', phi: -Math.PI * 0.28 },
+        { label: '🌗 반달(하현)', phi: -Math.PI * 0.5 },
+        { label: '🌘 그믐달', phi: -Math.PI * 0.72 }
+      ];
+      for (const p of MOON_VIEW_PHASES) {
+        const pBtn = document.createElement('button');
+        pBtn.type = 'button';
+        pBtn.className = 'card-moon-btn';
+        pBtn.textContent = p.label;
+        pBtn.addEventListener('click', () => {
+          moonPhaseList.querySelectorAll('.card-moon-btn').forEach((b) => b.classList.remove('active'));
+          pBtn.classList.add('active');
+          const moonPos = getBodyWorldPos('moon');
+          const toSun = moonPos.clone().negate().normalize();
+          const right = new THREE.Vector3().crossVectors(toSun, new THREE.Vector3(0, 1, 0)).normalize();
+          const viewDir = toSun
+            .clone()
+            .multiplyScalar(Math.cos(p.phi))
+            .addScaledVector(right, Math.sin(p.phi))
+            .add(new THREE.Vector3(0, 0.1, 0))
+            .normalize();
+          const dist = Math.max(camera.position.distanceTo(moonPos), 0.75);
+          controls.target.copy(moonPos);
+          camera.position.copy(moonPos).addScaledVector(viewDir, dist);
+          controls.update();
+        });
+        moonPhaseList.appendChild(pBtn);
+      }
+      moonPhasesSection.classList.remove('hidden');
+    } else {
+      moonPhasesSection.classList.add('hidden');
+    }
+  }
   const earthGlobeBtn = document.getElementById('btn-earth-globe');
   if (earthGlobeBtn) {
     const canInspect = id === 'earth' || Boolean(BODY_LANDMARKS[id]);
@@ -1904,7 +1948,6 @@ function buildShareUrl() {
     params.set('ev', ev.activeEvent);
     if (!ev.earthViewpoint) params.set('evView', '0');
     if (ev.activeEvent === 'day-night' && ev.countryId !== 'kr') params.set('evCountry', ev.countryId);
-    if (ev.activeEvent === 'moon-phases' && ev.moonPhaseId) params.set('phase', ev.moonPhaseId);
   } else if (state.selectedId) {
     params.set('sel', state.selectedId);
   }
@@ -2009,10 +2052,6 @@ function applyShareParamsFromUrl() {
       const evCountry = params.get('evCountry');
       if (ev === 'day-night' && evCountry) {
         eventsController.selectCountryById(evCountry);
-      }
-      const phase = params.get('phase');
-      if (ev === 'moon-phases' && phase) {
-        eventsController.selectMoonPhase(phase);
       }
       if (params.get('evView') === '0') {
         eventsController.setEarthViewpoint(false);
