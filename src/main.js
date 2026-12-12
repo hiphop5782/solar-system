@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=65';
-import { CONSTELLATIONS } from './data/constellations.js?v=65';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=65';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES } from './data/landmarks.js?v=65';
-import { createSpaceEventsController } from './events.js?v=65';
+import { CELESTIAL_BODIES } from './data/planets.js?v=66';
+import { CONSTELLATIONS } from './data/constellations.js?v=66';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=66';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES } from './data/landmarks.js?v=66';
+import { createSpaceEventsController } from './events.js?v=66';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -2554,8 +2554,11 @@ document.getElementById('btn-exit-event').addEventListener('click', () => {
   eventsController.exitEvent();
 });
 
-document.getElementById('btn-event-viewpoint').addEventListener('click', () => {
-  eventsController.toggleEarthViewpoint();
+document.getElementById('btn-event-view-earth')?.addEventListener('click', () => {
+  eventsController.setEarthViewpoint(true);
+});
+document.getElementById('btn-event-view-space')?.addEventListener('click', () => {
+  eventsController.setEarthViewpoint(false);
 });
 
 // --- Share Current View via Compact URL Query Parameters ---
