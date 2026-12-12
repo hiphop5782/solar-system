@@ -457,6 +457,7 @@ export function createSpaceEventsController({
       if (activeEvent === 'day-night' && earthViewpoint) {
         applyEarthViewCamera();
       }
+      notifyStateChange();
       window.dispatchEvent(new CustomEvent('solar:close-drawer'));
     });
     eventCountriesEl.appendChild(btn);
@@ -802,6 +803,10 @@ export function createSpaceEventsController({
     beaconGroup.visible = false;
     missionData = null;
     voyagerCurve = null;
+  }
+
+  function notifyStateChange() {
+    window.dispatchEvent(new CustomEvent('solar:state-change'));
   }
 
   function showBanner(title, desc, showProgress = false) {

@@ -5,7 +5,7 @@ import { CELESTIAL_BODIES } from './data/planets.js?v=53';
 import { CONSTELLATIONS } from './data/constellations.js?v=53';
 import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=53';
 import { BODY_LANDMARKS } from './data/landmarks.js?v=53';
-import { createSpaceEventsController } from './events.js?v=54';
+import { createSpaceEventsController } from './events.js?v=55';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -1670,6 +1670,7 @@ function selectBody(id) {
   state.selectedId = id;
   updateSelectedUI(id);
   focusCameraOnBody(id);
+  scheduleUrlSync();
 }
 
 // --- Raycasting for clicking 3D planets directly ---
@@ -1977,6 +1978,30 @@ function buildShareUrl() {
 }
 
 const btnShareView = document.getElementById('btn-share-view');
+let isRestoringFromUrl = false;
+let urlSyncTimer = null;
+
+function syncShareUrlNow() {
+  if (isRestoringFromUrl) return;
+  const url = buildShareUrl();
+  window.history.replaceState(null, '', url);
+}
+
+function scheduleUrlSync() {
+  if (isRestoringFromUrl) return;
+  clearTimeout(urlSyncTimer);
+  urlSyncTimer = setTimeout(syncShareUrlNow, 220);
+}
+
+controls.addEventListener('end', scheduleUrlSync);
+window.addEventListener('solar:state-change', scheduleUrlSync);
+
+document.addEventListener('click', (e) => {
+  if (e.target.closest('button')) {
+    scheduleUrlSync();
+  }
+});
+
 btnShareView?.addEventListener('click', async () => {
   const url = buildShareUrl();
   window.history.replaceState(null, '', url);
@@ -1995,6 +2020,7 @@ btnShareView?.addEventListener('click', async () => {
 function applyShareParamsFromUrl() {
   const params = new URLSearchParams(window.location.search);
   if ([...params.keys()].length === 0) return;
+  isRestoringFromUrl = true;
 
   const scale = params.get('scale');
   if (scale === 'real' || scale === 'kid') {
@@ -2095,6 +2121,7 @@ function applyShareParamsFromUrl() {
       controls.update();
     }
   }
+  isRestoringFromUrl = false;
 }
 
 applyShareParamsFromUrl();
