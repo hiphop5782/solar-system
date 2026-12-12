@@ -955,13 +955,14 @@ function initStandaloneGlobe() {
   territoryTex = new THREE.CanvasTexture(territoryCanvas);
   territoryTex.colorSpace = THREE.SRGBColorSpace;
   globeTerritoryMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(GLOBE_RADIUS * 1.004, 96, 96),
+    new THREE.SphereGeometry(GLOBE_RADIUS * 1.01, 96, 96),
     new THREE.MeshBasicMaterial({
       map: territoryTex,
       transparent: true,
       depthWrite: false
     })
   );
+  globeTerritoryMesh.renderOrder = 2;
   globeTerritoryMesh.visible = false;
   globeSphere.add(globeTerritoryMesh);
 
@@ -1232,7 +1233,10 @@ function loadWorldAtlas() {
       }
       return worldAtlasFeatures;
     })
-    .catch(() => null);
+    .catch(() => {
+      worldAtlasFeaturesPromise = null;
+      return null;
+    });
 
   return worldAtlasFeaturesPromise;
 }
@@ -1284,9 +1288,9 @@ function drawCountryTerritory(countryId) {
         : [];
 
   territoryCtx.save();
-  territoryCtx.fillStyle = 'rgba(255, 209, 102, 0.44)';
-  territoryCtx.strokeStyle = 'rgba(255, 240, 150, 0.96)';
-  territoryCtx.lineWidth = 2.8;
+  territoryCtx.fillStyle = 'rgba(255, 209, 102, 0.5)';
+  territoryCtx.strokeStyle = 'rgba(255, 244, 170, 0.98)';
+  territoryCtx.lineWidth = 3.5;
   territoryCtx.lineJoin = 'round';
 
   for (const poly of polys) {
