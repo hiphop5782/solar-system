@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=64';
-import { CONSTELLATIONS } from './data/constellations.js?v=64';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=64';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES } from './data/landmarks.js?v=64';
-import { createSpaceEventsController } from './events.js?v=64';
+import { CELESTIAL_BODIES } from './data/planets.js?v=65';
+import { CONSTELLATIONS } from './data/constellations.js?v=65';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=65';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES } from './data/landmarks.js?v=65';
+import { createSpaceEventsController } from './events.js?v=65';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -764,6 +764,7 @@ btnShowGlobePanel?.addEventListener('click', () => setGlobePanelCollapsed(false)
 btnCollapseSky?.addEventListener('click', () => setSkyPanelCollapsed(true));
 btnShowSkyPanel?.addEventListener('click', () => setSkyPanelCollapsed(false));
 const globeTyphoonsEl = document.getElementById('globe-typhoons');
+const globeTyphoonStagesEl = document.getElementById('globe-typhoon-stages');
 const btnGlobeClouds = document.getElementById('btn-globe-clouds');
 const btnGlobeWater = document.getElementById('btn-globe-water');
 const btnGlobeAxis = document.getElementById('btn-globe-axis');
@@ -1553,6 +1554,7 @@ function exitEarthGlobeMode() {
     }
   }
   globeTyphoonsEl?.classList.add('hidden');
+  globeTyphoonStagesEl?.classList.add('hidden');
   clearCountryTerritory();
   setGlobePinLabelsVisible(false);
   clearLandmarkPins();
@@ -1975,6 +1977,82 @@ function initTyphoonOverlays() {
   }
 }
 
+const TYPHOON_STAGES = [
+  {
+    id: 0,
+    label: '① 수증기 상승',
+    phase: 0.06,
+    hint: '🌡️ 1단계 (발생): 26.5℃ 이상의 따뜻한 바다에서 수증기가 솟구치며 작은 저기압 씨앗이 생겨요!'
+  },
+  {
+    id: 1,
+    label: '② 소용돌이 성장',
+    phase: 0.36,
+    hint: '🌀 2단계 (발달): 지구 자전(전향력)으로 공기가 휘어지며 소용돌이 규모가 점점 커지고 빨라져요!'
+  },
+  {
+    id: 2,
+    label: '③ 최대 규모',
+    phase: 0.66,
+    hint: '⚡ 3단계 (최성기): 뚜렷한 태풍의 눈과 거대한 나선 구름 띠가 완성되어 규모가 가장 커졌어요!'
+  },
+  {
+    id: 3,
+    label: '④ 상륙·소멸',
+    phase: 0.88,
+    hint: '⛰️ 4단계 (약화·소멸): 육지나 차가운 바다에 닿아 수증기가 끊기면 세력이 줄어들며 사라져요!'
+  }
+];
+let lastTyphoonStageIdx = -1;
+
+function getTyphoonLifecycle(phase) {
+  if (phase < 0.22) {
+    const t = phase / 0.22;
+    return { stageIdx: 0, scale: 0.22 + t * 0.36, opacity: 0.28 + t * 0.48, spinSpeed: 1.3 + t * 0.9 };
+  }
+  if (phase < 0.55) {
+    const t = (phase - 0.22) / 0.33;
+    return { stageIdx: 1, scale: 0.58 + t * 0.62, opacity: 0.76 + t * 0.2, spinSpeed: 2.2 + t * 1.4 };
+  }
+  if (phase < 0.80) {
+    const t = (phase - 0.55) / 0.25;
+    return { stageIdx: 2, scale: 1.2 + Math.sin(t * Math.PI) * 0.4, opacity: 0.98, spinSpeed: 4.0 };
+  }
+  const t = (phase - 0.80) / 0.20;
+  return { stageIdx: 3, scale: 1.2 - t * 0.65, opacity: Math.max(0.15, 0.96 - t * 0.8), spinSpeed: 3.4 - t * 2.0 };
+}
+
+function renderTyphoonStageButtons(activeStageIdx) {
+  if (!globeTyphoonStagesEl) return;
+  if (globeTyphoonStagesEl.childElementCount !== TYPHOON_STAGES.length) {
+    globeTyphoonStagesEl.innerHTML = '';
+    for (const st of TYPHOON_STAGES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'typhoon-stage-btn';
+      btn.textContent = st.label;
+      btn.addEventListener('click', () => {
+        typhoonPhase = st.phase;
+        lastTyphoonStageIdx = st.id;
+        updateTyphoonStageUI(st.id, true);
+      });
+      globeTyphoonStagesEl.appendChild(btn);
+    }
+  }
+  const btns = globeTyphoonStagesEl.querySelectorAll('.typhoon-stage-btn');
+  btns.forEach((b, idx) => b.classList.toggle('active', idx === activeStageIdx));
+  globeTyphoonStagesEl.classList.remove('hidden');
+}
+
+function updateTyphoonStageUI(stageIdx, updateDesc = false) {
+  renderTyphoonStageButtons(stageIdx);
+  if (updateDesc && globeDescEl) {
+    const c = TROPICAL_CYCLONES.find((item) => item.id === state.activeTyphoonId) || TROPICAL_CYCLONES[0];
+    const st = TYPHOON_STAGES[stageIdx] || TYPHOON_STAGES[0];
+    globeDescEl.textContent = `${st.hint} (${c.shortName} · ${c.spinLabel})`;
+  }
+}
+
 function renderTyphoonButtons() {
   if (!globeTyphoonsEl) return;
   globeTyphoonsEl.innerHTML = '';
@@ -1992,16 +2070,17 @@ function renderTyphoonButtons() {
 function selectTropicalCyclone(cycloneId, focusCamera = true) {
   const c = TROPICAL_CYCLONES.find((item) => item.id === cycloneId) || TROPICAL_CYCLONES[0];
   state.activeTyphoonId = c.id;
+  typhoonPhase = 0;
+  lastTyphoonStageIdx = 0;
   for (const [id, entry] of typhoonEntries) {
     const isSelected = id === c.id;
     entry.lineMat.opacity = isSelected ? 0.95 : 0.25;
-    entry.vortexMat.opacity = isSelected ? 0.96 : 0.42;
-    entry.vortexMesh.scale.setScalar(isSelected ? 1.15 : 0.72);
     entry.genesisRing.visible = isSelected;
     entry.arrowGroup.visible = isSelected;
     entry.labelEl.style.opacity = isSelected ? '1' : '0.68';
   }
   renderTyphoonButtons();
+  renderTyphoonStageButtons(0);
   if (globeTitleEl) globeTitleEl.textContent = `${c.emoji} ${c.name} · ${c.spinLabel}`;
   if (globeDescEl) globeDescEl.textContent = c.desc;
   setGlobePanelCollapsed(false);
@@ -2032,6 +2111,7 @@ function applyTyphoonState(focusCamera = true) {
       entry.labelObj.visible = false;
     }
     globeTyphoonsEl?.classList.add('hidden');
+    globeTyphoonStagesEl?.classList.add('hidden');
     if (state.earthGlobeMode && state.inspectBodyId === 'earth' && !state.inspectCountryId) {
       if (globeTitleEl) globeTitleEl.textContent = '🌍 지구 자세히 보기';
       if (globeDescEl) {
@@ -2875,15 +2955,28 @@ function animate() {
       globeClouds.rotation.y += dt * (state.globeAutoSpin ? 0.22 : 0.015);
     }
     if (typhoonGroup && typhoonGroup.visible) {
-      typhoonPhase = (typhoonPhase + dt * 0.16) % 1;
-      for (const entry of typhoonEntries.values()) {
+      typhoonPhase = (typhoonPhase + dt * 0.115) % 1;
+      const life = getTyphoonLifecycle(typhoonPhase);
+      if (life.stageIdx !== lastTyphoonStageIdx) {
+        lastTyphoonStageIdx = life.stageIdx;
+        renderTyphoonStageButtons(life.stageIdx);
+      }
+      const pulse = 1 + Math.sin(typhoonPhase * Math.PI * 12) * 0.22;
+      for (const [id, entry] of typhoonEntries) {
+        const isSelected = id === state.activeTyphoonId;
         const pos = entry.curve.getPointAt(typhoonPhase);
         entry.vortexHolder.position.copy(pos);
         entry.vortexHolder.quaternion.setFromUnitVectors(
           new THREE.Vector3(0, 0, 1),
           pos.clone().normalize()
         );
-        entry.vortexMesh.rotation.z += dt * 2.4 * entry.data.spinDir;
+        entry.vortexMesh.scale.setScalar(life.scale * (isSelected ? 1.0 : 0.62));
+        entry.vortexMat.opacity = life.opacity * (isSelected ? 1.0 : 0.42);
+        entry.vortexMesh.rotation.z += dt * life.spinSpeed * entry.data.spinDir;
+        if (isSelected) {
+          entry.genesisRing.scale.setScalar(life.stageIdx === 0 ? pulse * 1.35 : 1.0);
+          entry.arrowGroup.scale.setScalar(life.stageIdx === 0 ? 1.25 : 0.85);
+        }
       }
     }
     updateGlobePinVisibility();

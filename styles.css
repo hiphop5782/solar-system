@@ -597,6 +597,35 @@ body:-webkit-full-screen {
   color: #0b132b;
 }
 
+.globe-typhoon-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.globe-typhoon-stages.hidden {
+  display: none;
+}
+
+.typhoon-stage-btn {
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  background: rgba(251, 191, 36, 0.08);
+  color: #fef3c7;
+  font-family: 'Jua', sans-serif;
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.12s;
+}
+
+.typhoon-stage-btn.active {
+  background: linear-gradient(135deg, #fbbf24, #f97316);
+  border-color: #fde68a;
+  color: #1e1b4b;
+}
+
 .card-moons {
   margin-top: 12px;
   background: rgba(86, 207, 225, 0.08);
