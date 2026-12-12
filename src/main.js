@@ -5,7 +5,7 @@ import { CELESTIAL_BODIES } from './data/planets.js?v=53';
 import { CONSTELLATIONS } from './data/constellations.js?v=53';
 import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=53';
 import { BODY_LANDMARKS } from './data/landmarks.js?v=53';
-import { createSpaceEventsController } from './events.js?v=57';
+import { createSpaceEventsController } from './events.js?v=58';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -1939,49 +1939,74 @@ document.getElementById('btn-event-viewpoint').addEventListener('click', () => {
   eventsController.toggleEarthViewpoint();
 });
 
-// --- Share Current View via URL Query Parameters ---
+// --- Share Current View via Compact URL Query Parameters ---
 function buildShareUrl() {
   const params = new URLSearchParams();
-  if (state.scaleMode !== 'kid') params.set('scale', state.scaleMode);
+  if (state.scaleMode !== 'kid') params.set('sc', state.scaleMode === 'real' ? 'r' : state.scaleMode);
   if (state.realTimeMode) {
-    params.set('speed', 'realtime');
+    params.set('sp', 'rt');
   } else if (state.speedMultiplier !== 0.1) {
-    params.set('speed', String(state.speedMultiplier));
+    params.set('sp', String(state.speedMultiplier));
   }
-  if (!state.isPlaying) params.set('play', '0');
-  if (!state.showOrbits) params.set('orbits', '0');
-  if (!state.showLabels) params.set('labels', '0');
-  if (!state.showConstellations) params.set('constellations', '0');
+  if (!state.isPlaying) params.set('p', '0');
+  if (!state.showOrbits) params.set('o', '0');
+  if (!state.showLabels) params.set('lb', '0');
+  if (!state.showConstellations) params.set('cn', '0');
+
+  const r2 = (v) => {
+    const n = Math.round(v * 100) / 100;
+    return Object.is(n, -0) ? 0 : n;
+  };
 
   if (state.earthGlobeMode) {
-    params.set('mode', 'inspect');
-    params.set('body', state.inspectBodyId || 'earth');
-    if (state.inspectCountryId) params.set('country', state.inspectCountryId);
-    if (state.inspectCityName) params.set('city', state.inspectCityName);
-    if (state.inspectLandmarkIdx != null) params.set('lm', String(state.inspectLandmarkIdx));
-    if (!state.globeShowClouds) params.set('clouds', '0');
-    if (!state.globeShowAxis) params.set('axis', '0');
-    if (state.globeAutoSpin) params.set('spin', '1');
-    if (globeSphere) params.set('grot', String(Math.round(globeSphere.rotation.y * 1000) / 1000));
+    params.set('m', 'i');
+    if (state.inspectBodyId && state.inspectBodyId !== 'earth') params.set('b', state.inspectBodyId);
+    if (state.inspectCountryId) params.set('c', state.inspectCountryId);
+    if (state.inspectCityName && state.inspectCountryId) {
+      const cities = GLOBE_COUNTRY_DETAILS[state.inspectCountryId]?.cities;
+      const cIdx = cities ? cities.findIndex((item) => item.name === state.inspectCityName) : -1;
+      if (cIdx >= 0) params.set('ci', String(cIdx));
+    }
+    if (state.inspectLandmarkIdx != null) params.set('l', String(state.inspectLandmarkIdx));
+    if (!state.globeShowClouds) params.set('cl', '0');
+    if (!state.globeShowAxis) params.set('ax', '0');
+    if (state.globeAutoSpin) params.set('sn', '1');
+    if (globeSphere && Math.abs(globeSphere.rotation.y) > 0.005) {
+      params.set('gr', String(r2(globeSphere.rotation.y)));
+    }
+    params.set('v', [r2(camera.position.x), r2(camera.position.y), r2(camera.position.z)].join('_'));
   } else if (state.earthSkyMode) {
-    params.set('mode', 'sky');
-    if (state.selectedConstellationId) params.set('const', state.selectedConstellationId);
-    if (activeSkyCountryId && activeSkyCountryId !== 'kr') params.set('skyCountry', activeSkyCountryId);
+    params.set('m', 's');
+    if (state.selectedConstellationId && state.selectedConstellationId !== 'big-dipper') {
+      params.set('k', state.selectedConstellationId);
+    }
+    if (activeSkyCountryId && activeSkyCountryId !== 'kr') params.set('kc', activeSkyCountryId);
+    const earthPos = getBodyWorldPos('earth');
+    const lookOff = controls.target.clone().sub(earthPos);
+    params.set('t', [r2(lookOff.x), r2(lookOff.y), r2(lookOff.z)].join('_'));
   } else if (eventsController.isActive()) {
     const ev = eventsController.getShareState();
-    params.set('mode', 'event');
+    params.set('m', 'e');
     params.set('ev', ev.activeEvent);
-    if (!ev.earthViewpoint) params.set('evView', '0');
-    if (ev.activeEvent === 'day-night' && ev.countryId !== 'kr') params.set('evCountry', ev.countryId);
+    if (!ev.earthViewpoint) params.set('evv', '0');
+    if (ev.activeEvent === 'day-night' && ev.countryId !== 'kr') params.set('evc', ev.countryId);
   } else if (state.selectedId) {
-    params.set('sel', state.selectedId);
+    params.set('sl', state.selectedId);
+    const bodyPos = getBodyWorldPos(state.selectedId);
+    const offset = camera.position.clone().sub(bodyPos);
+    params.set('v', [r2(offset.x), r2(offset.y), r2(offset.z)].join('_'));
+  } else {
+    params.set('v', [r2(camera.position.x), r2(camera.position.y), r2(camera.position.z)].join('_'));
+    const tx = r2(controls.target.x);
+    const ty = r2(controls.target.y);
+    const tz = r2(controls.target.z);
+    if (tx !== 0 || ty !== 0 || tz !== 0) {
+      params.set('t', `${tx}_${ty}_${tz}`);
+    }
   }
 
-  const r3 = (v) => Math.round(v * 1000) / 1000;
-  params.set('cam', [r3(camera.position.x), r3(camera.position.y), r3(camera.position.z)].join(','));
-  params.set('tgt', [r3(controls.target.x), r3(controls.target.y), r3(controls.target.z)].join(','));
-
-  return `${window.location.origin}${window.location.pathname}?${params.toString()}`;
+  const qs = params.toString();
+  return `${window.location.origin}${window.location.pathname}${qs ? `?${qs}` : ''}`;
 }
 
 const btnShareView = document.getElementById('btn-share-view');
@@ -2029,16 +2054,18 @@ function applyShareParamsFromUrl() {
   if ([...params.keys()].length === 0) return;
   isRestoringFromUrl = true;
 
-  const scale = params.get('scale');
+  const scaleRaw = params.get('sc') || params.get('scale');
+  const scale = scaleRaw === 'r' ? 'real' : scaleRaw === 'k' ? 'kid' : scaleRaw;
   if (scale === 'real' || scale === 'kid') {
     applyScaleMode(scale);
   }
 
-  if (params.get('orbits') === '0') btnOrbits.click();
-  if (params.get('labels') === '0') btnLabels.click();
-  if (params.get('constellations') === '0') btnConstellations.click();
+  if ((params.get('o') ?? params.get('orbits')) === '0') btnOrbits.click();
+  if ((params.get('lb') ?? params.get('labels')) === '0') btnLabels.click();
+  if ((params.get('cn') ?? params.get('constellations')) === '0') btnConstellations.click();
 
-  const speed = params.get('speed');
+  const speedRaw = params.get('sp') || params.get('speed');
+  const speed = speedRaw === 'rt' ? 'realtime' : speedRaw;
   if (speed) {
     const speedBtn = document.querySelector(`.speed-btn[data-speed="${speed}"]`);
     if (speedBtn) {
@@ -2049,100 +2076,133 @@ function applyShareParamsFromUrl() {
     }
   }
 
-  const mode = params.get('mode');
+  const modeRaw = params.get('m') || params.get('mode');
+  const mode = modeRaw === 'i' ? 'inspect' : modeRaw === 's' ? 'sky' : modeRaw === 'e' ? 'event' : modeRaw;
+  const selId = params.get('sl') || params.get('sel');
+
   if (mode === 'inspect') {
-    const body = params.get('body') || 'earth';
-    if (params.get('clouds') === '0') {
+    const body = params.get('b') || params.get('body') || 'earth';
+    if ((params.get('cl') ?? params.get('clouds')) === '0') {
       state.globeShowClouds = false;
       btnGlobeClouds?.classList.remove('active');
     }
-    if (params.get('axis') === '0') {
+    if ((params.get('ax') ?? params.get('axis')) === '0') {
       state.globeShowAxis = false;
       btnGlobeAxis?.classList.remove('active');
     }
-    if (params.get('spin') === '1') {
+    if ((params.get('sn') ?? params.get('spin')) === '1') {
       state.globeAutoSpin = true;
       btnGlobeSpin?.classList.add('active');
     }
     enterEarthGlobeMode(body);
-    const grot = params.get('grot');
+    const grot = params.get('gr') ?? params.get('grot');
     if (grot != null && !Number.isNaN(Number(grot)) && globeSphere) {
       globeSphere.rotation.y = Number(grot);
       standaloneGlobeRoot?.updateMatrixWorld(true);
     }
 
-    const countryId = params.get('country');
+    const countryId = params.get('c') || params.get('country');
     if (body === 'earth' && countryId && globePinsGroup) {
       const dot = globePinsGroup.children.find((ch) => ch.userData?.countryId === countryId);
       dot?.userData?.pinBtn?.click();
+      const cityIdxParam = params.get('ci');
       const cityName = params.get('city');
-      if (cityName && globeCitiesEl) {
-        const cBtn = [...globeCitiesEl.querySelectorAll('.globe-city-btn')].find(
-          (b) => b.dataset.city === cityName
-        );
-        cBtn?.click();
+      if (globeCitiesEl) {
+        if (cityIdxParam != null) {
+          const cBtns = globeCitiesEl.querySelectorAll('.globe-city-btn');
+          cBtns[Number(cityIdxParam)]?.click();
+        } else if (cityName) {
+          const cBtn = [...globeCitiesEl.querySelectorAll('.globe-city-btn')].find(
+            (b) => b.dataset.city === cityName
+          );
+          cBtn?.click();
+        }
       }
     }
 
-    const lmParam = params.get('lm');
+    const lmParam = params.get('l') ?? params.get('lm');
     if (body !== 'earth' && lmParam != null && landmarkPinsGroup) {
       const lmIdx = Number(lmParam);
       const dot = landmarkPinsGroup.children.find((ch) => ch.userData?.lmIdx === lmIdx);
       dot?.userData?.pinBtn?.click();
     }
   } else if (mode === 'sky') {
-    const cId = params.get('const') || 'big-dipper';
+    const cId = params.get('k') || params.get('const') || 'big-dipper';
     enterEarthSkyView(cId);
-    const skyCountry = params.get('skyCountry');
+    const skyCountry = params.get('kc') || params.get('skyCountry');
     if (skyCountry) selectSkyCountry(skyCountry);
   } else if (mode === 'event') {
     const ev = params.get('ev');
     if (ev) {
       eventsController.startEvent(ev);
-      const evCountry = params.get('evCountry');
+      const evCountry = params.get('evc') || params.get('evCountry');
       if (ev === 'day-night' && evCountry) {
         eventsController.selectCountryById(evCountry);
       }
-      if (params.get('evView') === '0') {
+      if ((params.get('evv') ?? params.get('evView')) === '0') {
         eventsController.setEarthViewpoint(false);
       }
     }
-  } else if (params.get('sel')) {
-    const sel = params.get('sel');
-    if (bodyEntries.has(sel)) selectBody(sel);
+  } else if (selId && bodyEntries.has(selId)) {
+    selectBody(selId);
   }
 
-  if (params.get('play') === '0') {
+  if ((params.get('p') ?? params.get('play')) === '0') {
     state.isPlaying = false;
     btnPlayPause.textContent = '▶️ 재생';
   }
 
-  const camRaw = params.get('cam');
-  const tgtRaw = params.get('tgt');
-  if (camRaw && tgtRaw) {
-    const cArr = camRaw.split(',').map(Number);
-    const tArr = tgtRaw.split(',').map(Number);
-    if (cArr.length === 3 && tArr.length === 3 && [...cArr, ...tArr].every(Number.isFinite)) {
-      if (!mode && params.get('sel') && bodyEntries.has(params.get('sel'))) {
-        const bodyPos = getBodyWorldPos(params.get('sel'));
-        const offset = new THREE.Vector3(cArr[0] - tArr[0], cArr[1] - tArr[1], cArr[2] - tArr[2]);
-        controls.target.copy(bodyPos);
-        camera.position.copy(bodyPos).add(offset);
-        prevTargetPos.copy(bodyPos);
-        hasPrevTarget = true;
-      } else if (mode === 'sky') {
-        const earthPos = getBodyWorldPos('earth');
-        const lookOffset = new THREE.Vector3(tArr[0] - cArr[0], tArr[1] - cArr[1], tArr[2] - cArr[2]);
-        camera.position.copy(earthPos);
-        controls.target.copy(earthPos).add(lookOffset);
-        prevTargetPos.copy(earthPos);
-        hasPrevTarget = true;
-      } else if (mode !== 'event') {
-        camera.position.set(cArr[0], cArr[1], cArr[2]);
-        controls.target.set(tArr[0], tArr[1], tArr[2]);
-      }
-      controls.update();
+  const parseVec3 = (raw) => {
+    if (!raw) return null;
+    const arr = raw.split(/[_,]/).map(Number);
+    return arr.length === 3 && arr.every(Number.isFinite) ? arr : null;
+  };
+
+  const vArr = parseVec3(params.get('v'));
+  const tArr = parseVec3(params.get('t'));
+  const camArr = parseVec3(params.get('cam'));
+  const tgtArr = parseVec3(params.get('tgt'));
+
+  if (vArr) {
+    if (!mode && selId && bodyEntries.has(selId)) {
+      const bodyPos = getBodyWorldPos(selId);
+      controls.target.copy(bodyPos);
+      camera.position.set(bodyPos.x + vArr[0], bodyPos.y + vArr[1], bodyPos.z + vArr[2]);
+      prevTargetPos.copy(bodyPos);
+      hasPrevTarget = true;
+    } else if (mode !== 'event' && mode !== 'sky') {
+      camera.position.set(vArr[0], vArr[1], vArr[2]);
+      if (tArr) controls.target.set(tArr[0], tArr[1], tArr[2]);
+      else controls.target.set(0, 0, 0);
     }
+    controls.update();
+  } else if (mode === 'sky' && tArr) {
+    const earthPos = getBodyWorldPos('earth');
+    camera.position.copy(earthPos);
+    controls.target.set(earthPos.x + tArr[0], earthPos.y + tArr[1], earthPos.z + tArr[2]);
+    prevTargetPos.copy(earthPos);
+    hasPrevTarget = true;
+    controls.update();
+  } else if (camArr && tgtArr) {
+    if (!mode && selId && bodyEntries.has(selId)) {
+      const bodyPos = getBodyWorldPos(selId);
+      const offset = new THREE.Vector3(camArr[0] - tgtArr[0], camArr[1] - tgtArr[1], camArr[2] - tgtArr[2]);
+      controls.target.copy(bodyPos);
+      camera.position.copy(bodyPos).add(offset);
+      prevTargetPos.copy(bodyPos);
+      hasPrevTarget = true;
+    } else if (mode === 'sky') {
+      const earthPos = getBodyWorldPos('earth');
+      const lookOffset = new THREE.Vector3(tgtArr[0] - camArr[0], tgtArr[1] - camArr[1], tgtArr[2] - camArr[2]);
+      camera.position.copy(earthPos);
+      controls.target.copy(earthPos).add(lookOffset);
+      prevTargetPos.copy(earthPos);
+      hasPrevTarget = true;
+    } else if (mode !== 'event') {
+      camera.position.set(camArr[0], camArr[1], camArr[2]);
+      controls.target.set(tgtArr[0], tgtArr[1], tgtArr[2]);
+    }
+    controls.update();
   }
   isRestoringFromUrl = false;
 }
