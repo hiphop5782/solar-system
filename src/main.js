@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=66';
-import { CONSTELLATIONS } from './data/constellations.js?v=66';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=66';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES } from './data/landmarks.js?v=66';
-import { createSpaceEventsController } from './events.js?v=66';
+import { CELESTIAL_BODIES } from './data/planets.js?v=67';
+import { CONSTELLATIONS } from './data/constellations.js?v=67';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=67';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES } from './data/landmarks.js?v=67';
+import { createSpaceEventsController } from './events.js?v=67';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -2004,6 +2004,7 @@ const TYPHOON_STAGES = [
   }
 ];
 let lastTyphoonStageIdx = -1;
+let typhoonPaused = false;
 
 function getTyphoonLifecycle(phase) {
   if (phase < 0.22) {
@@ -2024,7 +2025,7 @@ function getTyphoonLifecycle(phase) {
 
 function renderTyphoonStageButtons(activeStageIdx) {
   if (!globeTyphoonStagesEl) return;
-  if (globeTyphoonStagesEl.childElementCount !== TYPHOON_STAGES.length) {
+  if (globeTyphoonStagesEl.childElementCount !== TYPHOON_STAGES.length + 1) {
     globeTyphoonStagesEl.innerHTML = '';
     for (const st of TYPHOON_STAGES) {
       const btn = document.createElement('button');
@@ -2038,9 +2039,26 @@ function renderTyphoonStageButtons(activeStageIdx) {
       });
       globeTyphoonStagesEl.appendChild(btn);
     }
+    const pauseBtn = document.createElement('button');
+    pauseBtn.type = 'button';
+    pauseBtn.className = 'typhoon-stage-btn';
+    pauseBtn.dataset.role = 'pause';
+    pauseBtn.textContent = typhoonPaused ? '▶️ 재생' : '⏸️ 멈춤';
+    pauseBtn.addEventListener('click', () => {
+      typhoonPaused = !typhoonPaused;
+      pauseBtn.textContent = typhoonPaused ? '▶️ 재생' : '⏸️ 멈춤';
+    });
+    globeTyphoonStagesEl.appendChild(pauseBtn);
   }
   const btns = globeTyphoonStagesEl.querySelectorAll('.typhoon-stage-btn');
-  btns.forEach((b, idx) => b.classList.toggle('active', idx === activeStageIdx));
+  btns.forEach((b, idx) => {
+    if (b.dataset.role === 'pause') {
+      b.textContent = typhoonPaused ? '▶️ 재생' : '⏸️ 멈춤';
+      b.classList.toggle('active', typhoonPaused);
+    } else {
+      b.classList.toggle('active', idx === activeStageIdx);
+    }
+  });
   globeTyphoonStagesEl.classList.remove('hidden');
 }
 
@@ -2064,6 +2082,21 @@ function renderTyphoonButtons() {
     btn.addEventListener('click', () => selectTropicalCyclone(c.id, true));
     globeTyphoonsEl.appendChild(btn);
   }
+  const stopBtn = document.createElement('button');
+  stopBtn.type = 'button';
+  stopBtn.className = 'globe-city-btn';
+  stopBtn.style.borderColor = 'rgba(248, 113, 113, 0.55)';
+  stopBtn.style.background = 'rgba(248, 113, 113, 0.14)';
+  stopBtn.style.color = '#fecaca';
+  stopBtn.textContent = '✕ 태풍 그만 보기';
+  stopBtn.addEventListener('click', () => {
+    state.globeShowTyphoons = false;
+    typhoonPaused = false;
+    btnGlobeTyphoon?.classList.remove('active');
+    applyTyphoonState(false);
+    scheduleUrlSync();
+  });
+  globeTyphoonsEl.appendChild(stopBtn);
   globeTyphoonsEl.classList.remove('hidden');
 }
 
@@ -2958,7 +2991,9 @@ function animate() {
       globeClouds.rotation.y += dt * (state.globeAutoSpin ? 0.22 : 0.015);
     }
     if (typhoonGroup && typhoonGroup.visible) {
-      typhoonPhase = (typhoonPhase + dt * 0.115) % 1;
+      if (!typhoonPaused) {
+        typhoonPhase = (typhoonPhase + dt * 0.115) % 1;
+      }
       const life = getTyphoonLifecycle(typhoonPhase);
       if (life.stageIdx !== lastTyphoonStageIdx) {
         lastTyphoonStageIdx = life.stageIdx;
@@ -2975,7 +3010,9 @@ function animate() {
         );
         entry.vortexMesh.scale.setScalar(life.scale * (isSelected ? 1.0 : 0.62));
         entry.vortexMat.opacity = life.opacity * (isSelected ? 1.0 : 0.42);
-        entry.vortexMesh.rotation.z += dt * life.spinSpeed * entry.data.spinDir;
+        if (!typhoonPaused) {
+          entry.vortexMesh.rotation.z += dt * life.spinSpeed * entry.data.spinDir;
+        }
         if (isSelected) {
           entry.genesisRing.scale.setScalar(life.stageIdx === 0 ? pulse * 1.35 : 1.0);
           entry.arrowGroup.scale.setScalar(life.stageIdx === 0 ? 1.25 : 0.85);
