@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=44';
-import { CONSTELLATIONS } from './data/constellations.js?v=44';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS } from './data/countries.js?v=44';
-import { BODY_LANDMARKS } from './data/landmarks.js?v=44';
-import { createSpaceEventsController } from './events.js?v=44';
+import { CELESTIAL_BODIES } from './data/planets.js?v=47';
+import { CONSTELLATIONS } from './data/constellations.js?v=47';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=47';
+import { BODY_LANDMARKS } from './data/landmarks.js?v=47';
+import { createSpaceEventsController } from './events.js?v=47';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -774,16 +774,6 @@ const REAL_PLANET_TEX_FILES = {
   neptune: 'neptunemap.jpg'
 };
 const realPlanetTexCache = new Map();
-const COUNTRY_ISO_NUMERIC = {
-  kr: '410', jp: '392', cn: '156', tw: '158', mn: '496', vn: '704', th: '764', ph: '608',
-  id: '360', my: '458', sg: '702', in: '356', np: '524', pk: '586', kz: '398', uz: '860',
-  ae: '784', sa: '682', tr: '792', il: '376', gb: '826', fr: '250', de: '276', it: '380',
-  es: '724', pt: '620', nl: '528', be: '056', ch: '756', at: '040', pl: '616', cz: '203',
-  gr: '300', se: '752', no: '578', fi: '246', dk: '208', is: '352', ie: '372', ua: '804',
-  ru: '643', us: '840', ca: '124', mx: '484', cu: '192', br: '076', ar: '032', cl: '152',
-  pe: '604', co: '170', ec: '218', eg: '818', ma: '504', ng: '566', ke: '404', et: '231',
-  za: '710', mg: '450', au: '036', nz: '554', fj: '242'
-};
 let worldAtlasFeaturesPromise = null;
 let worldAtlasFeatures = null;
 let selectedTerritoryCountryId = null;
@@ -1095,6 +1085,45 @@ function clearLandmarkPins() {
   landmarkPinsGroup.visible = false;
 }
 
+function highlightLandmarkRegion(lat, lon, radiusDeg = 16) {
+  if (!territoryCtx || !territoryCanvas) return;
+  const W = territoryCanvas.width;
+  const H = territoryCanvas.height;
+  territoryCtx.clearRect(0, 0, W, H);
+
+  const cx = ((lon + 180) / 360) * W;
+  const cy = ((90 - lat) / 180) * H;
+  const ry = (radiusDeg / 180) * H;
+  const cosLat = Math.max(0.25, Math.cos(THREE.MathUtils.degToRad(lat)));
+  const rx = ((radiusDeg / cosLat) / 360) * W;
+
+  for (const shiftX of [0, -W, W]) {
+    const px = cx + shiftX;
+    territoryCtx.save();
+    territoryCtx.translate(px, cy);
+    territoryCtx.scale(rx, ry);
+
+    const grad = territoryCtx.createRadialGradient(0, 0, 0.08, 0, 0, 1);
+    grad.addColorStop(0, 'rgba(255, 224, 120, 0.52)');
+    grad.addColorStop(0.65, 'rgba(255, 209, 102, 0.28)');
+    grad.addColorStop(1, 'rgba(255, 209, 102, 0)');
+    territoryCtx.fillStyle = grad;
+    territoryCtx.beginPath();
+    territoryCtx.arc(0, 0, 1, 0, Math.PI * 2);
+    territoryCtx.fill();
+
+    territoryCtx.strokeStyle = 'rgba(255, 240, 160, 0.92)';
+    territoryCtx.lineWidth = 3 / Math.max(rx, ry);
+    territoryCtx.beginPath();
+    territoryCtx.arc(0, 0, 0.95, 0, Math.PI * 2);
+    territoryCtx.stroke();
+    territoryCtx.restore();
+  }
+
+  if (territoryTex) territoryTex.needsUpdate = true;
+  if (globeTerritoryMesh) globeTerritoryMesh.visible = true;
+}
+
 function buildLandmarkPins(bodyId, bodyEmoji) {
   clearLandmarkPins();
   const info = BODY_LANDMARKS[bodyId];
@@ -1122,6 +1151,7 @@ function buildLandmarkPins(bodyId, bodyEmoji) {
     pinBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       globeDescEl.textContent = `${bodyEmoji} ${lm.name} — ${lm.desc}`;
+      highlightLandmarkRegion(lm.lat, lm.lon, lm.radiusDeg || 16);
       const pinWorld = new THREE.Vector3();
       dot.getWorldPosition(pinWorld);
       const dir = pinWorld.normalize();
@@ -1134,6 +1164,7 @@ function buildLandmarkPins(bodyId, bodyEmoji) {
     const labelObj = new CSS2DObject(pinBtn);
     labelObj.position.set(x * 1.05, y * 1.05, z * 1.05);
     landmarkPinsGroup.add(labelObj);
+    dot.userData.labelObj = labelObj;
   }
   landmarkPinsGroup.visible = true;
 }
@@ -1824,6 +1855,21 @@ const REAL_EARTH_ORBIT_RAD_PER_SEC = (Math.PI * 2) / (365.25 * 86400);
 const REAL_MOON_ORBIT_RAD_PER_SEC = (Math.PI * 2) / (27.32 * 86400);
 const REAL_EARTH_ROT_RAD_PER_SEC = (Math.PI * 2) / 86400;
 
+const tempCamDirVec = new THREE.Vector3();
+const tempPinWorldVec = new THREE.Vector3();
+
+function updateGlobePinVisibility() {
+  const activeGroup = state.inspectBodyId === 'earth' ? globePinsGroup : landmarkPinsGroup;
+  if (!activeGroup || !activeGroup.visible) return;
+  tempCamDirVec.copy(camera.position).normalize();
+  for (const child of activeGroup.children) {
+    if (child.userData.labelObj) {
+      child.getWorldPosition(tempPinWorldVec);
+      child.userData.labelObj.visible = tempPinWorldVec.normalize().dot(tempCamDirVec) > 0.12;
+    }
+  }
+}
+
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -1897,6 +1943,7 @@ function animate() {
     if (globeClouds && state.inspectBodyId === 'earth' && state.globeShowClouds) {
       globeClouds.rotation.y += dt * (state.globeAutoSpin ? 0.22 : 0.015);
     }
+    updateGlobePinVisibility();
   }
 
   // Follow selected planet or Earth (in Earth Sky View) smoothly as it orbits
