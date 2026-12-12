@@ -5,7 +5,7 @@ import { CELESTIAL_BODIES } from './data/planets.js?v=53';
 import { CONSTELLATIONS } from './data/constellations.js?v=53';
 import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=53';
 import { BODY_LANDMARKS } from './data/landmarks.js?v=53';
-import { createSpaceEventsController } from './events.js?v=55';
+import { createSpaceEventsController } from './events.js?v=56';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -1067,6 +1067,7 @@ function initStandaloneGlobe() {
       controls.target.set(0, 0, 0);
       camera.position.copy(dir.multiplyScalar(curDist));
       setGlobePanelCollapsed(false);
+      scheduleUrlSync();
     });
 
     const labelObj = new CSS2DObject(pinBtn);
@@ -1173,6 +1174,7 @@ function buildLandmarkPins(bodyId, bodyEmoji) {
       controls.target.set(0, 0, 0);
       camera.position.copy(dir.multiplyScalar(curDist));
       setGlobePanelCollapsed(false);
+      scheduleUrlSync();
     });
 
     const labelObj = new CSS2DObject(pinBtn);
@@ -1228,7 +1230,9 @@ function loadWorldAtlas() {
       worldAtlasFeatures = new Map();
       for (const f of geo.features) {
         if (f.id != null) {
-          worldAtlasFeatures.set(String(f.id).padStart(3, '0'), f);
+          const key = String(f.id).padStart(3, '0');
+          if (!worldAtlasFeatures.has(key)) worldAtlasFeatures.set(key, []);
+          worldAtlasFeatures.get(key).push(f);
         }
       }
       if (selectedTerritoryCountryId && state.earthGlobeMode && state.inspectBodyId === 'earth') {
@@ -1272,23 +1276,16 @@ function drawGeoRing(ctx, ring, W, H, shiftX = 0) {
 function drawCountryTerritory(countryId) {
   if (!territoryCtx || !territoryCanvas || !worldAtlasFeatures) return;
   const isoNum = COUNTRY_ISO_NUMERIC[countryId];
-  const feature = isoNum ? worldAtlasFeatures.get(isoNum) : null;
+  const features = isoNum ? worldAtlasFeatures.get(isoNum) : null;
   const W = territoryCanvas.width;
   const H = territoryCanvas.height;
   territoryCtx.clearRect(0, 0, W, H);
 
-  if (!feature || !feature.geometry) {
+  if (!features || features.length === 0) {
     if (territoryTex) territoryTex.needsUpdate = true;
     if (globeTerritoryMesh) globeTerritoryMesh.visible = false;
     return;
   }
-
-  const polys =
-    feature.geometry.type === 'Polygon'
-      ? [feature.geometry.coordinates]
-      : feature.geometry.type === 'MultiPolygon'
-        ? feature.geometry.coordinates
-        : [];
 
   territoryCtx.save();
   territoryCtx.fillStyle = 'rgba(255, 209, 102, 0.5)';
@@ -1296,14 +1293,24 @@ function drawCountryTerritory(countryId) {
   territoryCtx.lineWidth = 3.5;
   territoryCtx.lineJoin = 'round';
 
-  for (const poly of polys) {
-    for (const shiftX of [0, -W, W]) {
-      territoryCtx.beginPath();
-      for (const ring of poly) {
-        if (ring.length >= 3) drawGeoRing(territoryCtx, ring, W, H, shiftX);
+  for (const feature of features) {
+    if (!feature.geometry) continue;
+    const polys =
+      feature.geometry.type === 'Polygon'
+        ? [feature.geometry.coordinates]
+        : feature.geometry.type === 'MultiPolygon'
+          ? feature.geometry.coordinates
+          : [];
+
+    for (const poly of polys) {
+      for (const shiftX of [0, -W, W]) {
+        territoryCtx.beginPath();
+        for (const ring of poly) {
+          if (ring.length >= 3) drawGeoRing(territoryCtx, ring, W, H, shiftX);
+        }
+        territoryCtx.fill('evenodd');
+        territoryCtx.stroke();
       }
-      territoryCtx.fill('evenodd');
-      territoryCtx.stroke();
     }
   }
   territoryCtx.restore();
