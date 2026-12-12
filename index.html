@@ -3,11 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="app-build-sha" content="__BUILD_SHA__" />
   <title>신기한 우주 여행 — 3D 태양계</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=48" />
+  <link rel="stylesheet" href="styles.css?v=50" />
   <script type="importmap">
     {
       "imports": {
@@ -92,6 +94,7 @@
       <div id="event-countries-group" class="control-group hidden" role="group" aria-label="🌍 나라 선택">
         <div id="event-countries" class="country-buttons"></div>
       </div>
+      <div class="drawer-version">버전 v50 · <code id="app-build-sha">__BUILD_SHA__</code></div>
     </div>
   </header>
   <div id="mobile-menu-backdrop" class="mobile-menu-backdrop hidden"></div>
@@ -210,6 +213,6 @@
     <div id="planet-buttons" class="planet-buttons"></div>
   </nav>
 
-  <script type="module" src="src/main.js?v=49"></script>
+  <script type="module" src="src/main.js?v=50"></script>
 </body>
 </html>

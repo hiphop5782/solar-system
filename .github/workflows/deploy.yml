@@ -28,8 +28,10 @@ jobs:
       - name: Prepare static site artifact
         run: |
           mkdir -p _site
-          cp index.html styles.css CNAME _site/
+          cp index.html styles.css favicon.svg CNAME _site/
           cp -r src _site/
+          SHORT_SHA="${GITHUB_SHA::7}"
+          sed -i "s/__BUILD_SHA__/${SHORT_SHA}/g" _site/index.html
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
