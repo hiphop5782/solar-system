@@ -955,14 +955,17 @@ function initStandaloneGlobe() {
   territoryTex = new THREE.CanvasTexture(territoryCanvas);
   territoryTex.colorSpace = THREE.SRGBColorSpace;
   globeTerritoryMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(GLOBE_RADIUS * 1.01, 96, 96),
+    new THREE.SphereGeometry(GLOBE_RADIUS * 1.012, 96, 96),
     new THREE.MeshBasicMaterial({
       map: territoryTex,
       transparent: true,
-      depthWrite: false
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2
     })
   );
-  globeTerritoryMesh.renderOrder = 2;
+  globeTerritoryMesh.renderOrder = 5;
   globeTerritoryMesh.visible = false;
   globeSphere.add(globeTerritoryMesh);
 
@@ -1297,7 +1300,7 @@ function drawCountryTerritory(countryId) {
     for (const shiftX of [0, -W, W]) {
       territoryCtx.beginPath();
       for (const ring of poly) {
-        if (ring.length > 0) drawGeoRing(territoryCtx, ring, W, H, shiftX);
+        if (ring.length >= 3) drawGeoRing(territoryCtx, ring, W, H, shiftX);
       }
       territoryCtx.fill('evenodd');
       territoryCtx.stroke();
@@ -1347,6 +1350,7 @@ function enterEarthGlobeMode(bodyId = 'earth') {
   standaloneGlobeRoot.visible = true;
   globeTiltGroup.rotation.z = THREE.MathUtils.degToRad(bodyData.axialTiltDeg || 0);
   globeSphere.rotation.y = 0;
+  standaloneGlobeRoot.updateMatrixWorld(true);
 
   if (isEarth) {
     globeSphere.material = earthGlobeMat;
@@ -1889,6 +1893,7 @@ function buildShareUrl() {
     if (!state.globeShowClouds) params.set('clouds', '0');
     if (!state.globeShowAxis) params.set('axis', '0');
     if (state.globeAutoSpin) params.set('spin', '1');
+    if (globeSphere) params.set('grot', String(Math.round(globeSphere.rotation.y * 1000) / 1000));
   } else if (state.earthSkyMode) {
     params.set('mode', 'sky');
     if (state.selectedConstellationId) params.set('const', state.selectedConstellationId);
@@ -1966,6 +1971,11 @@ function applyShareParamsFromUrl() {
       btnGlobeSpin?.classList.add('active');
     }
     enterEarthGlobeMode(body);
+    const grot = params.get('grot');
+    if (grot != null && !Number.isNaN(Number(grot)) && globeSphere) {
+      globeSphere.rotation.y = Number(grot);
+      standaloneGlobeRoot?.updateMatrixWorld(true);
+    }
 
     const countryId = params.get('country');
     if (body === 'earth' && countryId && globePinsGroup) {

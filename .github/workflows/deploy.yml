@@ -30,8 +30,7 @@ jobs:
           mkdir -p _site
           cp index.html styles.css favicon.svg CNAME _site/
           cp -r src _site/
-          SHORT_SHA="${GITHUB_SHA::7}"
-          sed -i "s/__BUILD_SHA__/${SHORT_SHA}/g" _site/index.html
+          node -e "const fs=require('fs'); const sha='${{ github.sha }}'.slice(0,7); const p='_site/index.html'; fs.writeFileSync(p, fs.readFileSync(p,'utf8').replaceAll('__BUILD_SHA__', sha));"
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
