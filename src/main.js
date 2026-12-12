@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=62';
-import { CONSTELLATIONS } from './data/constellations.js?v=62';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=62';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS } from './data/landmarks.js?v=62';
-import { createSpaceEventsController } from './events.js?v=62';
+import { CELESTIAL_BODIES } from './data/planets.js?v=63';
+import { CONSTELLATIONS } from './data/constellations.js?v=63';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=63';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS } from './data/landmarks.js?v=63';
+import { createSpaceEventsController } from './events.js?v=63';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -1733,14 +1733,23 @@ btnGlobeWater?.addEventListener('click', () => {
   btnGlobeWater.classList.toggle('active', state.globeShowWater);
   if (state.earthGlobeMode && state.inspectBodyId === 'earth') {
     applyEarthWaterState();
+    state.inspectCountryId = null;
+    if (globeCitiesEl) {
+      globeCitiesEl.innerHTML = '';
+      globeCitiesEl.classList.add('hidden');
+    }
+    if (globeCityMarker) globeCityMarker.visible = false;
+    clearCountryTerritory();
+    if (globeTitleEl) globeTitleEl.textContent = '🌍 지구 자세히 보기';
     if (!state.globeShowWater) {
       globeDescEl.textContent =
         '🏜️ 지구에서 물이 모두 사라졌어요! 바다가 있던 곳은 거대한 사막과 깊은 골짜기로 변하고, 구름과 초록 숲도 사라졌어요.';
       setGlobePanelCollapsed(false);
-    } else if (!state.inspectCountryId) {
+    } else {
       globeDescEl.textContent =
         BODY_LANDMARKS.earth?.intro || '손가락이나 마우스로 지구를 빙글빙글 돌려보고, 나라 핀을 눌러보세요!';
     }
+    scheduleUrlSync();
   }
 });
 
