@@ -1107,6 +1107,20 @@ body:-webkit-full-screen {
   cursor: pointer;
 }
 
+.drawer-version {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid rgba(140, 180, 255, 0.16);
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.drawer-version code {
+  color: var(--accent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
 .controls-bar .control-group {
   flex-wrap: wrap;
   border-radius: 16px;
