@@ -5,7 +5,7 @@ import { CELESTIAL_BODIES } from './data/planets.js?v=48';
 import { CONSTELLATIONS } from './data/constellations.js?v=48';
 import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=48';
 import { BODY_LANDMARKS } from './data/landmarks.js?v=48';
-import { createSpaceEventsController } from './events.js?v=48';
+import { createSpaceEventsController } from './events.js?v=52';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -1904,6 +1904,7 @@ function buildShareUrl() {
     params.set('ev', ev.activeEvent);
     if (!ev.earthViewpoint) params.set('evView', '0');
     if (ev.activeEvent === 'day-night' && ev.countryId !== 'kr') params.set('evCountry', ev.countryId);
+    if (ev.activeEvent === 'moon-phases' && ev.moonPhaseId) params.set('phase', ev.moonPhaseId);
   } else if (state.selectedId) {
     params.set('sel', state.selectedId);
   }
@@ -2008,6 +2009,10 @@ function applyShareParamsFromUrl() {
       const evCountry = params.get('evCountry');
       if (ev === 'day-night' && evCountry) {
         eventsController.selectCountryById(evCountry);
+      }
+      const phase = params.get('phase');
+      if (ev === 'moon-phases' && phase) {
+        eventsController.selectMoonPhase(phase);
       }
       if (params.get('evView') === '0') {
         eventsController.setEarthViewpoint(false);
