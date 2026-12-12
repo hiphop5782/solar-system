@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=53';
-import { CONSTELLATIONS } from './data/constellations.js?v=53';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=53';
-import { BODY_LANDMARKS } from './data/landmarks.js?v=53';
-import { createSpaceEventsController } from './events.js?v=59';
+import { CELESTIAL_BODIES } from './data/planets.js?v=60';
+import { CONSTELLATIONS } from './data/constellations.js?v=60';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=60';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS } from './data/landmarks.js?v=60';
+import { createSpaceEventsController } from './events.js?v=60';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -767,6 +767,7 @@ const btnGlobeAxis = document.getElementById('btn-globe-axis');
 
 const GLOBE_RADIUS = 3.0;
 const GLOBE_TEX_BASE = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/planets/';
+const EARTH_TOPO_URL = 'https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-topology.png';
 const THREEX_TEX_BASE = 'https://cdn.jsdelivr.net/gh/jeromeetienne/threex.planets@master/images/';
 const REAL_PLANET_TEX_FILES = {
   sun: 'sunmap.jpg',
@@ -802,7 +803,9 @@ let globeFillLight = null;
 let earthGlobeMat = null;
 let earthColorMap = null;
 let earthSpecularMap = null;
+let earthTopoMap = null;
 let dryEarthTexture = null;
+let oceanPinsGroup = null;
 let moonGlobeMat = null;
 let sunGlobeMat = null;
 let planetGlobeMat = null;
@@ -893,7 +896,7 @@ function initStandaloneGlobe() {
   });
 
   globeSphere = new THREE.Mesh(
-    new THREE.SphereGeometry(GLOBE_RADIUS, 96, 96),
+    new THREE.SphereGeometry(GLOBE_RADIUS, 160, 160),
     earthGlobeMat
   );
   globeTiltGroup.add(globeSphere);
@@ -982,6 +985,50 @@ function initStandaloneGlobe() {
 
   landmarkPinsGroup = new THREE.Group();
   globeSphere.add(landmarkPinsGroup);
+
+  oceanPinsGroup = new THREE.Group();
+  oceanPinsGroup.visible = false;
+  globeSphere.add(oceanPinsGroup);
+
+  const oceanDotGeo = new THREE.SphereGeometry(0.044, 10, 10);
+  const oceanDotMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  for (const lm of OCEAN_FLOOR_LANDMARKS) {
+    const lat = THREE.MathUtils.degToRad(lm.lat);
+    const lon = THREE.MathUtils.degToRad(lm.lon);
+    const r = GLOBE_RADIUS * 1.012;
+    const x = r * Math.cos(lat) * Math.cos(lon);
+    const y = r * Math.sin(lat);
+    const z = -r * Math.cos(lat) * Math.sin(lon);
+
+    const dot = new THREE.Mesh(oceanDotGeo, oceanDotMat);
+    dot.position.set(x, y, z);
+    oceanPinsGroup.add(dot);
+
+    const pinBtn = document.createElement('button');
+    pinBtn.type = 'button';
+    pinBtn.className = 'globe-pin-label';
+    pinBtn.style.borderColor = 'rgba(56, 189, 248, 0.75)';
+    pinBtn.textContent = `${lm.emoji} ${lm.name}`;
+    pinBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      globeDescEl.textContent = `🏜️ ${lm.name} — ${lm.desc}`;
+      highlightLandmarkRegion(lm.lat, lm.lon, lm.radiusDeg || 15);
+      const pinWorld = new THREE.Vector3();
+      dot.getWorldPosition(pinWorld);
+      const dir = pinWorld.normalize();
+      const curDist = THREE.MathUtils.clamp(camera.position.length(), GLOBE_RADIUS * 1.38, GLOBE_RADIUS * 4.5);
+      controls.target.set(0, 0, 0);
+      camera.position.copy(dir.multiplyScalar(curDist));
+      setGlobePanelCollapsed(false);
+      scheduleUrlSync();
+    });
+
+    const labelObj = new CSS2DObject(pinBtn);
+    labelObj.position.set(x * 1.05, y * 1.05, z * 1.05);
+    labelObj.visible = false;
+    oceanPinsGroup.add(labelObj);
+    dot.userData.labelObj = labelObj;
+  }
 
   globeCityMarker = new THREE.Mesh(
     new THREE.SphereGeometry(0.052, 12, 12),
@@ -1475,6 +1522,12 @@ function exitEarthGlobeMode() {
 
   if (standaloneGlobeRoot) standaloneGlobeRoot.visible = false;
   if (globeCityMarker) globeCityMarker.visible = false;
+  if (oceanPinsGroup) {
+    oceanPinsGroup.visible = false;
+    oceanPinsGroup.children.forEach((ch) => {
+      if (ch.userData.labelObj) ch.userData.labelObj.visible = false;
+    });
+  }
   clearCountryTerritory();
   setGlobePinLabelsVisible(false);
   clearLandmarkPins();
@@ -1505,6 +1558,18 @@ btnGlobeSpin?.addEventListener('click', () => {
   btnGlobeSpin.classList.toggle('active', state.globeAutoSpin);
 });
 
+function loadEarthTopoMap() {
+  if (earthTopoMap) return earthTopoMap;
+  if (!inspectTexLoader) return null;
+  earthTopoMap = inspectTexLoader.load(EARTH_TOPO_URL, () => {
+    dryEarthTexture = null; // rebuild dry texture with real ETOPO bathymetry
+    if (state.earthGlobeMode && state.inspectBodyId === 'earth' && !state.globeShowWater) {
+      applyEarthWaterState();
+    }
+  });
+  return earthTopoMap;
+}
+
 function getOrCreateDryEarthTexture() {
   if (dryEarthTexture) return dryEarthTexture;
   const colorImg = earthColorMap?.image;
@@ -1530,6 +1595,17 @@ function getOrCreateDryEarthTexture() {
   sCtx.drawImage(specImg, 0, 0, W, H);
   const spec = sCtx.getImageData(0, 0, W, H).data;
 
+  let topo = null;
+  const topoImg = earthTopoMap?.image;
+  if (topoImg && topoImg.width) {
+    const tCanvas = document.createElement('canvas');
+    tCanvas.width = W;
+    tCanvas.height = H;
+    const tCtx = tCanvas.getContext('2d');
+    tCtx.drawImage(topoImg, 0, 0, W, H);
+    topo = tCtx.getImageData(0, 0, W, H).data;
+  }
+
   for (let y = 0; y < H; y++) {
     const ny = (y / H) * Math.PI * 12;
     for (let x = 0; x < W; x++) {
@@ -1540,14 +1616,21 @@ function getOrCreateDryEarthTexture() {
       const waterMask = spec[idx]; // bright = ocean, dark = land
 
       if (waterMask > 95) {
-        // Exposed dry seabed: shallow shelves brighter sandy beige, deep basins darker rocky brown
-        const shelf = Math.min(1, Math.max(0, (b - 45) / 140));
-        const ridge = Math.sin(x * 0.045 + Math.cos(y * 0.06) * 2.2) * 10 + Math.cos(ny + x * 0.02) * 8;
-        px[idx] = Math.min(255, Math.max(0, 108 + shelf * 78 + ridge));
-        px[idx + 1] = Math.min(255, Math.max(0, 88 + shelf * 64 + ridge * 0.85));
-        px[idx + 2] = Math.min(255, Math.max(0, 64 + shelf * 46 + ridge * 0.6));
+        if (topo) {
+          // Real ETOPO bathymetry: 0 = deepest trenches, ~128 = sea level
+          const elev = Math.min(1, Math.max(0, topo[idx] / 132));
+          // Deep trenches (#362b25) -> abyssal (#6e5640) -> mid-ocean ridges (#9f7d58) -> shelves (#cbb089)
+          px[idx] = Math.round(54 + elev * 150);
+          px[idx + 1] = Math.round(43 + elev * 133);
+          px[idx + 2] = Math.round(37 + elev * 100);
+        } else {
+          const shelf = Math.min(1, Math.max(0, (b - 45) / 140));
+          const ridge = Math.sin(x * 0.045 + Math.cos(y * 0.06) * 2.2) * 10 + Math.cos(ny + x * 0.02) * 8;
+          px[idx] = Math.min(255, Math.max(0, 108 + shelf * 78 + ridge));
+          px[idx + 1] = Math.min(255, Math.max(0, 88 + shelf * 64 + ridge * 0.85));
+          px[idx + 2] = Math.min(255, Math.max(0, 64 + shelf * 46 + ridge * 0.6));
+        }
       } else {
-        // Land without water/rain: dry out lush greens & tone down polar ice
         const isGreen = g > r + 4 && g > b;
         if (isGreen) {
           const luma = 0.3 * r + 0.59 * g + 0.11 * b;
@@ -1555,7 +1638,6 @@ function getOrCreateDryEarthTexture() {
           px[idx + 1] = Math.min(255, luma * 0.96 + 18);
           px[idx + 2] = Math.min(255, luma * 0.72 + 4);
         } else if (r > 200 && g > 200 && b > 200) {
-          // Polar ice cap -> rocky pale dust without water
           px[idx] = 176;
           px[idx + 1] = 162;
           px[idx + 2] = 144;
@@ -1576,19 +1658,39 @@ function applyEarthWaterState() {
   if (state.globeShowWater) {
     earthGlobeMat.map = earthColorMap;
     earthGlobeMat.specularMap = earthSpecularMap;
+    earthGlobeMat.displacementMap = null;
+    earthGlobeMat.displacementScale = 0;
+    earthGlobeMat.displacementBias = 0;
+    earthGlobeMat.bumpMap = null;
+    earthGlobeMat.bumpScale = 0;
     earthGlobeMat.specular.setHex(0x5588bb);
     earthGlobeMat.shininess = 28;
     globeClouds.visible = state.globeShowClouds;
     globeAtmo.material.color.setHex(0x60a5fa);
     globeAtmo.material.opacity = 0.22;
     globeAtmo.visible = true;
+    if (oceanPinsGroup) {
+      oceanPinsGroup.visible = false;
+      oceanPinsGroup.children.forEach((ch) => {
+        if (ch.userData.labelObj) ch.userData.labelObj.visible = false;
+      });
+    }
   } else {
+    const topoMap = loadEarthTopoMap();
     earthGlobeMat.map = getOrCreateDryEarthTexture();
     earthGlobeMat.specularMap = null;
+    if (topoMap) {
+      earthGlobeMat.displacementMap = topoMap;
+      earthGlobeMat.displacementScale = 0.22;
+      earthGlobeMat.displacementBias = -0.1;
+      earthGlobeMat.bumpMap = topoMap;
+      earthGlobeMat.bumpScale = 0.08;
+    }
     earthGlobeMat.specular.setHex(0x111111);
     earthGlobeMat.shininess = 2;
     globeClouds.visible = false;
     globeAtmo.visible = false;
+    if (oceanPinsGroup) oceanPinsGroup.visible = true;
   }
   earthGlobeMat.needsUpdate = true;
 }
@@ -2338,13 +2440,22 @@ const tempCamDirVec = new THREE.Vector3();
 const tempPinWorldVec = new THREE.Vector3();
 
 function updateGlobePinVisibility() {
-  const activeGroup = state.inspectBodyId === 'earth' ? globePinsGroup : landmarkPinsGroup;
-  if (!activeGroup || !activeGroup.visible) return;
   tempCamDirVec.copy(camera.position).normalize();
-  for (const child of activeGroup.children) {
-    if (child.userData.labelObj) {
-      child.getWorldPosition(tempPinWorldVec);
-      child.userData.labelObj.visible = tempPinWorldVec.normalize().dot(tempCamDirVec) > 0.12;
+  const activeGroup = state.inspectBodyId === 'earth' ? globePinsGroup : landmarkPinsGroup;
+  if (activeGroup && activeGroup.visible) {
+    for (const child of activeGroup.children) {
+      if (child.userData.labelObj) {
+        child.getWorldPosition(tempPinWorldVec);
+        child.userData.labelObj.visible = tempPinWorldVec.normalize().dot(tempCamDirVec) > 0.12;
+      }
+    }
+  }
+  if (oceanPinsGroup && oceanPinsGroup.visible) {
+    for (const child of oceanPinsGroup.children) {
+      if (child.userData.labelObj) {
+        child.getWorldPosition(tempPinWorldVec);
+        child.userData.labelObj.visible = tempPinWorldVec.normalize().dot(tempCamDirVec) > 0.12;
+      }
     }
   }
 }
