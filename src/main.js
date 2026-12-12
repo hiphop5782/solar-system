@@ -5,7 +5,7 @@ import { CELESTIAL_BODIES } from './data/planets.js?v=53';
 import { CONSTELLATIONS } from './data/constellations.js?v=53';
 import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=53';
 import { BODY_LANDMARKS } from './data/landmarks.js?v=53';
-import { createSpaceEventsController } from './events.js?v=58';
+import { createSpaceEventsController } from './events.js?v=59';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -37,6 +37,7 @@ const state = {
   inspectLandmarkIdx: null,
   globeAutoSpin: false,
   globeShowClouds: true,
+  globeShowWater: true,
   globeShowAxis: true,
   selectedId: null,
   selectedConstellationId: null
@@ -761,6 +762,7 @@ btnShowGlobePanel?.addEventListener('click', () => setGlobePanelCollapsed(false)
 btnCollapseSky?.addEventListener('click', () => setSkyPanelCollapsed(true));
 btnShowSkyPanel?.addEventListener('click', () => setSkyPanelCollapsed(false));
 const btnGlobeClouds = document.getElementById('btn-globe-clouds');
+const btnGlobeWater = document.getElementById('btn-globe-water');
 const btnGlobeAxis = document.getElementById('btn-globe-axis');
 
 const GLOBE_RADIUS = 3.0;
@@ -798,6 +800,9 @@ let globeCityMarker = null;
 let globeKeyLight = null;
 let globeFillLight = null;
 let earthGlobeMat = null;
+let earthColorMap = null;
+let earthSpecularMap = null;
+let dryEarthTexture = null;
 let moonGlobeMat = null;
 let sunGlobeMat = null;
 let planetGlobeMat = null;
@@ -861,6 +866,8 @@ function initStandaloneGlobe() {
   });
   moonMap.colorSpace = THREE.SRGBColorSpace;
 
+  earthColorMap = colorMap;
+  earthSpecularMap = specularMap;
   earthGlobeMat = new THREE.MeshPhongMaterial({
     map: colorMap,
     normalMap,
@@ -1361,16 +1368,15 @@ function enterEarthGlobeMode(bodyId = 'earth') {
 
   if (isEarth) {
     globeSphere.material = earthGlobeMat;
-    globeClouds.visible = state.globeShowClouds;
-    globeAtmo.material.color.setHex(0x60a5fa);
-    globeAtmo.material.opacity = 0.22;
-    globeAtmo.visible = true;
+    applyEarthWaterState();
     btnGlobeClouds?.classList.remove('hidden');
+    btnGlobeWater?.classList.remove('hidden');
   } else if (bodyId === 'moon') {
     globeSphere.material = moonGlobeMat;
     globeClouds.visible = false;
     globeAtmo.visible = false;
     btnGlobeClouds?.classList.add('hidden');
+    btnGlobeWater?.classList.add('hidden');
   } else if (bodyId === 'sun') {
     const sunReal = getOrLoadRealPlanetTexture('sun', sunGlobeMat, createSunTexture());
     sunGlobeMat.map = sunReal;
@@ -1381,6 +1387,7 @@ function enterEarthGlobeMode(bodyId = 'earth') {
     globeAtmo.material.opacity = 0.28;
     globeAtmo.visible = true;
     btnGlobeClouds?.classList.add('hidden');
+    btnGlobeWater?.classList.add('hidden');
   } else {
     const fallbackTex = targetEntry.mesh?.material?.map || getTextureForBody(bodyId);
     planetGlobeMat.map = getOrLoadRealPlanetTexture(bodyId, planetGlobeMat, fallbackTex);
@@ -1393,6 +1400,7 @@ function enterEarthGlobeMode(bodyId = 'earth') {
       globeAtmo.material.opacity = 0.16;
     }
     btnGlobeClouds?.classList.add('hidden');
+    btnGlobeWater?.classList.add('hidden');
   }
 
   if (bodyData.hasRings) {
@@ -1497,11 +1505,115 @@ btnGlobeSpin?.addEventListener('click', () => {
   btnGlobeSpin.classList.toggle('active', state.globeAutoSpin);
 });
 
+function getOrCreateDryEarthTexture() {
+  if (dryEarthTexture) return dryEarthTexture;
+  const colorImg = earthColorMap?.image;
+  const specImg = earthSpecularMap?.image;
+  if (!colorImg || !specImg || !colorImg.width || !specImg.width) {
+    return earthColorMap;
+  }
+
+  const W = colorImg.width;
+  const H = colorImg.height;
+  const cCanvas = document.createElement('canvas');
+  cCanvas.width = W;
+  cCanvas.height = H;
+  const cCtx = cCanvas.getContext('2d');
+  cCtx.drawImage(colorImg, 0, 0, W, H);
+  const imgData = cCtx.getImageData(0, 0, W, H);
+  const px = imgData.data;
+
+  const sCanvas = document.createElement('canvas');
+  sCanvas.width = W;
+  sCanvas.height = H;
+  const sCtx = sCanvas.getContext('2d');
+  sCtx.drawImage(specImg, 0, 0, W, H);
+  const spec = sCtx.getImageData(0, 0, W, H).data;
+
+  for (let y = 0; y < H; y++) {
+    const ny = (y / H) * Math.PI * 12;
+    for (let x = 0; x < W; x++) {
+      const idx = (y * W + x) * 4;
+      const r = px[idx];
+      const g = px[idx + 1];
+      const b = px[idx + 2];
+      const waterMask = spec[idx]; // bright = ocean, dark = land
+
+      if (waterMask > 95) {
+        // Exposed dry seabed: shallow shelves brighter sandy beige, deep basins darker rocky brown
+        const shelf = Math.min(1, Math.max(0, (b - 45) / 140));
+        const ridge = Math.sin(x * 0.045 + Math.cos(y * 0.06) * 2.2) * 10 + Math.cos(ny + x * 0.02) * 8;
+        px[idx] = Math.min(255, Math.max(0, 108 + shelf * 78 + ridge));
+        px[idx + 1] = Math.min(255, Math.max(0, 88 + shelf * 64 + ridge * 0.85));
+        px[idx + 2] = Math.min(255, Math.max(0, 64 + shelf * 46 + ridge * 0.6));
+      } else {
+        // Land without water/rain: dry out lush greens & tone down polar ice
+        const isGreen = g > r + 4 && g > b;
+        if (isGreen) {
+          const luma = 0.3 * r + 0.59 * g + 0.11 * b;
+          px[idx] = Math.min(255, luma * 1.15 + 32);
+          px[idx + 1] = Math.min(255, luma * 0.96 + 18);
+          px[idx + 2] = Math.min(255, luma * 0.72 + 4);
+        } else if (r > 200 && g > 200 && b > 200) {
+          // Polar ice cap -> rocky pale dust without water
+          px[idx] = 176;
+          px[idx + 1] = 162;
+          px[idx + 2] = 144;
+        }
+      }
+    }
+  }
+
+  cCtx.putImageData(imgData, 0, 0);
+  dryEarthTexture = new THREE.CanvasTexture(cCanvas);
+  dryEarthTexture.colorSpace = THREE.SRGBColorSpace;
+  dryEarthTexture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  return dryEarthTexture;
+}
+
+function applyEarthWaterState() {
+  if (!earthGlobeMat || !globeClouds || !globeAtmo) return;
+  if (state.globeShowWater) {
+    earthGlobeMat.map = earthColorMap;
+    earthGlobeMat.specularMap = earthSpecularMap;
+    earthGlobeMat.specular.setHex(0x5588bb);
+    earthGlobeMat.shininess = 28;
+    globeClouds.visible = state.globeShowClouds;
+    globeAtmo.material.color.setHex(0x60a5fa);
+    globeAtmo.material.opacity = 0.22;
+    globeAtmo.visible = true;
+  } else {
+    earthGlobeMat.map = getOrCreateDryEarthTexture();
+    earthGlobeMat.specularMap = null;
+    earthGlobeMat.specular.setHex(0x111111);
+    earthGlobeMat.shininess = 2;
+    globeClouds.visible = false;
+    globeAtmo.visible = false;
+  }
+  earthGlobeMat.needsUpdate = true;
+}
+
 btnGlobeClouds?.addEventListener('click', () => {
   state.globeShowClouds = !state.globeShowClouds;
   btnGlobeClouds.classList.toggle('active', state.globeShowClouds);
-  if (globeClouds && state.earthGlobeMode) {
-    globeClouds.visible = state.globeShowClouds;
+  if (globeClouds && state.earthGlobeMode && state.inspectBodyId === 'earth') {
+    globeClouds.visible = state.globeShowClouds && state.globeShowWater;
+  }
+});
+
+btnGlobeWater?.addEventListener('click', () => {
+  state.globeShowWater = !state.globeShowWater;
+  btnGlobeWater.classList.toggle('active', state.globeShowWater);
+  if (state.earthGlobeMode && state.inspectBodyId === 'earth') {
+    applyEarthWaterState();
+    if (!state.globeShowWater) {
+      globeDescEl.textContent =
+        '🏜️ 지구에서 물이 모두 사라졌어요! 바다가 있던 곳은 거대한 사막과 깊은 골짜기로 변하고, 구름과 초록 숲도 사라졌어요.';
+      setGlobePanelCollapsed(false);
+    } else if (!state.inspectCountryId) {
+      globeDescEl.textContent =
+        BODY_LANDMARKS.earth?.intro || '손가락이나 마우스로 지구를 빙글빙글 돌려보고, 나라 핀을 눌러보세요!';
+    }
   }
 });
 
@@ -1969,6 +2081,7 @@ function buildShareUrl() {
     }
     if (state.inspectLandmarkIdx != null) params.set('l', String(state.inspectLandmarkIdx));
     if (!state.globeShowClouds) params.set('cl', '0');
+    if (!state.globeShowWater) params.set('w', '0');
     if (!state.globeShowAxis) params.set('ax', '0');
     if (state.globeAutoSpin) params.set('sn', '1');
     if (globeSphere && Math.abs(globeSphere.rotation.y) > 0.005) {
@@ -2085,6 +2198,10 @@ function applyShareParamsFromUrl() {
     if ((params.get('cl') ?? params.get('clouds')) === '0') {
       state.globeShowClouds = false;
       btnGlobeClouds?.classList.remove('active');
+    }
+    if (params.get('w') === '0') {
+      state.globeShowWater = false;
+      btnGlobeWater?.classList.remove('active');
     }
     if ((params.get('ax') ?? params.get('axis')) === '0') {
       state.globeShowAxis = false;
