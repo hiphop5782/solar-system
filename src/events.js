@@ -140,7 +140,17 @@ export function createSpaceEventsController({
   const progressWrap = document.getElementById('event-progress-wrap');
   const progressBar = document.getElementById('event-progress-bar');
   const viewpointBtn = document.getElementById('btn-event-viewpoint');
+  const btnCollapseEvent = document.getElementById('btn-collapse-event');
+  const btnShowEventBanner = document.getElementById('btn-show-event-banner');
   const playPauseBtnEl = document.getElementById('btn-play-pause');
+
+  function setEventBannerCollapsed(collapsed) {
+    bannerEl.classList.toggle('collapsed', collapsed);
+    btnShowEventBanner?.classList.toggle('hidden', !collapsed || !activeEvent);
+  }
+
+  btnCollapseEvent?.addEventListener('click', () => setEventBannerCollapsed(true));
+  btnShowEventBanner?.addEventListener('click', () => setEventBannerCollapsed(false));
   const eventCountriesEl = document.getElementById('event-countries');
   const eventCountriesGroupEl = document.getElementById('event-countries-group');
   const currentCountryBtnEl = document.getElementById('btn-current-country');
@@ -800,6 +810,7 @@ export function createSpaceEventsController({
     progressWrap.classList.toggle('hidden', !showProgress);
     progressBar.style.width = '0%';
     bannerEl.classList.remove('hidden');
+    setEventBannerCollapsed(false);
   }
 
   function alignBodyToWorldX(entry, angleRad = 0) {
@@ -1048,6 +1059,8 @@ export function createSpaceEventsController({
     activeEvent = null;
     restoreSolarSystemState();
     bannerEl.classList.add('hidden');
+    bannerEl.classList.remove('collapsed');
+    btnShowEventBanner?.classList.add('hidden');
     state.isPlaying = savedPlayState;
     syncPlayPauseBtn();
     state.speedMultiplier = savedSpeedMultiplier;

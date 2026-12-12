@@ -5,7 +5,7 @@ import { CELESTIAL_BODIES } from './data/planets.js?v=53';
 import { CONSTELLATIONS } from './data/constellations.js?v=53';
 import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=53';
 import { BODY_LANDMARKS } from './data/landmarks.js?v=53';
-import { createSpaceEventsController } from './events.js?v=53';
+import { createSpaceEventsController } from './events.js?v=54';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -1508,7 +1508,18 @@ btnGlobeAxis?.addEventListener('click', () => {
 
 // --- UI: Info Card & Bottom Dock ---
 const infoCard = document.getElementById('info-card');
+const btnCollapseCard = document.getElementById('btn-collapse-card');
+const btnShowInfoCard = document.getElementById('btn-show-info-card');
 const planetButtonsEl = document.getElementById('planet-buttons');
+
+function setInfoCardCollapsed(collapsed) {
+  if (!infoCard) return;
+  infoCard.classList.toggle('collapsed', collapsed);
+  btnShowInfoCard?.classList.toggle('hidden', !collapsed || !state.selectedId);
+}
+
+btnCollapseCard?.addEventListener('click', () => setInfoCardCollapsed(true));
+btnShowInfoCard?.addEventListener('click', () => setInfoCardCollapsed(false));
 
 function buildPlanetDock() {
   for (const data of CELESTIAL_BODIES) {
@@ -1546,10 +1557,16 @@ function updateSelectedUI(id) {
 
   if (!id) {
     infoCard.classList.add('hidden');
+    infoCard.classList.remove('collapsed');
+    btnShowInfoCard?.classList.add('hidden');
     return;
   }
 
   const data = bodyEntries.get(id).data;
+  if (btnShowInfoCard) {
+    btnShowInfoCard.textContent = `▲ ${data.emoji || '🪐'} ${data.name} 설명 보기`;
+  }
+  setInfoCardCollapsed(false);
   document.getElementById('card-emoji').textContent = data.emoji || '🪐';
   document.getElementById('card-title').textContent = data.name;
   document.getElementById('card-nickname').textContent = data.nickname || '';
