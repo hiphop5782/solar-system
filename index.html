@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=53" />
+  <link rel="stylesheet" href="styles.css?v=54" />
   <script type="importmap">
     {
       "imports": {
@@ -94,13 +94,14 @@
       <div id="event-countries-group" class="control-group hidden" role="group" aria-label="🌍 나라 선택">
         <div id="event-countries" class="country-buttons"></div>
       </div>
-      <div class="drawer-version">버전 v53 · <code id="app-build-sha">__BUILD_SHA__</code></div>
+      <div class="drawer-version">버전 v54 · <code id="app-build-sha">__BUILD_SHA__</code></div>
     </div>
   </header>
   <div id="mobile-menu-backdrop" class="mobile-menu-backdrop hidden"></div>
 
   <!-- Kid-friendly Planet Info Card -->
   <aside id="info-card" class="info-card hidden" aria-live="polite">
+    <button id="btn-collapse-card" class="collapse-card-btn" type="button" aria-label="설명 접기" title="설명 숨기기">▾</button>
     <button id="btn-close-card" class="close-btn" aria-label="닫기">✕</button>
     <div class="card-header">
       <span id="card-emoji" class="card-emoji">🌍</span>
@@ -144,6 +145,7 @@
       <div id="card-moons-list" class="card-moons-list"></div>
     </div>
   </aside>
+  <button id="btn-show-info-card" class="bottom-peek-btn above-dock hidden" type="button">▲ 설명 보기</button>
 
   <!-- Helper hint for real scale mode -->
   <div id="scale-hint" class="scale-hint hidden">
@@ -189,6 +191,7 @@
     <div class="event-banner-top">
       <strong id="event-title">🌑 개기일식 체험</strong>
       <div class="event-banner-actions">
+        <button id="btn-collapse-event" class="event-exit-btn" type="button" title="설명 숨기기">▾ 접기</button>
         <button id="btn-event-viewpoint" class="event-view-btn">🌍 지구 시점</button>
         <button id="btn-exit-event" class="event-exit-btn">✕ 끝내기</button>
       </div>
@@ -203,6 +206,7 @@
       <div id="event-progress-bar" class="event-progress-bar"></div>
     </div>
   </div>
+  <button id="btn-show-event-banner" class="bottom-peek-btn above-dock hidden" type="button">▲ 체험 설명 보기</button>
 
   <!-- Screen-edge Camera Arrows for Day/Night Earth View -->
   <div id="event-cam-pad" class="event-cam-pad hidden" aria-label="시선 방향 조절">
@@ -217,6 +221,6 @@
     <div id="planet-buttons" class="planet-buttons"></div>
   </nav>
 
-  <script type="module" src="src/main.js?v=53"></script>
+  <script type="module" src="src/main.js?v=54"></script>
 </body>
 </html>
