@@ -774,6 +774,23 @@ const REAL_PLANET_TEX_FILES = {
   neptune: 'neptunemap.jpg'
 };
 const realPlanetTexCache = new Map();
+const COUNTRY_ISO_NUMERIC = {
+  kr: '410', jp: '392', cn: '156', tw: '158', mn: '496', vn: '704', th: '764', ph: '608',
+  id: '360', my: '458', sg: '702', in: '356', np: '524', pk: '586', kz: '398', uz: '860',
+  ae: '784', sa: '682', tr: '792', il: '376', gb: '826', fr: '250', de: '276', it: '380',
+  es: '724', pt: '620', nl: '528', be: '056', ch: '756', at: '040', pl: '616', cz: '203',
+  gr: '300', se: '752', no: '578', fi: '246', dk: '208', is: '352', ie: '372', ua: '804',
+  ru: '643', us: '840', ca: '124', mx: '484', cu: '192', br: '076', ar: '032', cl: '152',
+  pe: '604', co: '170', ec: '218', eg: '818', ma: '504', ng: '566', ke: '404', et: '231',
+  za: '710', mg: '450', au: '036', nz: '554', fj: '242'
+};
+let worldAtlasFeaturesPromise = null;
+let worldAtlasFeatures = null;
+let selectedTerritoryCountryId = null;
+let territoryCanvas = null;
+let territoryCtx = null;
+let territoryTex = null;
+let globeTerritoryMesh = null;
 let inspectTexLoader = null;
 let standaloneGlobeRoot = null;
 let globeTiltGroup = null;
@@ -937,6 +954,24 @@ function initStandaloneGlobe() {
   eqRing.rotation.x = Math.PI / 2;
   globeAxisGroup.add(eqRing);
 
+  // Country territory highlight overlay sphere
+  territoryCanvas = document.createElement('canvas');
+  territoryCanvas.width = 2048;
+  territoryCanvas.height = 1024;
+  territoryCtx = territoryCanvas.getContext('2d');
+  territoryTex = new THREE.CanvasTexture(territoryCanvas);
+  territoryTex.colorSpace = THREE.SRGBColorSpace;
+  globeTerritoryMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(GLOBE_RADIUS * 1.004, 96, 96),
+    new THREE.MeshBasicMaterial({
+      map: territoryTex,
+      transparent: true,
+      depthWrite: false
+    })
+  );
+  globeTerritoryMesh.visible = false;
+  globeSphere.add(globeTerritoryMesh);
+
   // Country pins attached to globeSphere
   globePinsGroup = new THREE.Group();
   globeSphere.add(globePinsGroup);
@@ -985,6 +1020,7 @@ function initStandaloneGlobe() {
       const details = GLOBE_COUNTRY_DETAILS[c.id];
       globeDescEl.textContent = `${c.emoji} ${c.name} — ${details ? details.desc : getCountrySkyHint(c)}`;
       if (globeCityMarker) globeCityMarker.visible = false;
+      highlightCountryTerritory(c.id);
 
       if (globeCitiesEl) {
         globeCitiesEl.innerHTML = '';
@@ -1132,6 +1168,109 @@ function getOrLoadRealPlanetTexture(bodyId, targetMat, fallbackTex) {
   return tex;
 }
 
+function loadWorldAtlas() {
+  if (worldAtlasFeatures) return Promise.resolve(worldAtlasFeatures);
+  if (worldAtlasFeaturesPromise) return worldAtlasFeaturesPromise;
+
+  worldAtlasFeaturesPromise = Promise.all([
+    fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json').then((r) => r.json()),
+    import('https://cdn.jsdelivr.net/npm/topojson-client@3/+esm')
+  ])
+    .then(([topology, topojson]) => {
+      const geo = topojson.feature(topology, topology.objects.countries);
+      worldAtlasFeatures = new Map();
+      for (const f of geo.features) {
+        if (f.id != null) {
+          worldAtlasFeatures.set(String(f.id).padStart(3, '0'), f);
+        }
+      }
+      if (selectedTerritoryCountryId && state.earthGlobeMode && state.inspectBodyId === 'earth') {
+        drawCountryTerritory(selectedTerritoryCountryId);
+      }
+      return worldAtlasFeatures;
+    })
+    .catch(() => null);
+
+  return worldAtlasFeaturesPromise;
+}
+
+function clearCountryTerritory() {
+  selectedTerritoryCountryId = null;
+  if (territoryCtx && territoryCanvas) {
+    territoryCtx.clearRect(0, 0, territoryCanvas.width, territoryCanvas.height);
+    if (territoryTex) territoryTex.needsUpdate = true;
+  }
+  if (globeTerritoryMesh) globeTerritoryMesh.visible = false;
+}
+
+function drawGeoRing(ctx, ring, W, H, shiftX = 0) {
+  let prevLon = ring[0][0];
+  for (let i = 0; i < ring.length; i++) {
+    let lon = ring[i][0];
+    const lat = ring[i][1];
+    while (lon - prevLon > 180) lon -= 360;
+    while (lon - prevLon < -180) lon += 360;
+    prevLon = lon;
+    const x = ((lon + 180) / 360) * W + shiftX;
+    const y = ((90 - lat) / 180) * H;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
+
+function drawCountryTerritory(countryId) {
+  if (!territoryCtx || !territoryCanvas || !worldAtlasFeatures) return;
+  const isoNum = COUNTRY_ISO_NUMERIC[countryId];
+  const feature = isoNum ? worldAtlasFeatures.get(isoNum) : null;
+  const W = territoryCanvas.width;
+  const H = territoryCanvas.height;
+  territoryCtx.clearRect(0, 0, W, H);
+
+  if (!feature || !feature.geometry) {
+    if (territoryTex) territoryTex.needsUpdate = true;
+    if (globeTerritoryMesh) globeTerritoryMesh.visible = false;
+    return;
+  }
+
+  const polys =
+    feature.geometry.type === 'Polygon'
+      ? [feature.geometry.coordinates]
+      : feature.geometry.type === 'MultiPolygon'
+        ? feature.geometry.coordinates
+        : [];
+
+  territoryCtx.save();
+  territoryCtx.fillStyle = 'rgba(255, 209, 102, 0.44)';
+  territoryCtx.strokeStyle = 'rgba(255, 240, 150, 0.96)';
+  territoryCtx.lineWidth = 2.8;
+  territoryCtx.lineJoin = 'round';
+
+  for (const poly of polys) {
+    for (const shiftX of [0, -W, W]) {
+      territoryCtx.beginPath();
+      for (const ring of poly) {
+        if (ring.length > 0) drawGeoRing(territoryCtx, ring, W, H, shiftX);
+      }
+      territoryCtx.fill('evenodd');
+      territoryCtx.stroke();
+    }
+  }
+  territoryCtx.restore();
+
+  if (territoryTex) territoryTex.needsUpdate = true;
+  if (globeTerritoryMesh) globeTerritoryMesh.visible = true;
+}
+
+function highlightCountryTerritory(countryId) {
+  selectedTerritoryCountryId = countryId;
+  if (worldAtlasFeatures) {
+    drawCountryTerritory(countryId);
+  } else {
+    loadWorldAtlas();
+  }
+}
+
 function enterEarthGlobeMode(bodyId = 'earth') {
   initStandaloneGlobe();
   if (state.earthSkyMode) exitEarthSkyView();
@@ -1215,8 +1354,11 @@ function enterEarthGlobeMode(bodyId = 'earth') {
 
   if (isEarth) {
     clearLandmarkPins();
+    clearCountryTerritory();
+    loadWorldAtlas();
     setGlobePinLabelsVisible(true);
   } else {
+    clearCountryTerritory();
     setGlobePinLabelsVisible(false);
     buildLandmarkPins(bodyId, bodyData.emoji);
   }
@@ -1264,6 +1406,7 @@ function exitEarthGlobeMode() {
 
   if (standaloneGlobeRoot) standaloneGlobeRoot.visible = false;
   if (globeCityMarker) globeCityMarker.visible = false;
+  clearCountryTerritory();
   setGlobePinLabelsVisible(false);
   clearLandmarkPins();
   setSolarSystemVisible(true);
