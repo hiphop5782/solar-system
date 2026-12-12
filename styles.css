@@ -817,6 +817,40 @@ body:-webkit-full-screen {
   color: var(--accent);
 }
 
+.moon-phases-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.moon-phases-bar.hidden {
+  display: none;
+}
+
+.moon-phase-btn {
+  border: 1px solid rgba(147, 197, 253, 0.35);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
+  font-family: 'Jua', sans-serif;
+  font-size: 12px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.12s;
+}
+
+.moon-phase-btn:hover {
+  background: rgba(255, 209, 102, 0.18);
+  transform: translateY(-1px);
+}
+
+.moon-phase-btn.active {
+  background: linear-gradient(135deg, #ffd166, #f4a261);
+  border-color: #ffd166;
+  color: #161822;
+}
+
 .country-flag-btn {
   padding: 3px;
   border-radius: 6px;
