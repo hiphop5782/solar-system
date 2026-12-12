@@ -139,7 +139,8 @@ export function createSpaceEventsController({
   const descEl = document.getElementById('event-desc');
   const progressWrap = document.getElementById('event-progress-wrap');
   const progressBar = document.getElementById('event-progress-bar');
-  const viewpointBtn = document.getElementById('btn-event-viewpoint');
+  const viewEarthBtn = document.getElementById('btn-event-view-earth');
+  const viewSpaceBtn = document.getElementById('btn-event-view-space');
   const btnCollapseEvent = document.getElementById('btn-collapse-event');
   const btnShowEventBanner = document.getElementById('btn-show-event-banner');
   const playPauseBtnEl = document.getElementById('btn-play-pause');
@@ -688,8 +689,8 @@ export function createSpaceEventsController({
     earthViewpoint = enabled;
     setEarthVisibility(!enabled);
     setOrbitsVisibility(!enabled);
-    viewpointBtn.classList.toggle('active', enabled);
-    viewpointBtn.textContent = enabled ? '🚀 우주 시점' : '🌍 지구 시점';
+    viewEarthBtn?.classList.toggle('active', enabled);
+    viewSpaceBtn?.classList.toggle('active', !enabled);
     if (enabled) {
       applyEarthViewCamera();
     } else {
@@ -750,8 +751,8 @@ export function createSpaceEventsController({
     controls.maxPolarAngle = Math.PI;
     controls.enableZoom = true;
     controls.enablePan = true;
-    viewpointBtn.classList.remove('active');
-    viewpointBtn.textContent = '🌍 지구 시점';
+    viewEarthBtn?.classList.remove('active');
+    viewSpaceBtn?.classList.add('active');
     personMarker.visible = false;
     horizonGroup.visible = false;
     compassLabels.forEach((l) => (l.visible = false));
