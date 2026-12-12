@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=61';
-import { CONSTELLATIONS } from './data/constellations.js?v=61';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=61';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS } from './data/landmarks.js?v=61';
-import { createSpaceEventsController } from './events.js?v=61';
+import { CELESTIAL_BODIES } from './data/planets.js?v=62';
+import { CONSTELLATIONS } from './data/constellations.js?v=62';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=62';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS } from './data/landmarks.js?v=62';
+import { createSpaceEventsController } from './events.js?v=62';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -767,7 +767,7 @@ const btnGlobeAxis = document.getElementById('btn-globe-axis');
 
 const GLOBE_RADIUS = 3.0;
 const GLOBE_TEX_BASE = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/planets/';
-const EARTH_TOPO_URL = 'https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-topology.png';
+const EARTH_TOPO_URL = './src/assets/earth-bathymetry.jpg?v=62';
 const THREEX_TEX_BASE = 'https://cdn.jsdelivr.net/gh/jeromeetienne/threex.planets@master/images/';
 const REAL_PLANET_TEX_FILES = {
   sun: 'sunmap.jpg',
@@ -1617,12 +1617,29 @@ function getOrCreateDryEarthTexture() {
 
       if (waterMask > 95) {
         if (topo) {
-          // Real ETOPO bathymetry: 0 = deepest trenches, ~128 = sea level
-          const elev = Math.min(1, Math.max(0, topo[idx] / 132));
-          // Deep trenches (#362b25) -> abyssal (#6e5640) -> mid-ocean ridges (#9f7d58) -> shelves (#cbb089)
-          px[idx] = Math.round(54 + elev * 150);
-          px[idx + 1] = Math.round(43 + elev * 133);
-          px[idx + 2] = Math.round(37 + elev * 100);
+          // Real global bathymetry: ~18 = deepest trenches, ~146 = sea level
+          const elev = Math.min(1, Math.max(0, (topo[idx] - 18) / 128));
+          // Deep trenches (#3a2e28) -> abyssal (#6a564a) -> ridges (#a88c72) -> shelves (#e0c2a0)
+          let dr, dg, db;
+          if (elev < 0.35) {
+            const t = elev / 0.35;
+            dr = 58 + t * 48;
+            dg = 46 + t * 40;
+            db = 40 + t * 34;
+          } else if (elev < 0.7) {
+            const t = (elev - 0.35) / 0.35;
+            dr = 106 + t * 62;
+            dg = 86 + t * 54;
+            db = 74 + t * 40;
+          } else {
+            const t = (elev - 0.7) / 0.3;
+            dr = 168 + t * 56;
+            dg = 140 + t * 54;
+            db = 114 + t * 46;
+          }
+          px[idx] = Math.round(dr);
+          px[idx + 1] = Math.round(dg);
+          px[idx + 2] = Math.round(db);
         } else {
           const shelf = Math.min(1, Math.max(0, (b - 45) / 140));
           const ridge = Math.sin(x * 0.045 + Math.cos(y * 0.06) * 2.2) * 10 + Math.cos(ny + x * 0.02) * 8;
@@ -1665,6 +1682,10 @@ function applyEarthWaterState() {
     earthGlobeMat.bumpScale = 0;
     earthGlobeMat.specular.setHex(0x5588bb);
     earthGlobeMat.shininess = 28;
+    if (globeFillLight) {
+      globeFillLight.color.setHex(0x93c5fd);
+      globeFillLight.intensity = 0.55;
+    }
     globeClouds.visible = state.globeShowClouds;
     globeAtmo.material.color.setHex(0x60a5fa);
     globeAtmo.material.opacity = 0.22;
@@ -1681,13 +1702,17 @@ function applyEarthWaterState() {
     earthGlobeMat.specularMap = null;
     if (topoMap) {
       earthGlobeMat.displacementMap = topoMap;
-      earthGlobeMat.displacementScale = 0.22;
-      earthGlobeMat.displacementBias = -0.1;
+      earthGlobeMat.displacementScale = 0.28;
+      earthGlobeMat.displacementBias = -0.16;
       earthGlobeMat.bumpMap = topoMap;
-      earthGlobeMat.bumpScale = 0.08;
+      earthGlobeMat.bumpScale = 0.14;
     }
     earthGlobeMat.specular.setHex(0x111111);
     earthGlobeMat.shininess = 2;
+    if (globeFillLight) {
+      globeFillLight.color.setHex(0xffe8c8);
+      globeFillLight.intensity = 1.05;
+    }
     globeClouds.visible = false;
     globeAtmo.visible = false;
     if (oceanPinsGroup) oceanPinsGroup.visible = true;
