@@ -243,7 +243,7 @@ export const COUNTRIES = [
   },
   {
     id: 'no',
-    name: '북극권 (노르웨이)',
+    name: '노르웨이 (트롬쇠)',
     emoji: '🇳🇴',
     lat: 69.6,
     lon: 19.0,

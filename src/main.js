@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=60';
-import { CONSTELLATIONS } from './data/constellations.js?v=60';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=60';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS } from './data/landmarks.js?v=60';
-import { createSpaceEventsController } from './events.js?v=60';
+import { CELESTIAL_BODIES } from './data/planets.js?v=61';
+import { CONSTELLATIONS } from './data/constellations.js?v=61';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=61';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS } from './data/landmarks.js?v=61';
+import { createSpaceEventsController } from './events.js?v=61';
 import {
   createSunTexture,
   createSunGlowTexture,
