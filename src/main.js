@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=47';
-import { CONSTELLATIONS } from './data/constellations.js?v=47';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=47';
-import { BODY_LANDMARKS } from './data/landmarks.js?v=47';
-import { createSpaceEventsController } from './events.js?v=47';
+import { CELESTIAL_BODIES } from './data/planets.js?v=48';
+import { CONSTELLATIONS } from './data/constellations.js?v=48';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=48';
+import { BODY_LANDMARKS } from './data/landmarks.js?v=48';
+import { createSpaceEventsController } from './events.js?v=48';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -32,6 +32,9 @@ const state = {
   earthSkyMode: false,
   earthGlobeMode: false,
   inspectBodyId: 'earth',
+  inspectCountryId: null,
+  inspectCityName: null,
+  inspectLandmarkIdx: null,
   globeAutoSpin: false,
   globeShowClouds: true,
   globeShowAxis: true,
@@ -1007,6 +1010,8 @@ function initStandaloneGlobe() {
 
     pinBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      state.inspectCountryId = c.id;
+      state.inspectCityName = null;
       const details = GLOBE_COUNTRY_DETAILS[c.id];
       globeDescEl.textContent = `${c.emoji} ${c.name} — ${details ? details.desc : getCountrySkyHint(c)}`;
       if (globeCityMarker) globeCityMarker.visible = false;
@@ -1019,8 +1024,10 @@ function initStandaloneGlobe() {
             const cBtn = document.createElement('button');
             cBtn.type = 'button';
             cBtn.className = 'globe-city-btn';
+            cBtn.dataset.city = city.name;
             cBtn.textContent = `📍 ${city.name}`;
             cBtn.addEventListener('click', () => {
+              state.inspectCityName = city.name;
               globeCitiesEl.querySelectorAll('.globe-city-btn').forEach((b) => b.classList.remove('active'));
               cBtn.classList.add('active');
               globeDescEl.textContent = `${c.emoji} ${city.name} — ${city.desc}`;
@@ -1063,6 +1070,8 @@ function initStandaloneGlobe() {
     labelObj.visible = false;
     globePinsGroup.add(labelObj);
     dot.userData.labelObj = labelObj;
+    dot.userData.countryId = c.id;
+    dot.userData.pinBtn = pinBtn;
   }
 }
 
@@ -1132,7 +1141,7 @@ function buildLandmarkPins(bodyId, bodyEmoji) {
   const dotGeo = new THREE.SphereGeometry(0.042, 10, 10);
   const dotMat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
 
-  for (const lm of info.landmarks) {
+  info.landmarks.forEach((lm, lmIdx) => {
     const lat = THREE.MathUtils.degToRad(lm.lat);
     const lon = THREE.MathUtils.degToRad(lm.lon);
     const r = GLOBE_RADIUS * 1.012;
@@ -1150,6 +1159,7 @@ function buildLandmarkPins(bodyId, bodyEmoji) {
     pinBtn.textContent = `${lm.emoji} ${lm.name}`;
     pinBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      state.inspectLandmarkIdx = lmIdx;
       globeDescEl.textContent = `${bodyEmoji} ${lm.name} — ${lm.desc}`;
       highlightLandmarkRegion(lm.lat, lm.lon, lm.radiusDeg || 16);
       const pinWorld = new THREE.Vector3();
@@ -1165,7 +1175,9 @@ function buildLandmarkPins(bodyId, bodyEmoji) {
     labelObj.position.set(x * 1.05, y * 1.05, z * 1.05);
     landmarkPinsGroup.add(labelObj);
     dot.userData.labelObj = labelObj;
-  }
+    dot.userData.lmIdx = lmIdx;
+    dot.userData.pinBtn = pinBtn;
+  });
   landmarkPinsGroup.visible = true;
 }
 
@@ -1316,6 +1328,9 @@ function enterEarthGlobeMode(bodyId = 'earth') {
 
   state.earthGlobeMode = true;
   state.inspectBodyId = bodyId;
+  state.inspectCountryId = null;
+  state.inspectCityName = null;
+  state.inspectLandmarkIdx = null;
   state.selectedId = null;
   hasPrevTarget = false;
   updateSelectedUI(null);
@@ -1846,6 +1861,168 @@ document.getElementById('btn-exit-event').addEventListener('click', () => {
 document.getElementById('btn-event-viewpoint').addEventListener('click', () => {
   eventsController.toggleEarthViewpoint();
 });
+
+// --- Share Current View via URL Query Parameters ---
+function buildShareUrl() {
+  const params = new URLSearchParams();
+  if (state.scaleMode !== 'kid') params.set('scale', state.scaleMode);
+  if (state.realTimeMode) {
+    params.set('speed', 'realtime');
+  } else if (state.speedMultiplier !== 0.1) {
+    params.set('speed', String(state.speedMultiplier));
+  }
+  if (!state.isPlaying) params.set('play', '0');
+  if (!state.showOrbits) params.set('orbits', '0');
+  if (!state.showLabels) params.set('labels', '0');
+  if (!state.showConstellations) params.set('constellations', '0');
+
+  if (state.earthGlobeMode) {
+    params.set('mode', 'inspect');
+    params.set('body', state.inspectBodyId || 'earth');
+    if (state.inspectCountryId) params.set('country', state.inspectCountryId);
+    if (state.inspectCityName) params.set('city', state.inspectCityName);
+    if (state.inspectLandmarkIdx != null) params.set('lm', String(state.inspectLandmarkIdx));
+    if (!state.globeShowClouds) params.set('clouds', '0');
+    if (!state.globeShowAxis) params.set('axis', '0');
+    if (state.globeAutoSpin) params.set('spin', '1');
+  } else if (state.earthSkyMode) {
+    params.set('mode', 'sky');
+    if (state.selectedConstellationId) params.set('const', state.selectedConstellationId);
+    if (activeSkyCountryId && activeSkyCountryId !== 'kr') params.set('skyCountry', activeSkyCountryId);
+  } else if (eventsController.isActive()) {
+    const ev = eventsController.getShareState();
+    params.set('mode', 'event');
+    params.set('ev', ev.activeEvent);
+    if (!ev.earthViewpoint) params.set('evView', '0');
+    if (ev.activeEvent === 'day-night' && ev.countryId !== 'kr') params.set('evCountry', ev.countryId);
+  } else if (state.selectedId) {
+    params.set('sel', state.selectedId);
+  }
+
+  const r3 = (v) => Math.round(v * 1000) / 1000;
+  params.set('cam', [r3(camera.position.x), r3(camera.position.y), r3(camera.position.z)].join(','));
+  params.set('tgt', [r3(controls.target.x), r3(controls.target.y), r3(controls.target.z)].join(','));
+
+  return `${window.location.origin}${window.location.pathname}?${params.toString()}`;
+}
+
+const btnShareView = document.getElementById('btn-share-view');
+btnShareView?.addEventListener('click', async () => {
+  const url = buildShareUrl();
+  window.history.replaceState(null, '', url);
+  try {
+    await navigator.clipboard.writeText(url);
+    const prev = btnShareView.textContent;
+    btnShareView.textContent = '✅ 복사됨!';
+    setTimeout(() => {
+      btnShareView.textContent = prev;
+    }, 1800);
+  } catch {
+    window.prompt('아래 링크를 복사해서 공유하세요:', url);
+  }
+});
+
+function applyShareParamsFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  if ([...params.keys()].length === 0) return;
+
+  const scale = params.get('scale');
+  if (scale === 'real' || scale === 'kid') {
+    applyScaleMode(scale);
+  }
+
+  if (params.get('orbits') === '0') btnOrbits.click();
+  if (params.get('labels') === '0') btnLabels.click();
+  if (params.get('constellations') === '0') btnConstellations.click();
+
+  const speed = params.get('speed');
+  if (speed) {
+    const speedBtn = document.querySelector(`.speed-btn[data-speed="${speed}"]`);
+    if (speedBtn) {
+      speedBtn.click();
+    } else if (!Number.isNaN(Number(speed))) {
+      state.realTimeMode = false;
+      state.speedMultiplier = Number(speed);
+    }
+  }
+
+  const mode = params.get('mode');
+  if (mode === 'inspect') {
+    const body = params.get('body') || 'earth';
+    if (params.get('clouds') === '0') {
+      state.globeShowClouds = false;
+      btnGlobeClouds?.classList.remove('active');
+    }
+    if (params.get('axis') === '0') {
+      state.globeShowAxis = false;
+      btnGlobeAxis?.classList.remove('active');
+    }
+    if (params.get('spin') === '1') {
+      state.globeAutoSpin = true;
+      btnGlobeSpin?.classList.add('active');
+    }
+    enterEarthGlobeMode(body);
+
+    const countryId = params.get('country');
+    if (body === 'earth' && countryId && globePinsGroup) {
+      const dot = globePinsGroup.children.find((ch) => ch.userData?.countryId === countryId);
+      dot?.userData?.pinBtn?.click();
+      const cityName = params.get('city');
+      if (cityName && globeCitiesEl) {
+        const cBtn = [...globeCitiesEl.querySelectorAll('.globe-city-btn')].find(
+          (b) => b.dataset.city === cityName
+        );
+        cBtn?.click();
+      }
+    }
+
+    const lmParam = params.get('lm');
+    if (body !== 'earth' && lmParam != null && landmarkPinsGroup) {
+      const lmIdx = Number(lmParam);
+      const dot = landmarkPinsGroup.children.find((ch) => ch.userData?.lmIdx === lmIdx);
+      dot?.userData?.pinBtn?.click();
+    }
+  } else if (mode === 'sky') {
+    const cId = params.get('const') || 'big-dipper';
+    enterEarthSkyView(cId);
+    const skyCountry = params.get('skyCountry');
+    if (skyCountry) selectSkyCountry(skyCountry);
+  } else if (mode === 'event') {
+    const ev = params.get('ev');
+    if (ev) {
+      eventsController.startEvent(ev);
+      const evCountry = params.get('evCountry');
+      if (ev === 'day-night' && evCountry) {
+        eventsController.selectCountryById(evCountry);
+      }
+      if (params.get('evView') === '0') {
+        eventsController.setEarthViewpoint(false);
+      }
+    }
+  } else if (params.get('sel')) {
+    const sel = params.get('sel');
+    if (bodyEntries.has(sel)) selectBody(sel);
+  }
+
+  if (params.get('play') === '0') {
+    state.isPlaying = false;
+    btnPlayPause.textContent = '▶️ 재생';
+  }
+
+  const camRaw = params.get('cam');
+  const tgtRaw = params.get('tgt');
+  if (camRaw && tgtRaw) {
+    const cArr = camRaw.split(',').map(Number);
+    const tArr = tgtRaw.split(',').map(Number);
+    if (cArr.length === 3 && tArr.length === 3 && [...cArr, ...tArr].every(Number.isFinite)) {
+      camera.position.set(cArr[0], cArr[1], cArr[2]);
+      controls.target.set(tArr[0], tArr[1], tArr[2]);
+      controls.update();
+    }
+  }
+}
+
+applyShareParamsFromUrl();
 
 const clock = new THREE.Clock();
 const currentTargetPos = new THREE.Vector3();
