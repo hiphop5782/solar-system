@@ -1480,6 +1480,21 @@ export function createSpaceEventsController({
     startEvent,
     exitEvent,
     toggleEarthViewpoint,
+    setEarthViewpoint,
+    selectCountryById: (id) => {
+      const c = COUNTRIES.find((item) => item.id === id);
+      if (c) {
+        positionPersonForCountry(c);
+        if (activeEvent === 'day-night' && earthViewpoint) {
+          applyEarthViewCamera();
+        }
+      }
+    },
+    getShareState: () => ({
+      activeEvent,
+      earthViewpoint,
+      countryId: activeCountry?.id || 'kr'
+    }),
     update,
     isActive: () => Boolean(activeEvent)
   };
