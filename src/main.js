@@ -5,7 +5,7 @@ import { CELESTIAL_BODIES } from './data/planets.js?v=53';
 import { CONSTELLATIONS } from './data/constellations.js?v=53';
 import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=53';
 import { BODY_LANDMARKS } from './data/landmarks.js?v=53';
-import { createSpaceEventsController } from './events.js?v=56';
+import { createSpaceEventsController } from './events.js?v=57';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -2123,8 +2123,24 @@ function applyShareParamsFromUrl() {
     const cArr = camRaw.split(',').map(Number);
     const tArr = tgtRaw.split(',').map(Number);
     if (cArr.length === 3 && tArr.length === 3 && [...cArr, ...tArr].every(Number.isFinite)) {
-      camera.position.set(cArr[0], cArr[1], cArr[2]);
-      controls.target.set(tArr[0], tArr[1], tArr[2]);
+      if (!mode && params.get('sel') && bodyEntries.has(params.get('sel'))) {
+        const bodyPos = getBodyWorldPos(params.get('sel'));
+        const offset = new THREE.Vector3(cArr[0] - tArr[0], cArr[1] - tArr[1], cArr[2] - tArr[2]);
+        controls.target.copy(bodyPos);
+        camera.position.copy(bodyPos).add(offset);
+        prevTargetPos.copy(bodyPos);
+        hasPrevTarget = true;
+      } else if (mode === 'sky') {
+        const earthPos = getBodyWorldPos('earth');
+        const lookOffset = new THREE.Vector3(tArr[0] - cArr[0], tArr[1] - cArr[1], tArr[2] - cArr[2]);
+        camera.position.copy(earthPos);
+        controls.target.copy(earthPos).add(lookOffset);
+        prevTargetPos.copy(earthPos);
+        hasPrevTarget = true;
+      } else if (mode !== 'event') {
+        camera.position.set(cArr[0], cArr[1], cArr[2]);
+        controls.target.set(tArr[0], tArr[1], tArr[2]);
+      }
       controls.update();
     }
   }
