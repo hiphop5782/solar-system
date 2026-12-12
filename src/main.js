@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=63';
-import { CONSTELLATIONS } from './data/constellations.js?v=63';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=63';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS } from './data/landmarks.js?v=63';
-import { createSpaceEventsController } from './events.js?v=63';
+import { CELESTIAL_BODIES } from './data/planets.js?v=64';
+import { CONSTELLATIONS } from './data/constellations.js?v=64';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=64';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES } from './data/landmarks.js?v=64';
+import { createSpaceEventsController } from './events.js?v=64';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -39,6 +39,8 @@ const state = {
   globeShowClouds: true,
   globeShowWater: true,
   globeShowAxis: true,
+  globeShowTyphoons: false,
+  activeTyphoonId: 'typhoon',
   selectedId: null,
   selectedConstellationId: null
 };
@@ -761,9 +763,11 @@ btnCollapseGlobe?.addEventListener('click', () => setGlobePanelCollapsed(true));
 btnShowGlobePanel?.addEventListener('click', () => setGlobePanelCollapsed(false));
 btnCollapseSky?.addEventListener('click', () => setSkyPanelCollapsed(true));
 btnShowSkyPanel?.addEventListener('click', () => setSkyPanelCollapsed(false));
+const globeTyphoonsEl = document.getElementById('globe-typhoons');
 const btnGlobeClouds = document.getElementById('btn-globe-clouds');
 const btnGlobeWater = document.getElementById('btn-globe-water');
 const btnGlobeAxis = document.getElementById('btn-globe-axis');
+const btnGlobeTyphoon = document.getElementById('btn-globe-typhoon');
 
 const GLOBE_RADIUS = 3.0;
 const GLOBE_TEX_BASE = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/planets/';
@@ -806,6 +810,9 @@ let earthSpecularMap = null;
 let earthTopoMap = null;
 let dryEarthTexture = null;
 let oceanPinsGroup = null;
+let typhoonGroup = null;
+const typhoonEntries = new Map();
+let typhoonPhase = 0;
 let moonGlobeMat = null;
 let sunGlobeMat = null;
 let planetGlobeMat = null;
@@ -1036,6 +1043,8 @@ function initStandaloneGlobe() {
   );
   globeCityMarker.visible = false;
   globeSphere.add(globeCityMarker);
+
+  initTyphoonOverlays();
 
   const pinDotGeo = new THREE.SphereGeometry(0.036, 10, 10);
   const pinDotMat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
@@ -1418,12 +1427,14 @@ function enterEarthGlobeMode(bodyId = 'earth') {
     applyEarthWaterState();
     btnGlobeClouds?.classList.remove('hidden');
     btnGlobeWater?.classList.remove('hidden');
+    btnGlobeTyphoon?.classList.remove('hidden');
   } else if (bodyId === 'moon') {
     globeSphere.material = moonGlobeMat;
     globeClouds.visible = false;
     globeAtmo.visible = false;
     btnGlobeClouds?.classList.add('hidden');
     btnGlobeWater?.classList.add('hidden');
+    btnGlobeTyphoon?.classList.add('hidden');
   } else if (bodyId === 'sun') {
     const sunReal = getOrLoadRealPlanetTexture('sun', sunGlobeMat, createSunTexture());
     sunGlobeMat.map = sunReal;
@@ -1435,6 +1446,7 @@ function enterEarthGlobeMode(bodyId = 'earth') {
     globeAtmo.visible = true;
     btnGlobeClouds?.classList.add('hidden');
     btnGlobeWater?.classList.add('hidden');
+    btnGlobeTyphoon?.classList.add('hidden');
   } else {
     const fallbackTex = targetEntry.mesh?.material?.map || getTextureForBody(bodyId);
     planetGlobeMat.map = getOrLoadRealPlanetTexture(bodyId, planetGlobeMat, fallbackTex);
@@ -1448,6 +1460,12 @@ function enterEarthGlobeMode(bodyId = 'earth') {
     }
     btnGlobeClouds?.classList.add('hidden');
     btnGlobeWater?.classList.add('hidden');
+    btnGlobeTyphoon?.classList.add('hidden');
+  }
+  if (!isEarth && state.globeShowTyphoons) {
+    state.globeShowTyphoons = false;
+    btnGlobeTyphoon?.classList.remove('active');
+    applyTyphoonState(false);
   }
 
   if (bodyData.hasRings) {
@@ -1528,6 +1546,13 @@ function exitEarthGlobeMode() {
       if (ch.userData.labelObj) ch.userData.labelObj.visible = false;
     });
   }
+  if (typhoonGroup) {
+    typhoonGroup.visible = false;
+    for (const entry of typhoonEntries.values()) {
+      entry.labelObj.visible = false;
+    }
+  }
+  globeTyphoonsEl?.classList.add('hidden');
   clearCountryTerritory();
   setGlobePinLabelsVisible(false);
   clearLandmarkPins();
@@ -1758,6 +1783,272 @@ btnGlobeAxis?.addEventListener('click', () => {
   btnGlobeAxis.classList.toggle('active', state.globeShowAxis);
   if (globeAxisGroup && state.earthGlobeMode) {
     globeAxisGroup.visible = state.globeShowAxis;
+  }
+});
+
+function latLonToSphereVec(latDeg, lonDeg, radius) {
+  const lat = THREE.MathUtils.degToRad(latDeg);
+  const lon = THREE.MathUtils.degToRad(lonDeg);
+  return new THREE.Vector3(
+    radius * Math.cos(lat) * Math.cos(lon),
+    radius * Math.sin(lat),
+    -radius * Math.cos(lat) * Math.sin(lon)
+  );
+}
+
+function focusGlobeLatLon(latDeg, lonDeg) {
+  if (!globeSphere) return;
+  const localPos = latLonToSphereVec(latDeg, lonDeg, 1);
+  const worldPos = globeSphere.localToWorld(localPos.clone()).normalize();
+  const curDist = THREE.MathUtils.clamp(camera.position.length(), GLOBE_RADIUS * 1.45, GLOBE_RADIUS * 4.5);
+  controls.target.set(0, 0, 0);
+  camera.position.copy(worldPos.multiplyScalar(curDist));
+}
+
+function createCycloneVortexTexture(spinDir, colorHex) {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  const cx = size / 2;
+  const cy = size / 2;
+
+  // Soft warm core glow
+  const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, 112);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+  grad.addColorStop(0.14, 'rgba(255, 255, 255, 0.85)');
+  grad.addColorStop(0.42, `${colorHex}99`);
+  grad.addColorStop(0.8, `${colorHex}26`);
+  grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 112, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Spiral cloud rainbands matching hemisphere rotation direction
+  // Note: canvas Y is down, so to match 3D rotation.z (CCW when spinDir=+1),
+  // arms trail backward along -spinDir in canvas space.
+  ctx.lineCap = 'round';
+  for (let arm = 0; arm < 4; arm++) {
+    const baseAngle = (arm * Math.PI) / 2;
+    ctx.beginPath();
+    for (let step = 0; step <= 44; step++) {
+      const t = step / 44;
+      const r = 13 + t * 90;
+      const theta = baseAngle + spinDir * t * Math.PI * 1.65;
+      const px = cx + Math.cos(theta) * r;
+      const py = cy - Math.sin(theta) * r;
+      if (step === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.strokeStyle = arm % 2 === 0 ? 'rgba(255, 255, 255, 0.92)' : `${colorHex}cc`;
+    ctx.lineWidth = 7;
+    ctx.stroke();
+  }
+
+  // Clear eye of the storm
+  ctx.fillStyle = 'rgba(12, 24, 52, 0.72)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Outer rotation direction indicator arrows (CCW for North, CW for South)
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + Math.PI / 4;
+    const r = 108;
+    const ax = cx + Math.cos(a) * r;
+    const ay = cy - Math.sin(a) * r;
+    // Tangent angle in canvas (where +angle is CCW on screen because py = cy - sin)
+    const tang = a + (spinDir > 0 ? Math.PI / 2 : -Math.PI / 2);
+    const tx = Math.cos(tang);
+    const ty = -Math.sin(tang);
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.moveTo(ax + tx * 9, ay + ty * 9);
+    ctx.lineTo(ax - tx * 5 - ty * 6, ay - ty * 5 + tx * 6);
+    ctx.lineTo(ax - tx * 5 + ty * 6, ay - ty * 5 - tx * 6);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function initTyphoonOverlays() {
+  if (typhoonGroup || !globeSphere) return;
+  typhoonGroup = new THREE.Group();
+  typhoonGroup.visible = false;
+  globeSphere.add(typhoonGroup);
+
+  for (const c of TROPICAL_CYCLONES) {
+    const pts = c.path.map(([lat, lon]) => latLonToSphereVec(lat, lon, GLOBE_RADIUS * 1.022));
+    const curve = new THREE.CatmullRomCurve3(pts);
+
+    const lineGeo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(48));
+    const lineMat = new THREE.LineBasicMaterial({
+      color: c.color,
+      transparent: true,
+      opacity: 0.9
+    });
+    const trackLine = new THREE.Line(lineGeo, lineMat);
+    typhoonGroup.add(trackLine);
+
+    // Warm ocean genesis ring + rising warm air arrow at start point
+    const startPos = pts[0];
+    const normal = startPos.clone().normalize();
+    const genesisRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.055, 0.095, 24),
+      new THREE.MeshBasicMaterial({
+        color: 0xf97316,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false
+      })
+    );
+    genesisRing.position.copy(startPos);
+    genesisRing.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+    typhoonGroup.add(genesisRing);
+
+    const arrowGroup = new THREE.Group();
+    arrowGroup.position.copy(startPos);
+    arrowGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
+    const stem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.012, 0.012, 0.14, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfb923c })
+    );
+    stem.position.y = 0.07;
+    const head = new THREE.Mesh(
+      new THREE.ConeGeometry(0.032, 0.065, 10),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a })
+    );
+    head.position.y = 0.16;
+    arrowGroup.add(stem, head);
+    typhoonGroup.add(arrowGroup);
+
+    // Moving spiral vortex holder oriented tangent to Earth's surface
+    const vortexHolder = new THREE.Group();
+    const vortexMat = new THREE.MeshBasicMaterial({
+      map: createCycloneVortexTexture(c.spinDir, c.color),
+      transparent: true,
+      opacity: 0.95,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const vortexMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), vortexMat);
+    vortexHolder.add(vortexMesh);
+    typhoonGroup.add(vortexHolder);
+
+    const labelEl = document.createElement('button');
+    labelEl.type = 'button';
+    labelEl.className = 'globe-pin-label';
+    labelEl.style.borderColor = c.color;
+    labelEl.textContent = `${c.emoji} ${c.shortName} · ${c.spinDir > 0 ? '↺ 반시계' : '↻ 시계'}`;
+    labelEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectTropicalCyclone(c.id, true);
+    });
+    const labelObj = new CSS2DObject(labelEl);
+    labelObj.visible = false;
+    vortexHolder.add(labelObj);
+    labelObj.position.set(0, 0, 0.12);
+
+    typhoonEntries.set(c.id, {
+      data: c,
+      curve,
+      trackLine,
+      lineMat,
+      genesisRing,
+      arrowGroup,
+      vortexHolder,
+      vortexMesh,
+      vortexMat,
+      labelEl,
+      labelObj
+    });
+  }
+}
+
+function renderTyphoonButtons() {
+  if (!globeTyphoonsEl) return;
+  globeTyphoonsEl.innerHTML = '';
+  for (const c of TROPICAL_CYCLONES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `globe-city-btn${state.activeTyphoonId === c.id ? ' active' : ''}`;
+    btn.textContent = `${c.emoji} ${c.shortName}`;
+    btn.addEventListener('click', () => selectTropicalCyclone(c.id, true));
+    globeTyphoonsEl.appendChild(btn);
+  }
+  globeTyphoonsEl.classList.remove('hidden');
+}
+
+function selectTropicalCyclone(cycloneId, focusCamera = true) {
+  const c = TROPICAL_CYCLONES.find((item) => item.id === cycloneId) || TROPICAL_CYCLONES[0];
+  state.activeTyphoonId = c.id;
+  for (const [id, entry] of typhoonEntries) {
+    const isSelected = id === c.id;
+    entry.lineMat.opacity = isSelected ? 0.95 : 0.25;
+    entry.vortexMat.opacity = isSelected ? 0.96 : 0.42;
+    entry.vortexMesh.scale.setScalar(isSelected ? 1.15 : 0.72);
+    entry.genesisRing.visible = isSelected;
+    entry.arrowGroup.visible = isSelected;
+    entry.labelEl.style.opacity = isSelected ? '1' : '0.68';
+  }
+  renderTyphoonButtons();
+  if (globeTitleEl) globeTitleEl.textContent = `${c.emoji} ${c.name} · ${c.spinLabel}`;
+  if (globeDescEl) globeDescEl.textContent = c.desc;
+  setGlobePanelCollapsed(false);
+  if (focusCamera) focusGlobeLatLon(c.focusLat, c.focusLon);
+  scheduleUrlSync();
+}
+
+function applyTyphoonState(focusCamera = true) {
+  if (!typhoonGroup) return;
+  const active = state.earthGlobeMode && state.inspectBodyId === 'earth' && state.globeShowTyphoons;
+  typhoonGroup.visible = active;
+  if (active) {
+    if (!state.globeShowWater) {
+      state.globeShowWater = true;
+      btnGlobeWater?.classList.add('active');
+      applyEarthWaterState();
+    }
+    state.inspectCountryId = null;
+    if (globeCitiesEl) {
+      globeCitiesEl.innerHTML = '';
+      globeCitiesEl.classList.add('hidden');
+    }
+    if (globeCityMarker) globeCityMarker.visible = false;
+    clearCountryTerritory();
+    selectTropicalCyclone(state.activeTyphoonId || 'typhoon', focusCamera);
+  } else {
+    for (const entry of typhoonEntries.values()) {
+      entry.labelObj.visible = false;
+    }
+    globeTyphoonsEl?.classList.add('hidden');
+    if (state.earthGlobeMode && state.inspectBodyId === 'earth' && !state.inspectCountryId) {
+      if (globeTitleEl) globeTitleEl.textContent = '🌍 지구 자세히 보기';
+      if (globeDescEl) {
+        globeDescEl.textContent = state.globeShowWater
+          ? BODY_LANDMARKS.earth?.intro || '손가락이나 마우스로 지구를 빙글빙글 돌려보고, 나라 핀을 눌러보세요!'
+          : '🏜️ 지구에서 물이 모두 사라졌어요! 바다가 있던 곳은 거대한 사막과 깊은 골짜기로 변하고, 구름과 초록 숲도 사라졌어요.';
+      }
+    }
+  }
+}
+
+btnGlobeTyphoon?.addEventListener('click', () => {
+  state.globeShowTyphoons = !state.globeShowTyphoons;
+  btnGlobeTyphoon.classList.toggle('active', state.globeShowTyphoons);
+  if (state.earthGlobeMode && state.inspectBodyId === 'earth') {
+    applyTyphoonState(true);
+    scheduleUrlSync();
   }
 });
 
@@ -2220,6 +2511,7 @@ function buildShareUrl() {
     if (!state.globeShowWater) params.set('w', '0');
     if (!state.globeShowAxis) params.set('ax', '0');
     if (state.globeAutoSpin) params.set('sn', '1');
+    if (state.globeShowTyphoons) params.set('tp', state.activeTyphoonId || 'typhoon');
     if (globeSphere && Math.abs(globeSphere.rotation.y) > 0.005) {
       params.set('gr', String(r2(globeSphere.rotation.y)));
     }
@@ -2347,7 +2639,16 @@ function applyShareParamsFromUrl() {
       state.globeAutoSpin = true;
       btnGlobeSpin?.classList.add('active');
     }
+    const tp = params.get('tp');
+    if (tp && TROPICAL_CYCLONES.some((item) => item.id === tp)) {
+      state.globeShowTyphoons = true;
+      state.activeTyphoonId = tp;
+      btnGlobeTyphoon?.classList.add('active');
+    }
     enterEarthGlobeMode(body);
+    if (state.globeShowTyphoons && body === 'earth') {
+      applyTyphoonState(false);
+    }
     const grot = params.get('gr') ?? params.get('grot');
     if (grot != null && !Number.isNaN(Number(grot)) && globeSphere) {
       globeSphere.rotation.y = Number(grot);
@@ -2492,6 +2793,12 @@ function updateGlobePinVisibility() {
       }
     }
   }
+  if (typhoonGroup && typhoonGroup.visible) {
+    for (const entry of typhoonEntries.values()) {
+      entry.vortexHolder.getWorldPosition(tempPinWorldVec);
+      entry.labelObj.visible = tempPinWorldVec.normalize().dot(tempCamDirVec) > 0.12;
+    }
+  }
 }
 
 function animate() {
@@ -2566,6 +2873,18 @@ function animate() {
     }
     if (globeClouds && state.inspectBodyId === 'earth' && state.globeShowClouds) {
       globeClouds.rotation.y += dt * (state.globeAutoSpin ? 0.22 : 0.015);
+    }
+    if (typhoonGroup && typhoonGroup.visible) {
+      typhoonPhase = (typhoonPhase + dt * 0.16) % 1;
+      for (const entry of typhoonEntries.values()) {
+        const pos = entry.curve.getPointAt(typhoonPhase);
+        entry.vortexHolder.position.copy(pos);
+        entry.vortexHolder.quaternion.setFromUnitVectors(
+          new THREE.Vector3(0, 0, 1),
+          pos.clone().normalize()
+        );
+        entry.vortexMesh.rotation.z += dt * 2.4 * entry.data.spinDir;
+      }
     }
     updateGlobePinVisibility();
   }
