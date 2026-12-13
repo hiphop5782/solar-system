@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=67';
-import { CONSTELLATIONS } from './data/constellations.js?v=67';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=67';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES } from './data/landmarks.js?v=67';
-import { createSpaceEventsController } from './events.js?v=67';
+import { CELESTIAL_BODIES } from './data/planets.js?v=68';
+import { CONSTELLATIONS } from './data/constellations.js?v=68';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=68';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS } from './data/landmarks.js?v=68';
+import { createSpaceEventsController } from './events.js?v=68';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -41,6 +41,9 @@ const state = {
   globeShowAxis: true,
   globeShowTyphoons: false,
   activeTyphoonId: 'typhoon',
+  globeShowCurrents: false,
+  oceanCurrentFilter: 'all',
+  activeCurrentId: null,
   selectedId: null,
   selectedConstellationId: null
 };
@@ -765,10 +768,12 @@ btnCollapseSky?.addEventListener('click', () => setSkyPanelCollapsed(true));
 btnShowSkyPanel?.addEventListener('click', () => setSkyPanelCollapsed(false));
 const globeTyphoonsEl = document.getElementById('globe-typhoons');
 const globeTyphoonStagesEl = document.getElementById('globe-typhoon-stages');
+const globeCurrentsEl = document.getElementById('globe-currents');
 const btnGlobeClouds = document.getElementById('btn-globe-clouds');
 const btnGlobeWater = document.getElementById('btn-globe-water');
 const btnGlobeAxis = document.getElementById('btn-globe-axis');
 const btnGlobeTyphoon = document.getElementById('btn-globe-typhoon');
+const btnGlobeCurrents = document.getElementById('btn-globe-currents');
 
 const GLOBE_RADIUS = 3.0;
 const GLOBE_TEX_BASE = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/planets/';
@@ -814,6 +819,9 @@ let oceanPinsGroup = null;
 let typhoonGroup = null;
 const typhoonEntries = new Map();
 let typhoonPhase = 0;
+let currentGroup = null;
+const currentEntries = new Map();
+let currentPhase = 0;
 let moonGlobeMat = null;
 let sunGlobeMat = null;
 let planetGlobeMat = null;
@@ -1046,6 +1054,7 @@ function initStandaloneGlobe() {
   globeSphere.add(globeCityMarker);
 
   initTyphoonOverlays();
+  initOceanCurrentOverlays();
 
   const pinDotGeo = new THREE.SphereGeometry(0.036, 10, 10);
   const pinDotMat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
@@ -1429,6 +1438,7 @@ function enterEarthGlobeMode(bodyId = 'earth') {
     btnGlobeClouds?.classList.remove('hidden');
     btnGlobeWater?.classList.remove('hidden');
     btnGlobeTyphoon?.classList.remove('hidden');
+    btnGlobeCurrents?.classList.remove('hidden');
   } else if (bodyId === 'moon') {
     globeSphere.material = moonGlobeMat;
     globeClouds.visible = false;
@@ -1436,6 +1446,7 @@ function enterEarthGlobeMode(bodyId = 'earth') {
     btnGlobeClouds?.classList.add('hidden');
     btnGlobeWater?.classList.add('hidden');
     btnGlobeTyphoon?.classList.add('hidden');
+    btnGlobeCurrents?.classList.add('hidden');
   } else if (bodyId === 'sun') {
     const sunReal = getOrLoadRealPlanetTexture('sun', sunGlobeMat, createSunTexture());
     sunGlobeMat.map = sunReal;
@@ -1448,6 +1459,7 @@ function enterEarthGlobeMode(bodyId = 'earth') {
     btnGlobeClouds?.classList.add('hidden');
     btnGlobeWater?.classList.add('hidden');
     btnGlobeTyphoon?.classList.add('hidden');
+    btnGlobeCurrents?.classList.add('hidden');
   } else {
     const fallbackTex = targetEntry.mesh?.material?.map || getTextureForBody(bodyId);
     planetGlobeMat.map = getOrLoadRealPlanetTexture(bodyId, planetGlobeMat, fallbackTex);
@@ -1462,11 +1474,17 @@ function enterEarthGlobeMode(bodyId = 'earth') {
     btnGlobeClouds?.classList.add('hidden');
     btnGlobeWater?.classList.add('hidden');
     btnGlobeTyphoon?.classList.add('hidden');
+    btnGlobeCurrents?.classList.add('hidden');
   }
   if (!isEarth && state.globeShowTyphoons) {
     state.globeShowTyphoons = false;
     btnGlobeTyphoon?.classList.remove('active');
     applyTyphoonState(false);
+  }
+  if (!isEarth && state.globeShowCurrents) {
+    state.globeShowCurrents = false;
+    btnGlobeCurrents?.classList.remove('active');
+    applyOceanCurrentState(false);
   }
 
   if (bodyData.hasRings) {
@@ -1553,8 +1571,15 @@ function exitEarthGlobeMode() {
       entry.labelObj.visible = false;
     }
   }
+  if (currentGroup) {
+    currentGroup.visible = false;
+    for (const entry of currentEntries.values()) {
+      entry.labelObj.visible = false;
+    }
+  }
   globeTyphoonsEl?.classList.add('hidden');
   globeTyphoonStagesEl?.classList.add('hidden');
+  globeCurrentsEl?.classList.add('hidden');
   clearCountryTerritory();
   setGlobePinLabelsVisible(false);
   clearLandmarkPins();
@@ -2131,6 +2156,11 @@ function applyTyphoonState(focusCamera = true) {
       btnGlobeWater?.classList.add('active');
       applyEarthWaterState();
     }
+    if (state.globeShowCurrents) {
+      state.globeShowCurrents = false;
+      btnGlobeCurrents?.classList.remove('active');
+      applyOceanCurrentState(false);
+    }
     state.inspectCountryId = null;
     if (globeCitiesEl) {
       globeCitiesEl.innerHTML = '';
@@ -2161,6 +2191,228 @@ btnGlobeTyphoon?.addEventListener('click', () => {
   btnGlobeTyphoon.classList.toggle('active', state.globeShowTyphoons);
   if (state.earthGlobeMode && state.inspectBodyId === 'earth') {
     applyTyphoonState(true);
+    scheduleUrlSync();
+  }
+});
+
+function initOceanCurrentOverlays() {
+  if (currentGroup || !globeSphere) return;
+  currentGroup = new THREE.Group();
+  currentGroup.visible = false;
+  globeSphere.add(currentGroup);
+
+  const coneGeo = new THREE.ConeGeometry(0.038, 0.12, 8);
+  for (const cur of OCEAN_CURRENTS) {
+    const pts = cur.path.map(([lat, lon]) => latLonToSphereVec(lat, lon, GLOBE_RADIUS * 1.016));
+    const curve = new THREE.CatmullRomCurve3(pts);
+
+    const lineGeo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(48));
+    const lineMat = new THREE.LineBasicMaterial({
+      color: cur.color,
+      transparent: true,
+      opacity: 0.9
+    });
+    const line = new THREE.Line(lineGeo, lineMat);
+    currentGroup.add(line);
+
+    const arrowMat = new THREE.MeshBasicMaterial({
+      color: cur.type === 'warm' ? 0xfda4af : 0x7dd3fc,
+      transparent: true,
+      opacity: 0.95
+    });
+    const arrows = [];
+    for (let i = 0; i < 3; i++) {
+      const cone = new THREE.Mesh(coneGeo, arrowMat);
+      currentGroup.add(cone);
+      arrows.push({ mesh: cone, offset: i / 3 });
+    }
+
+    const midPos = curve.getPointAt(0.5);
+    const labelEl = document.createElement('button');
+    labelEl.type = 'button';
+    labelEl.className = 'globe-pin-label';
+    labelEl.style.borderColor = cur.color;
+    labelEl.textContent = `${cur.emoji} ${cur.shortName}`;
+    labelEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectOceanCurrent(cur.id, true);
+    });
+    const labelObj = new CSS2DObject(labelEl);
+    labelObj.position.copy(midPos).multiplyScalar(1.03);
+    labelObj.visible = false;
+    currentGroup.add(labelObj);
+
+    currentEntries.set(cur.id, {
+      data: cur,
+      curve,
+      line,
+      lineMat,
+      arrowMat,
+      arrows,
+      midPos,
+      labelEl,
+      labelObj
+    });
+  }
+}
+
+function renderCurrentButtons() {
+  if (!globeCurrentsEl) return;
+  globeCurrentsEl.innerHTML = '';
+  const items = [
+    { key: 'all', label: '🌊 전체 해류' },
+    { key: 'warm', label: '🔥 난류만' },
+    { key: 'cold', label: '❄️ 한류만' }
+  ];
+  for (const item of items) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `globe-city-btn${state.oceanCurrentFilter === item.key && !state.activeCurrentId ? ' active' : ''}`;
+    btn.textContent = item.label;
+    btn.addEventListener('click', () => {
+      state.oceanCurrentFilter = item.key;
+      state.activeCurrentId = null;
+      applyOceanCurrentFilter(true);
+      scheduleUrlSync();
+    });
+    globeCurrentsEl.appendChild(btn);
+  }
+  const koreaBtn = document.createElement('button');
+  koreaBtn.type = 'button';
+  koreaBtn.className = `globe-city-btn${state.activeCurrentId === 'korea-mix' ? ' active' : ''}`;
+  koreaBtn.textContent = '🇰🇷 동해 조경수역';
+  koreaBtn.addEventListener('click', () => {
+    state.oceanCurrentFilter = 'all';
+    state.activeCurrentId = 'korea-mix';
+    applyOceanCurrentFilter(false);
+    if (globeTitleEl) globeTitleEl.textContent = '🇰🇷 동해 조경수역 (난류 + 한류)';
+    if (globeDescEl) {
+      globeDescEl.textContent =
+        '🐟 우리나라 동해에서는 따뜻한 쿠로시오(동한 난류 🔥)와 차가운 북한 한류(❄️)가 만나요! 두 해류가 만나면 영양분과 플랑크톤이 풍부해져 오징어·명태·고등어가 모이는 황금 어장이 된답니다.';
+    }
+    focusGlobeLatLon(37, 131);
+    setGlobePanelCollapsed(false);
+    scheduleUrlSync();
+  });
+  globeCurrentsEl.appendChild(koreaBtn);
+
+  const stopBtn = document.createElement('button');
+  stopBtn.type = 'button';
+  stopBtn.className = 'globe-city-btn';
+  stopBtn.style.borderColor = 'rgba(248, 113, 113, 0.55)';
+  stopBtn.style.background = 'rgba(248, 113, 113, 0.14)';
+  stopBtn.style.color = '#fecaca';
+  stopBtn.textContent = '✕ 해류 그만 보기';
+  stopBtn.addEventListener('click', () => {
+    state.globeShowCurrents = false;
+    state.activeCurrentId = null;
+    btnGlobeCurrents?.classList.remove('active');
+    applyOceanCurrentState(false);
+    scheduleUrlSync();
+  });
+  globeCurrentsEl.appendChild(stopBtn);
+  globeCurrentsEl.classList.remove('hidden');
+}
+
+function applyOceanCurrentFilter(updateDesc = true) {
+  for (const [id, entry] of currentEntries) {
+    const typeOk = state.oceanCurrentFilter === 'all' || entry.data.type === state.oceanCurrentFilter;
+    const isSel = state.activeCurrentId === id;
+    const isKoreaMix = state.activeCurrentId === 'korea-mix' && (id === 'kuroshio' || id === 'liman-nk');
+    entry.line.visible = typeOk;
+    entry.arrows.forEach((a) => (a.mesh.visible = typeOk));
+    if (!typeOk) entry.labelObj.visible = false;
+    const strong = !state.activeCurrentId || isSel || isKoreaMix;
+    entry.lineMat.opacity = strong ? 0.92 : 0.25;
+    entry.arrowMat.opacity = strong ? 0.96 : 0.28;
+    entry.labelEl.style.opacity = strong ? '1' : '0.55';
+  }
+  renderCurrentButtons();
+  if (updateDesc && !state.activeCurrentId) {
+    if (state.oceanCurrentFilter === 'warm') {
+      if (globeTitleEl) globeTitleEl.textContent = '🔥 난류 (따뜻한 바닷물)';
+      if (globeDescEl) {
+        globeDescEl.textContent =
+          '🔥 난류는 적도 부근의 따뜻한 바닷물이 고위도로 올라가는 흐름이에요! 바닷물 위 공기를 데워 주변 나라의 겨울을 따뜻하게 해줘요. (해류 이름을 눌러보세요!)';
+      }
+    } else if (state.oceanCurrentFilter === 'cold') {
+      if (globeTitleEl) globeTitleEl.textContent = '❄️ 한류 (차가운 바닷물)';
+      if (globeDescEl) {
+        globeDescEl.textContent =
+          '❄️ 한류는 극지방·고위도의 차가운 바닷물이 적도로 내려오는 흐름이에요! 산소와 영양분이 많고 안개를 잘 만들어요. (해류 이름을 눌러보세요!)';
+      }
+    } else {
+      if (globeTitleEl) globeTitleEl.textContent = '🌊 세계의 해류 (난류 · 한류)';
+      if (globeDescEl) {
+        globeDescEl.textContent =
+          '🌊 빨간 화살표는 따뜻한 난류(🔥), 파란 화살표는 차가운 한류(❄️)예요! 지구본 위 해류 이름을 누르면 자세한 설명과 함께 해당 바다로 이동해요.';
+      }
+    }
+  }
+}
+
+function selectOceanCurrent(currentId, focusCamera = true) {
+  const cur = OCEAN_CURRENTS.find((c) => c.id === currentId);
+  if (!cur) return;
+  state.activeCurrentId = cur.id;
+  if (state.oceanCurrentFilter !== 'all' && state.oceanCurrentFilter !== cur.type) {
+    state.oceanCurrentFilter = 'all';
+  }
+  applyOceanCurrentFilter(false);
+  if (globeTitleEl) globeTitleEl.textContent = `${cur.emoji} ${cur.name}`;
+  if (globeDescEl) globeDescEl.textContent = cur.desc;
+  setGlobePanelCollapsed(false);
+  if (focusCamera) focusGlobeLatLon(cur.focusLat, cur.focusLon);
+  scheduleUrlSync();
+}
+
+function applyOceanCurrentState(focusCamera = true) {
+  if (!currentGroup) return;
+  const active = state.earthGlobeMode && state.inspectBodyId === 'earth' && state.globeShowCurrents;
+  currentGroup.visible = active;
+  if (active) {
+    if (!state.globeShowWater) {
+      state.globeShowWater = true;
+      btnGlobeWater?.classList.add('active');
+      applyEarthWaterState();
+    }
+    if (state.globeShowTyphoons) {
+      state.globeShowTyphoons = false;
+      typhoonPaused = false;
+      btnGlobeTyphoon?.classList.remove('active');
+      applyTyphoonState(false);
+    }
+    state.inspectCountryId = null;
+    if (globeCitiesEl) {
+      globeCitiesEl.innerHTML = '';
+      globeCitiesEl.classList.add('hidden');
+    }
+    if (globeCityMarker) globeCityMarker.visible = false;
+    clearCountryTerritory();
+    applyOceanCurrentFilter(true);
+    setGlobePanelCollapsed(false);
+    if (focusCamera) focusGlobeLatLon(34, 132);
+  } else {
+    for (const entry of currentEntries.values()) {
+      entry.labelObj.visible = false;
+    }
+    globeCurrentsEl?.classList.add('hidden');
+    if (state.earthGlobeMode && state.inspectBodyId === 'earth' && !state.inspectCountryId && !state.globeShowTyphoons) {
+      if (globeTitleEl) globeTitleEl.textContent = '🌍 지구 자세히 보기';
+      if (globeDescEl) {
+        globeDescEl.textContent = state.globeShowWater
+          ? BODY_LANDMARKS.earth?.intro || '손가락이나 마우스로 지구를 빙글빙글 돌려보고, 나라 핀을 눌러보세요!'
+          : '🏜️ 지구에서 물이 모두 사라졌어요! 바다가 있던 곳은 거대한 사막과 깊은 골짜기로 변하고, 구름과 초록 숲도 사라졌어요.';
+      }
+    }
+  }
+}
+
+btnGlobeCurrents?.addEventListener('click', () => {
+  state.globeShowCurrents = !state.globeShowCurrents;
+  btnGlobeCurrents.classList.toggle('active', state.globeShowCurrents);
+  if (state.earthGlobeMode && state.inspectBodyId === 'earth') {
+    applyOceanCurrentState(true);
     scheduleUrlSync();
   }
 });
@@ -2628,6 +2880,7 @@ function buildShareUrl() {
     if (!state.globeShowAxis) params.set('ax', '0');
     if (state.globeAutoSpin) params.set('sn', '1');
     if (state.globeShowTyphoons) params.set('tp', state.activeTyphoonId || 'typhoon');
+    if (state.globeShowCurrents) params.set('oc', state.oceanCurrentFilter || 'all');
     if (globeSphere && Math.abs(globeSphere.rotation.y) > 0.005) {
       params.set('gr', String(r2(globeSphere.rotation.y)));
     }
@@ -2761,9 +3014,17 @@ function applyShareParamsFromUrl() {
       state.activeTyphoonId = tp;
       btnGlobeTyphoon?.classList.add('active');
     }
+    const oc = params.get('oc');
+    if (oc && ['all', 'warm', 'cold'].includes(oc) && !state.globeShowTyphoons) {
+      state.globeShowCurrents = true;
+      state.oceanCurrentFilter = oc;
+      btnGlobeCurrents?.classList.add('active');
+    }
     enterEarthGlobeMode(body);
     if (state.globeShowTyphoons && body === 'earth') {
       applyTyphoonState(false);
+    } else if (state.globeShowCurrents && body === 'earth') {
+      applyOceanCurrentState(false);
     }
     const grot = params.get('gr') ?? params.get('grot');
     if (grot != null && !Number.isNaN(Number(grot)) && globeSphere) {
@@ -2915,6 +3176,17 @@ function updateGlobePinVisibility() {
       entry.labelObj.visible = tempPinWorldVec.normalize().dot(tempCamDirVec) > 0.12;
     }
   }
+  if (currentGroup && currentGroup.visible) {
+    for (const entry of currentEntries.values()) {
+      const typeOk = state.oceanCurrentFilter === 'all' || entry.data.type === state.oceanCurrentFilter;
+      if (!typeOk) {
+        entry.labelObj.visible = false;
+        continue;
+      }
+      entry.labelObj.getWorldPosition(tempPinWorldVec);
+      entry.labelObj.visible = tempPinWorldVec.normalize().dot(tempCamDirVec) > 0.12;
+    }
+  }
 }
 
 function animate() {
@@ -3016,6 +3288,20 @@ function animate() {
         if (isSelected) {
           entry.genesisRing.scale.setScalar(life.stageIdx === 0 ? pulse * 1.35 : 1.0);
           entry.arrowGroup.scale.setScalar(life.stageIdx === 0 ? 1.25 : 0.85);
+        }
+      }
+    }
+    if (currentGroup && currentGroup.visible) {
+      currentPhase = (currentPhase + dt * 0.22) % 1;
+      const upAxis = new THREE.Vector3(0, 1, 0);
+      for (const entry of currentEntries.values()) {
+        if (!entry.line.visible) continue;
+        for (const a of entry.arrows) {
+          const t = (currentPhase + a.offset) % 1;
+          const pos = entry.curve.getPointAt(t);
+          const tan = entry.curve.getTangentAt(t).normalize();
+          a.mesh.position.copy(pos);
+          a.mesh.quaternion.setFromUnitVectors(upAxis, tan);
         }
       }
     }
