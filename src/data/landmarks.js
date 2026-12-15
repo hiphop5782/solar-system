@@ -530,3 +530,30 @@ export const OCEAN_CURRENTS = [
     desc: '🔥 태평양 적도 해류(난류) — 무역풍을 타고 적도 부근을 동쪽에서 서쪽으로 가로지르는 거대한 따뜻한 바닷물 흐름이에요.'
   }
 ];
+
+export const WEATHER_CITIES = [
+  { id: 'seoul', name: '서울', country: '대한민국', lat: 37.57, lon: 126.98 },
+  { id: 'tokyo', name: '도쿄', country: '일본', lat: 35.68, lon: 139.69 },
+  { id: 'beijing', name: '베이징', country: '중국', lat: 39.9, lon: 116.41 },
+  { id: 'bangkok', name: '방콕', country: '태국', lat: 13.76, lon: 100.5 },
+  { id: 'singapore', name: '싱가포르', country: '싱가포르', lat: 1.35, lon: 103.82 },
+  { id: 'newdelhi', name: '뉴델리', country: '인도', lat: 28.61, lon: 77.21 },
+  { id: 'dubai', name: '두바이', country: '아랍에미리트', lat: 25.2, lon: 55.27 },
+  { id: 'moscow', name: '모스크바', country: '러시아', lat: 55.76, lon: 37.62 },
+  { id: 'london', name: '런던', country: '영국', lat: 51.51, lon: -0.13 },
+  { id: 'paris', name: '파리', country: '프랑스', lat: 48.86, lon: 2.35 },
+  { id: 'rome', name: '로마', country: '이탈리아', lat: 41.9, lon: 12.5 },
+  { id: 'reykjavik', name: '레이캬비크', country: '아이슬란드', lat: 64.15, lon: -21.94 },
+  { id: 'tromso', name: '트롬쇠', country: '노르웨이', lat: 69.65, lon: 18.96 },
+  { id: 'cairo', name: '카이로', country: '이집트', lat: 30.04, lon: 31.24 },
+  { id: 'nairobi', name: '나이로비', country: '케냐', lat: -1.29, lon: 36.82 },
+  { id: 'capetown', name: '케이프타운', country: '남아공', lat: -33.92, lon: 18.42 },
+  { id: 'newyork', name: '뉴욕', country: '미국', lat: 40.71, lon: -74.01 },
+  { id: 'la', name: '로스앤젤레스', country: '미국', lat: 34.05, lon: -118.24 },
+  { id: 'mexico', name: '멕시코시티', country: '멕시코', lat: 19.43, lon: -99.13 },
+  { id: 'rio', name: '리우데자네이루', country: '브라질', lat: -22.91, lon: -43.17 },
+  { id: 'lima', name: '리마', country: '페루', lat: -12.05, lon: -77.04 },
+  { id: 'ushuaia', name: '우수아이아', country: '아르헨티나', lat: -54.8, lon: -68.3 },
+  { id: 'sydney', name: '시드니', country: '호주', lat: -33.87, lon: 151.21 },
+  { id: 'auckland', name: '오클랜드', country: '뉴질랜드', lat: -36.85, lon: 174.76 }
+];

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=68';
-import { CONSTELLATIONS } from './data/constellations.js?v=68';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=68';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS } from './data/landmarks.js?v=68';
-import { createSpaceEventsController } from './events.js?v=68';
+import { CELESTIAL_BODIES } from './data/planets.js?v=69';
+import { CONSTELLATIONS } from './data/constellations.js?v=69';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=69';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES } from './data/landmarks.js?v=69';
+import { createSpaceEventsController } from './events.js?v=69';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -44,6 +44,7 @@ const state = {
   globeShowCurrents: false,
   oceanCurrentFilter: 'all',
   activeCurrentId: null,
+  globeShowWeather: false,
   selectedId: null,
   selectedConstellationId: null
 };
@@ -769,11 +770,13 @@ btnShowSkyPanel?.addEventListener('click', () => setSkyPanelCollapsed(false));
 const globeTyphoonsEl = document.getElementById('globe-typhoons');
 const globeTyphoonStagesEl = document.getElementById('globe-typhoon-stages');
 const globeCurrentsEl = document.getElementById('globe-currents');
+const globeWeatherEl = document.getElementById('globe-weather');
 const btnGlobeClouds = document.getElementById('btn-globe-clouds');
 const btnGlobeWater = document.getElementById('btn-globe-water');
 const btnGlobeAxis = document.getElementById('btn-globe-axis');
 const btnGlobeTyphoon = document.getElementById('btn-globe-typhoon');
 const btnGlobeCurrents = document.getElementById('btn-globe-currents');
+const btnGlobeWeather = document.getElementById('btn-globe-weather');
 
 const GLOBE_RADIUS = 3.0;
 const GLOBE_TEX_BASE = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/planets/';
@@ -822,6 +825,10 @@ let typhoonPhase = 0;
 let currentGroup = null;
 const currentEntries = new Map();
 let currentPhase = 0;
+let weatherPinsGroup = null;
+const weatherPinEntries = new Map();
+let weatherCache = null;
+let weatherCacheTime = 0;
 let moonGlobeMat = null;
 let sunGlobeMat = null;
 let planetGlobeMat = null;
@@ -1055,6 +1062,7 @@ function initStandaloneGlobe() {
 
   initTyphoonOverlays();
   initOceanCurrentOverlays();
+  initWeatherPins();
 
   const pinDotGeo = new THREE.SphereGeometry(0.036, 10, 10);
   const pinDotMat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
@@ -1439,6 +1447,7 @@ function enterEarthGlobeMode(bodyId = 'earth') {
     btnGlobeWater?.classList.remove('hidden');
     btnGlobeTyphoon?.classList.remove('hidden');
     btnGlobeCurrents?.classList.remove('hidden');
+    btnGlobeWeather?.classList.remove('hidden');
   } else if (bodyId === 'moon') {
     globeSphere.material = moonGlobeMat;
     globeClouds.visible = false;
@@ -1447,6 +1456,7 @@ function enterEarthGlobeMode(bodyId = 'earth') {
     btnGlobeWater?.classList.add('hidden');
     btnGlobeTyphoon?.classList.add('hidden');
     btnGlobeCurrents?.classList.add('hidden');
+    btnGlobeWeather?.classList.add('hidden');
   } else if (bodyId === 'sun') {
     const sunReal = getOrLoadRealPlanetTexture('sun', sunGlobeMat, createSunTexture());
     sunGlobeMat.map = sunReal;
@@ -1460,6 +1470,7 @@ function enterEarthGlobeMode(bodyId = 'earth') {
     btnGlobeWater?.classList.add('hidden');
     btnGlobeTyphoon?.classList.add('hidden');
     btnGlobeCurrents?.classList.add('hidden');
+    btnGlobeWeather?.classList.add('hidden');
   } else {
     const fallbackTex = targetEntry.mesh?.material?.map || getTextureForBody(bodyId);
     planetGlobeMat.map = getOrLoadRealPlanetTexture(bodyId, planetGlobeMat, fallbackTex);
@@ -1475,6 +1486,7 @@ function enterEarthGlobeMode(bodyId = 'earth') {
     btnGlobeWater?.classList.add('hidden');
     btnGlobeTyphoon?.classList.add('hidden');
     btnGlobeCurrents?.classList.add('hidden');
+    btnGlobeWeather?.classList.add('hidden');
   }
   if (!isEarth && state.globeShowTyphoons) {
     state.globeShowTyphoons = false;
@@ -1485,6 +1497,11 @@ function enterEarthGlobeMode(bodyId = 'earth') {
     state.globeShowCurrents = false;
     btnGlobeCurrents?.classList.remove('active');
     applyOceanCurrentState(false);
+  }
+  if (!isEarth && state.globeShowWeather) {
+    state.globeShowWeather = false;
+    btnGlobeWeather?.classList.remove('active');
+    applyWeatherState(false);
   }
 
   if (bodyData.hasRings) {
@@ -1577,9 +1594,16 @@ function exitEarthGlobeMode() {
       entry.labelObj.visible = false;
     }
   }
+  if (weatherPinsGroup) {
+    weatherPinsGroup.visible = false;
+    for (const entry of weatherPinEntries.values()) {
+      entry.labelObj.visible = false;
+    }
+  }
   globeTyphoonsEl?.classList.add('hidden');
   globeTyphoonStagesEl?.classList.add('hidden');
   globeCurrentsEl?.classList.add('hidden');
+  globeWeatherEl?.classList.add('hidden');
   clearCountryTerritory();
   setGlobePinLabelsVisible(false);
   clearLandmarkPins();
@@ -2161,6 +2185,11 @@ function applyTyphoonState(focusCamera = true) {
       btnGlobeCurrents?.classList.remove('active');
       applyOceanCurrentState(false);
     }
+    if (state.globeShowWeather) {
+      state.globeShowWeather = false;
+      btnGlobeWeather?.classList.remove('active');
+      applyWeatherState(false);
+    }
     state.inspectCountryId = null;
     if (globeCitiesEl) {
       globeCitiesEl.innerHTML = '';
@@ -2382,6 +2411,11 @@ function applyOceanCurrentState(focusCamera = true) {
       btnGlobeTyphoon?.classList.remove('active');
       applyTyphoonState(false);
     }
+    if (state.globeShowWeather) {
+      state.globeShowWeather = false;
+      btnGlobeWeather?.classList.remove('active');
+      applyWeatherState(false);
+    }
     state.inspectCountryId = null;
     if (globeCitiesEl) {
       globeCitiesEl.innerHTML = '';
@@ -2413,6 +2447,249 @@ btnGlobeCurrents?.addEventListener('click', () => {
   btnGlobeCurrents.classList.toggle('active', state.globeShowCurrents);
   if (state.earthGlobeMode && state.inspectBodyId === 'earth') {
     applyOceanCurrentState(true);
+    scheduleUrlSync();
+  }
+});
+
+function wmoToWeatherInfo(code, isDay = 1) {
+  if (code === 0) return { emoji: isDay ? '☀️' : '🌙', label: '맑음' };
+  if (code <= 2) return { emoji: '🌤️', label: '구름 조금' };
+  if (code === 3) return { emoji: '☁️', label: '흐림' };
+  if (code === 45 || code === 48) return { emoji: '🌫️', label: '안개' };
+  if (code >= 51 && code <= 57) return { emoji: '🌦️', label: '이슬비' };
+  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return { emoji: '🌧️', label: '비' };
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return { emoji: '❄️', label: '눈' };
+  if (code >= 95) return { emoji: '⛈️', label: '천둥번개' };
+  return { emoji: '🌡️', label: '보통' };
+}
+
+function initWeatherPins() {
+  if (weatherPinsGroup || !globeSphere) return;
+  weatherPinsGroup = new THREE.Group();
+  weatherPinsGroup.visible = false;
+  globeSphere.add(weatherPinsGroup);
+
+  const dotGeo = new THREE.SphereGeometry(0.04, 10, 10);
+  for (const city of WEATHER_CITIES) {
+    const pos = latLonToSphereVec(city.lat, city.lon, GLOBE_RADIUS * 1.015);
+    const dotMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    const dot = new THREE.Mesh(dotGeo, dotMat);
+    dot.position.copy(pos);
+    weatherPinsGroup.add(dot);
+
+    const labelEl = document.createElement('button');
+    labelEl.type = 'button';
+    labelEl.className = 'globe-pin-label';
+    labelEl.textContent = `🌡️ ${city.name}`;
+    labelEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectWeatherCity(city.id, true);
+    });
+    const labelObj = new CSS2DObject(labelEl);
+    labelObj.position.copy(pos).multiplyScalar(1.03);
+    labelObj.visible = false;
+    weatherPinsGroup.add(labelObj);
+
+    weatherPinEntries.set(city.id, {
+      city,
+      dot,
+      dotMat,
+      labelEl,
+      labelObj,
+      weather: null
+    });
+  }
+}
+
+function selectWeatherCity(cityId, focusCamera = true) {
+  const entry = weatherPinEntries.get(cityId);
+  if (!entry) return;
+  const { city, weather } = entry;
+  if (weather) {
+    const info = wmoToWeatherInfo(weather.code, weather.isDay);
+    if (globeTitleEl) globeTitleEl.textContent = `${info.emoji} ${city.name} (${city.country}) 실시간 날씨`;
+    if (globeDescEl) {
+      globeDescEl.textContent =
+        `현재 기온 ${weather.temp}°C · ${info.label} · 습도 ${weather.humidity}% · 바람 ${weather.wind}km/h (현지 시각 ${weather.localTime})`;
+    }
+  } else {
+    if (globeTitleEl) globeTitleEl.textContent = `🌦️ ${city.name} (${city.country})`;
+    if (globeDescEl) globeDescEl.textContent = '실시간 기상 정보를 불러오는 중이에요...';
+  }
+  setGlobePanelCollapsed(false);
+  if (focusCamera) focusGlobeLatLon(city.lat, city.lon);
+}
+
+function renderWeatherButtons() {
+  if (!globeWeatherEl) return;
+  globeWeatherEl.innerHTML = '';
+
+  const mkBtn = (label, onClick, isStop = false) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'globe-city-btn';
+    if (isStop) {
+      b.style.borderColor = 'rgba(248, 113, 113, 0.55)';
+      b.style.background = 'rgba(248, 113, 113, 0.14)';
+      b.style.color = '#fecaca';
+    }
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    globeWeatherEl.appendChild(b);
+  };
+
+  mkBtn('🔄 새로고침', () => fetchAndApplyGlobalWeather(true));
+  mkBtn('🇰🇷 서울 날씨', () => selectWeatherCity('seoul', true));
+  mkBtn('🔥 가장 더운 곳', () => {
+    let best = null;
+    for (const e of weatherPinEntries.values()) {
+      if (e.weather && (!best || e.weather.temp > best.weather.temp)) best = e;
+    }
+    if (best) selectWeatherCity(best.city.id, true);
+  });
+  mkBtn('❄️ 가장 추운 곳', () => {
+    let best = null;
+    for (const e of weatherPinEntries.values()) {
+      if (e.weather && (!best || e.weather.temp < best.weather.temp)) best = e;
+    }
+    if (best) selectWeatherCity(best.city.id, true);
+  });
+  mkBtn('✕ 날씨 그만 보기', () => {
+    state.globeShowWeather = false;
+    btnGlobeWeather?.classList.remove('active');
+    applyWeatherState(false);
+    scheduleUrlSync();
+  }, true);
+
+  globeWeatherEl.classList.remove('hidden');
+}
+
+function applyWeatherDataToPins(list) {
+  list.forEach((item, idx) => {
+    const city = WEATHER_CITIES[idx];
+    if (!city || !item?.current) return;
+    const entry = weatherPinEntries.get(city.id);
+    if (!entry) return;
+    const temp = item.current.temperature_2m;
+    const code = item.current.weather_code;
+    const isDay = item.current.is_day ?? 1;
+    const wind = item.current.wind_speed_10m ?? 0;
+    const humidity = item.current.relative_humidity_2m ?? 0;
+    const localTime = (item.current.time || '').split('T')[1] || '';
+    entry.weather = { temp, code, isDay, wind, humidity, localTime };
+
+    const info = wmoToWeatherInfo(code, isDay);
+    const rounded = Math.round(temp);
+    entry.labelEl.textContent = `${info.emoji} ${city.name} ${rounded}°`;
+
+    if (temp >= 25) {
+      entry.labelEl.style.borderColor = '#fb7185';
+      entry.dotMat.color.setHex(0xfb7185);
+    } else if (temp <= 0) {
+      entry.labelEl.style.borderColor = '#60a5fa';
+      entry.dotMat.color.setHex(0x60a5fa);
+    } else {
+      entry.labelEl.style.borderColor = '#34d399';
+      entry.dotMat.color.setHex(0x34d399);
+    }
+  });
+}
+
+async function fetchAndApplyGlobalWeather(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && weatherCache && now - weatherCacheTime < 5 * 60 * 1000) {
+    applyWeatherDataToPins(weatherCache);
+    selectWeatherCity('seoul', false);
+    return;
+  }
+  if (globeTitleEl) globeTitleEl.textContent = '🌦️ 전 세계 실시간 날씨';
+  if (globeDescEl) globeDescEl.textContent = 'Open-Meteo에서 전 세계 주요 도시의 지금 날씨를 불러오는 중이에요...';
+  try {
+    const lats = WEATHER_CITIES.map((c) => c.lat).join(',');
+    const lons = WEATHER_CITIES.map((c) => c.lon).join(',');
+    const url =
+      `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}` +
+      `&current=temperature_2m,relative_humidity_2m,is_day,weather_code,wind_speed_10m&timezone=auto`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const list = Array.isArray(data) ? data : [data];
+    weatherCache = list;
+    weatherCacheTime = Date.now();
+    applyWeatherDataToPins(list);
+    if (state.globeShowWeather) {
+      if (globeTitleEl) globeTitleEl.textContent = '🌦️ 전 세계 실시간 날씨 (Open-Meteo)';
+      if (globeDescEl) {
+        globeDescEl.textContent =
+          '🌍 24개 주요 도시의 지금 실제 기온과 날씨예요! 빨간 테두리는 25℃ 이상 더운 곳, 파란 테두리는 0℃ 이하 추운 곳이에요. 핀을 눌러보세요!';
+      }
+    }
+  } catch (err) {
+    console.warn('Weather fetch failed:', err);
+    if (state.globeShowWeather && globeDescEl) {
+      globeDescEl.textContent = '⚠️ 날씨 데이터를 불러오지 못했어요. 인터넷 연결을 확인한 뒤 "🔄 새로고침"을 눌러보세요.';
+    }
+  }
+}
+
+function applyWeatherState(focusCamera = true) {
+  if (!weatherPinsGroup) return;
+  const active = state.earthGlobeMode && state.inspectBodyId === 'earth' && state.globeShowWeather;
+  weatherPinsGroup.visible = active;
+  if (globePinsGroup) {
+    globePinsGroup.visible = state.inspectBodyId === 'earth' && !active;
+    if (active) setGlobePinLabelsVisible(false);
+  }
+  if (active) {
+    if (state.globeShowTyphoons) {
+      state.globeShowTyphoons = false;
+      typhoonPaused = false;
+      btnGlobeTyphoon?.classList.remove('active');
+      applyTyphoonState(false);
+    }
+    if (state.globeShowCurrents) {
+      state.globeShowCurrents = false;
+      btnGlobeCurrents?.classList.remove('active');
+      applyOceanCurrentState(false);
+    }
+    state.inspectCountryId = null;
+    if (globeCitiesEl) {
+      globeCitiesEl.innerHTML = '';
+      globeCitiesEl.classList.add('hidden');
+    }
+    if (globeCityMarker) globeCityMarker.visible = false;
+    clearCountryTerritory();
+    renderWeatherButtons();
+    setGlobePanelCollapsed(false);
+    if (focusCamera) focusGlobeLatLon(35, 127);
+    fetchAndApplyGlobalWeather(false);
+  } else {
+    for (const entry of weatherPinEntries.values()) {
+      entry.labelObj.visible = false;
+    }
+    globeWeatherEl?.classList.add('hidden');
+    if (
+      state.earthGlobeMode &&
+      state.inspectBodyId === 'earth' &&
+      !state.inspectCountryId &&
+      !state.globeShowTyphoons &&
+      !state.globeShowCurrents
+    ) {
+      if (globeTitleEl) globeTitleEl.textContent = '🌍 지구 자세히 보기';
+      if (globeDescEl) {
+        globeDescEl.textContent = state.globeShowWater
+          ? BODY_LANDMARKS.earth?.intro || '손가락이나 마우스로 지구를 빙글빙글 돌려보고, 나라 핀을 눌러보세요!'
+          : '🏜️ 지구에서 물이 모두 사라졌어요! 바다가 있던 곳은 거대한 사막과 깊은 골짜기로 변하고, 구름과 초록 숲도 사라졌어요.';
+      }
+    }
+  }
+}
+
+btnGlobeWeather?.addEventListener('click', () => {
+  state.globeShowWeather = !state.globeShowWeather;
+  btnGlobeWeather.classList.toggle('active', state.globeShowWeather);
+  if (state.earthGlobeMode && state.inspectBodyId === 'earth') {
+    applyWeatherState(true);
     scheduleUrlSync();
   }
 });
@@ -2881,6 +3158,7 @@ function buildShareUrl() {
     if (state.globeAutoSpin) params.set('sn', '1');
     if (state.globeShowTyphoons) params.set('tp', state.activeTyphoonId || 'typhoon');
     if (state.globeShowCurrents) params.set('oc', state.oceanCurrentFilter || 'all');
+    if (state.globeShowWeather) params.set('wx', '1');
     if (globeSphere && Math.abs(globeSphere.rotation.y) > 0.005) {
       params.set('gr', String(r2(globeSphere.rotation.y)));
     }
@@ -3020,11 +3298,17 @@ function applyShareParamsFromUrl() {
       state.oceanCurrentFilter = oc;
       btnGlobeCurrents?.classList.add('active');
     }
+    if (params.get('wx') === '1' && !state.globeShowTyphoons && !state.globeShowCurrents) {
+      state.globeShowWeather = true;
+      btnGlobeWeather?.classList.add('active');
+    }
     enterEarthGlobeMode(body);
     if (state.globeShowTyphoons && body === 'earth') {
       applyTyphoonState(false);
     } else if (state.globeShowCurrents && body === 'earth') {
       applyOceanCurrentState(false);
+    } else if (state.globeShowWeather && body === 'earth') {
+      applyWeatherState(false);
     }
     const grot = params.get('gr') ?? params.get('grot');
     if (grot != null && !Number.isNaN(Number(grot)) && globeSphere) {
@@ -3184,6 +3468,12 @@ function updateGlobePinVisibility() {
         continue;
       }
       entry.labelObj.getWorldPosition(tempPinWorldVec);
+      entry.labelObj.visible = tempPinWorldVec.normalize().dot(tempCamDirVec) > 0.12;
+    }
+  }
+  if (weatherPinsGroup && weatherPinsGroup.visible) {
+    for (const entry of weatherPinEntries.values()) {
+      entry.dot.getWorldPosition(tempPinWorldVec);
       entry.labelObj.visible = tempPinWorldVec.normalize().dot(tempCamDirVec) > 0.12;
     }
   }
