@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=80';
-import { CONSTELLATIONS } from './data/constellations.js?v=80';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=80';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES } from './data/landmarks.js?v=80';
-import { createSpaceEventsController } from './events.js?v=80';
+import { CELESTIAL_BODIES } from './data/planets.js?v=81';
+import { CONSTELLATIONS } from './data/constellations.js?v=81';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=81';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES } from './data/landmarks.js?v=81';
+import { createSpaceEventsController } from './events.js?v=81';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -3042,6 +3042,10 @@ function updateSatelliteTiles() {
     -85.05,
     85.05
   );
+  if (Math.abs(latDeg) > 74) {
+    satTileGroup.visible = false;
+    return;
+  }
   const lonDeg = THREE.MathUtils.radToDeg(Math.atan2(-localDir.z, localDir.x));
   const latR = THREE.MathUtils.degToRad(latDeg);
   const mercYNorm = (1 - Math.log(Math.tan(latR) + 1 / Math.cos(latR)) / Math.PI) / 2;
@@ -3071,6 +3075,10 @@ function updateSatelliteTiles() {
       for (let dy = -halfY; dy <= halfY; dy++) {
         const ty = cy + dy;
         if (ty < 0 || ty >= n) continue;
+        const tileCenterLat = THREE.MathUtils.radToDeg(
+          Math.atan(Math.sinh(Math.PI * (1 - 2 * ((ty + 0.5) / n))))
+        );
+        if (tileCenterLat > 75 || tileCenterLat < -78) continue;
         for (let dx = -halfX; dx <= halfX; dx++) {
           const tx = ((cx + dx) % n + n) % n;
           const key = `${z}/${ty}/${tx}`;
