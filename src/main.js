@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=78';
-import { CONSTELLATIONS } from './data/constellations.js?v=78';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=78';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES } from './data/landmarks.js?v=78';
-import { createSpaceEventsController } from './events.js?v=78';
+import { CELESTIAL_BODIES } from './data/planets.js?v=79';
+import { CONSTELLATIONS } from './data/constellations.js?v=79';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=79';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES } from './data/landmarks.js?v=79';
+import { createSpaceEventsController } from './events.js?v=79';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -2984,7 +2984,7 @@ function createMercatorTileMesh(z, tx, ty) {
     }
   );
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  tex.anisotropy = Math.min(2, renderer.capabilities.getMaxAnisotropy());
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
 
@@ -2993,6 +2993,9 @@ function createMercatorTileMesh(z, tx, ty) {
 
 let activeSatKeys = new Set();
 let satSwapStartedAt = 0;
+let satSwapPending = false;
+let pendingSatViewKey = '';
+let pendingSatViewSince = 0;
 
 function updateSatelliteTiles() {
   if (!satTileGroup || !globeSphere) return;
@@ -3032,7 +3035,7 @@ function updateSatelliteTiles() {
     globeClouds.material.opacity = dist < 4.1 ? 0.14 : 0.35;
   }
 
-  const z = dist > 4.2 ? 4 : dist > 3.55 ? 6 : dist > 3.28 ? 8 : dist > 3.16 ? 9 : 10;
+  const z = dist > 4.15 ? 4 : dist > 3.52 ? 6 : dist > 3.24 ? 8 : 10;
   const localDir = globeSphere.worldToLocal(camera.position.clone()).normalize();
   const latDeg = THREE.MathUtils.clamp(
     THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(localDir.y, -1, 1))),
@@ -3047,24 +3050,32 @@ function updateSatelliteTiles() {
   const cx = Math.floor(((lonDeg + 180) / 360) * n);
   const cy = THREE.MathUtils.clamp(Math.floor(mercYNorm * n), 0, n - 1);
 
+  const now = performance.now();
   const viewKey = `${z}/${cy}/${cx}`;
   if (viewKey !== lastSatTileKey) {
-    lastSatTileKey = viewKey;
-    satSwapStartedAt = performance.now();
-    activeSatKeys = new Set();
+    if (viewKey !== pendingSatViewKey) {
+      pendingSatViewKey = viewKey;
+      pendingSatViewSince = now;
+    }
+    // Debounce 130ms so rapid wheel-zooming skips intermediate zoom levels
+    if (lastSatTileKey === '' || now - pendingSatViewSince >= 130) {
+      lastSatTileKey = viewKey;
+      satSwapStartedAt = now;
+      satSwapPending = true;
+      activeSatKeys = new Set();
 
-    const ensureTileGrid = (zoom, centerX, centerY, halfX, halfY) => {
-      const dim = 1 << zoom;
+      const halfX = z >= 8 ? 3 : 2;
+      const halfY = 2;
       for (let dy = -halfY; dy <= halfY; dy++) {
-        const ty = centerY + dy;
-        if (ty < 0 || ty >= dim) continue;
+        const ty = cy + dy;
+        if (ty < 0 || ty >= n) continue;
         for (let dx = -halfX; dx <= halfX; dx++) {
-          const tx = ((centerX + dx) % dim + dim) % dim;
-          const key = `${zoom}/${ty}/${tx}`;
+          const tx = ((cx + dx) % n + n) % n;
+          const key = `${z}/${ty}/${tx}`;
           activeSatKeys.add(key);
           let mesh = satTileCache.get(key);
           if (!mesh) {
-            mesh = createMercatorTileMesh(zoom, tx, ty);
+            mesh = createMercatorTileMesh(z, tx, ty);
             satTileCache.set(key, mesh);
           } else {
             satTileCache.delete(key);
@@ -3073,42 +3084,36 @@ function updateSatelliteTiles() {
           mesh.visible = true;
         }
       }
-    };
-
-    if (z >= 6) {
-      const bgZ = z >= 8 ? 6 : 4;
-      const bgN = 1 << bgZ;
-      const bgCx = Math.floor(((lonDeg + 180) / 360) * bgN);
-      const bgCy = THREE.MathUtils.clamp(Math.floor(mercYNorm * bgN), 0, bgN - 1);
-      ensureTileGrid(bgZ, bgCx, bgCy, 2, 2);
-    }
-    ensureTileGrid(z, cx, cy, z >= 6 ? 3 : 2, 2);
-  }
-
-  // Atomic reveal: keep previous loaded tiles visible until all new tiles finish (or 1.6s timeout)
-  let allReady = true;
-  for (const key of activeSatKeys) {
-    const m = satTileCache.get(key);
-    if (!m || !m.userData.loaded) {
-      allReady = false;
-      break;
     }
   }
-  const timedOut = performance.now() - satSwapStartedAt > 1600;
-  if (allReady || timedOut) {
-    for (const [key, m] of satTileCache) {
-      if (activeSatKeys.has(key)) {
-        m.visible = true;
-        if (m.userData.loaded && !m.userData.failed) {
-          m.material.opacity = 1;
+
+  if (satSwapPending) {
+    let allReady = true;
+    for (const key of activeSatKeys) {
+      const m = satTileCache.get(key);
+      if (!m || !m.userData.loaded) {
+        allReady = false;
+        break;
+      }
+    }
+    if (allReady || now - satSwapStartedAt > 1600) {
+      satSwapPending = false;
+      for (const [key, m] of satTileCache) {
+        if (activeSatKeys.has(key)) {
+          m.visible = true;
+          if (m.userData.loaded && !m.userData.failed) {
+            m.material.transparent = false;
+            m.material.opacity = 1;
+            m.material.needsUpdate = true;
+          }
+        } else {
+          m.visible = false;
         }
-      } else {
-        m.visible = false;
       }
     }
   }
 
-  while (satTileCache.size > 220) {
+  while (satTileCache.size > 150) {
     const oldestKey = satTileCache.keys().next().value;
     if (activeSatKeys.has(oldestKey)) break;
     const oldMesh = satTileCache.get(oldestKey);
