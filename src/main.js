@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=79';
-import { CONSTELLATIONS } from './data/constellations.js?v=79';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=79';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES } from './data/landmarks.js?v=79';
-import { createSpaceEventsController } from './events.js?v=79';
+import { CELESTIAL_BODIES } from './data/planets.js?v=80';
+import { CONSTELLATIONS } from './data/constellations.js?v=80';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=80';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES } from './data/landmarks.js?v=80';
+import { createSpaceEventsController } from './events.js?v=80';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -3064,7 +3064,9 @@ function updateSatelliteTiles() {
       satSwapPending = true;
       activeSatKeys = new Set();
 
-      const halfX = z >= 8 ? 3 : 2;
+      const latCos = Math.max(0.35, Math.cos(latR));
+      const baseHalfX = z >= 8 ? 3 : 2;
+      const halfX = Math.min(7, Math.ceil(baseHalfX / latCos));
       const halfY = 2;
       for (let dy = -halfY; dy <= halfY; dy++) {
         const ty = cy + dy;
