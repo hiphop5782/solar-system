@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=72';
-import { CONSTELLATIONS } from './data/constellations.js?v=72';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=72';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES } from './data/landmarks.js?v=72';
-import { createSpaceEventsController } from './events.js?v=72';
+import { CELESTIAL_BODIES } from './data/planets.js?v=73';
+import { CONSTELLATIONS } from './data/constellations.js?v=73';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=73';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES } from './data/landmarks.js?v=73';
+import { createSpaceEventsController } from './events.js?v=73';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -2818,7 +2818,7 @@ async function fetchAndApplyGlobalWeather(forceRefresh = false) {
       if (globeTitleEl) globeTitleEl.textContent = '🌦️ 전 세계 실시간 날씨 (Open-Meteo)';
       if (globeDescEl) {
         globeDescEl.textContent =
-          '🌍 24개 주요 도시의 지금 실제 기온과 날씨예요! 빨간 테두리는 25℃ 이상 더운 곳, 파란 테두리는 0℃ 이하 추운 곳이에요. 핀을 눌러보세요!';
+          `🌍 ${WEATHER_CITIES.length}개 주요 도시의 지금 실제 기온과 날씨예요! 빨간 테두리는 25℃ 이상 더운 곳, 파란 테두리는 0℃ 이하 추운 곳이에요. 핀을 눌러보세요!`;
       }
     }
   } catch (err) {
