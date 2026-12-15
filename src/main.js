@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=73';
-import { CONSTELLATIONS } from './data/constellations.js?v=73';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=73';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES } from './data/landmarks.js?v=73';
-import { createSpaceEventsController } from './events.js?v=73';
+import { CELESTIAL_BODIES } from './data/planets.js?v=75';
+import { CONSTELLATIONS } from './data/constellations.js?v=75';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=75';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES } from './data/landmarks.js?v=75';
+import { createSpaceEventsController } from './events.js?v=75';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -735,6 +735,8 @@ function exitEarthSkyView() {
 
   controls.minDistance = 0.4;
   controls.maxDistance = 12000;
+  controls.rotateSpeed = 0.85;
+  controls.zoomSpeed = 1.0;
 }
 
 // --- Earth Globe Detail Mode (진짜 지구본 자세히 보기 - 독립 위성 지구) ---
@@ -829,6 +831,10 @@ let weatherPinsGroup = null;
 const weatherPinEntries = new Map();
 let weatherCache = null;
 let weatherCacheTime = 0;
+const ESRI_TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile';
+let satTileGroup = null;
+const satTileCache = new Map();
+let lastSatTileKey = '';
 let moonGlobeMat = null;
 let sunGlobeMat = null;
 let planetGlobeMat = null;
@@ -1063,6 +1069,7 @@ function initStandaloneGlobe() {
   initTyphoonOverlays();
   initOceanCurrentOverlays();
   initWeatherPins();
+  initSatelliteTileLayer();
 
   const pinDotGeo = new THREE.SphereGeometry(0.036, 10, 10);
   const pinDotMat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
@@ -1536,7 +1543,7 @@ function enterEarthGlobeMode(bodyId = 'earth') {
   ambientLight.color.setHex(0xffffff);
   ambientLight.intensity = 1.05;
 
-  controls.minDistance = GLOBE_RADIUS * 1.35;
+  controls.minDistance = isEarth ? GLOBE_RADIUS * 1.05 : GLOBE_RADIUS * 1.35;
   controls.maxDistance = GLOBE_RADIUS * (bodyData.hasRings ? 7.0 : 5.5);
   controls.target.set(0, 0, 0);
 
@@ -1600,6 +1607,11 @@ function exitEarthGlobeMode() {
       entry.labelObj.visible = false;
     }
   }
+  if (satTileGroup) {
+    satTileGroup.visible = false;
+  }
+  lastSatTileKey = '';
+  if (globeClouds?.material) globeClouds.material.opacity = 0.78;
   globeTyphoonsEl?.classList.add('hidden');
   globeTyphoonStagesEl?.classList.add('hidden');
   globeCurrentsEl?.classList.add('hidden');
@@ -1622,6 +1634,8 @@ function exitEarthGlobeMode() {
 
   controls.minDistance = 0.4;
   controls.maxDistance = 12000;
+  controls.rotateSpeed = 0.85;
+  controls.zoomSpeed = 1.0;
 }
 
 document.getElementById('btn-earth-globe')?.addEventListener('click', () => {
@@ -1639,7 +1653,7 @@ function loadEarthTopoMap() {
   if (!inspectTexLoader) return null;
   earthTopoMap = inspectTexLoader.load(EARTH_TOPO_URL, () => {
     dryEarthTexture = null; // rebuild dry texture with real ETOPO bathymetry
-    if (state.earthGlobeMode && state.inspectBodyId === 'earth' && !state.globeShowWater) {
+    if (state.earthGlobeMode && state.inspectBodyId === 'earth') {
       applyEarthWaterState();
     }
   });
@@ -1749,13 +1763,14 @@ function getOrCreateDryEarthTexture() {
 function applyEarthWaterState() {
   if (!earthGlobeMat || !globeClouds || !globeAtmo) return;
   if (state.globeShowWater) {
+    const topoMap = loadEarthTopoMap();
     earthGlobeMat.map = earthColorMap;
     earthGlobeMat.specularMap = earthSpecularMap;
     earthGlobeMat.displacementMap = null;
     earthGlobeMat.displacementScale = 0;
     earthGlobeMat.displacementBias = 0;
-    earthGlobeMat.bumpMap = null;
-    earthGlobeMat.bumpScale = 0;
+    earthGlobeMat.bumpMap = topoMap?.image ? topoMap : null;
+    earthGlobeMat.bumpScale = topoMap?.image ? 0.045 : 0;
     earthGlobeMat.specular.setHex(0x5588bb);
     earthGlobeMat.shininess = 28;
     if (globeFillLight) {
@@ -2891,6 +2906,183 @@ btnGlobeWeather?.addEventListener('click', () => {
   }
 });
 
+function initSatelliteTileLayer() {
+  if (satTileGroup || !globeSphere) return;
+  satTileGroup = new THREE.Group();
+  satTileGroup.visible = false;
+  globeSphere.add(satTileGroup);
+}
+
+function createMercatorTileMesh(z, tx, ty) {
+  const n = 1 << z;
+  const segs = z <= 5 ? 12 : 8;
+  const radius = GLOBE_RADIUS * 1.0018;
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+
+  for (let iy = 0; iy <= segs; iy++) {
+    const v = iy / segs; // 0 = bottom, 1 = top
+    const mercY = (ty + (1 - v)) / n;
+    const latRad = Math.atan(Math.sinh(Math.PI * (1 - 2 * mercY)));
+    const cosLat = Math.cos(latRad);
+    const sinLat = Math.sin(latRad);
+    for (let ix = 0; ix <= segs; ix++) {
+      const u = ix / segs;
+      const lonDeg = ((tx + u) / n) * 360 - 180;
+      const lonRad = THREE.MathUtils.degToRad(lonDeg);
+      positions.push(
+        radius * cosLat * Math.cos(lonRad),
+        radius * sinLat,
+        -radius * cosLat * Math.sin(lonRad)
+      );
+      uvs.push(u, v);
+    }
+  }
+
+  for (let iy = 0; iy < segs; iy++) {
+    for (let ix = 0; ix < segs; ix++) {
+      const a = iy * (segs + 1) + ix;
+      const b = a + 1;
+      const c = a + (segs + 1);
+      const d = c + 1;
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+
+  const mat = new THREE.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1
+  });
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.renderOrder = z <= 5 ? 1 : 2;
+  satTileGroup.add(mesh);
+
+  const tex = inspectTexLoader.load(`${ESRI_TILE_URL}/${z}/${ty}/${tx}`, () => {
+    mat.map = tex;
+    mat.opacity = 1;
+    mat.needsUpdate = true;
+  });
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+
+  return mesh;
+}
+
+function updateSatelliteTiles() {
+  if (!satTileGroup || !globeSphere) return;
+  const dist = camera.position.length();
+
+  if (state.inspectBodyId === 'earth') {
+    controls.rotateSpeed = THREE.MathUtils.clamp((dist - GLOBE_RADIUS) / (GLOBE_RADIUS * 1.1), 0.1, 0.85);
+    controls.zoomSpeed = THREE.MathUtils.clamp((dist - GLOBE_RADIUS) / (GLOBE_RADIUS * 0.85), 0.25, 1.0);
+    const pinScale = THREE.MathUtils.clamp((dist - GLOBE_RADIUS) / (GLOBE_RADIUS * 1.4), 0.14, 1.0);
+    if (globePinsGroup) {
+      for (const ch of globePinsGroup.children) {
+        if (ch.isMesh) ch.scale.setScalar(pinScale);
+      }
+    }
+    if (globeCityMarker) globeCityMarker.scale.setScalar(pinScale);
+  } else {
+    controls.rotateSpeed = 0.85;
+    controls.zoomSpeed = 1.0;
+  }
+
+  const canShowSat =
+    state.earthGlobeMode &&
+    state.inspectBodyId === 'earth' &&
+    state.globeShowWater &&
+    dist <= 4.85;
+
+  if (!canShowSat) {
+    satTileGroup.visible = false;
+    if (globeClouds?.material && state.inspectBodyId === 'earth') {
+      globeClouds.material.opacity = 0.78;
+    }
+    return;
+  }
+
+  satTileGroup.visible = true;
+  if (globeClouds?.material) {
+    globeClouds.material.opacity = dist < 4.1 ? 0.14 : 0.35;
+  }
+
+  const z = dist > 4.15 ? 4 : dist > 3.68 ? 6 : dist > 3.36 ? 8 : 10;
+  const localDir = globeSphere.worldToLocal(camera.position.clone()).normalize();
+  const latDeg = THREE.MathUtils.clamp(
+    THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(localDir.y, -1, 1))),
+    -85.05,
+    85.05
+  );
+  const lonDeg = THREE.MathUtils.radToDeg(Math.atan2(-localDir.z, localDir.x));
+  const latR = THREE.MathUtils.degToRad(latDeg);
+  const mercYNorm = (1 - Math.log(Math.tan(latR) + 1 / Math.cos(latR)) / Math.PI) / 2;
+
+  const n = 1 << z;
+  const cx = Math.floor(((lonDeg + 180) / 360) * n);
+  const cy = THREE.MathUtils.clamp(Math.floor(mercYNorm * n), 0, n - 1);
+
+  const viewKey = `${z}/${cy}/${cx}`;
+  if (viewKey === lastSatTileKey) return;
+  lastSatTileKey = viewKey;
+
+  for (const m of satTileCache.values()) m.visible = false;
+
+  const showTileGrid = (zoom, centerX, centerY, halfSpan) => {
+    const dim = 1 << zoom;
+    for (let dy = -halfSpan; dy <= halfSpan; dy++) {
+      const ty = centerY + dy;
+      if (ty < 0 || ty >= dim) continue;
+      for (let dx = -halfSpan; dx <= halfSpan; dx++) {
+        const tx = ((centerX + dx) % dim + dim) % dim;
+        const key = `${zoom}/${ty}/${tx}`;
+        let mesh = satTileCache.get(key);
+        if (!mesh) {
+          mesh = createMercatorTileMesh(zoom, tx, ty);
+          satTileCache.set(key, mesh);
+        } else {
+          satTileCache.delete(key);
+          satTileCache.set(key, mesh);
+        }
+        mesh.visible = true;
+      }
+    }
+  };
+
+  if (z >= 6) {
+    const bgZ = z >= 8 ? 6 : 4;
+    const bgN = 1 << bgZ;
+    const bgCx = Math.floor(((lonDeg + 180) / 360) * bgN);
+    const bgCy = THREE.MathUtils.clamp(Math.floor(mercYNorm * bgN), 0, bgN - 1);
+    showTileGrid(bgZ, bgCx, bgCy, 1);
+  }
+  showTileGrid(z, cx, cy, 2);
+
+  while (satTileCache.size > 120) {
+    const oldestKey = satTileCache.keys().next().value;
+    const oldMesh = satTileCache.get(oldestKey);
+    satTileCache.delete(oldestKey);
+    if (oldMesh) {
+      satTileGroup.remove(oldMesh);
+      oldMesh.geometry?.dispose();
+      oldMesh.material?.map?.dispose();
+      oldMesh.material?.dispose();
+    }
+  }
+}
+
 // --- UI: Info Card & Bottom Dock ---
 const infoCard = document.getElementById('info-card');
 const btnCollapseCard = document.getElementById('btn-collapse-card');
@@ -3804,6 +3996,7 @@ function animate() {
         }
       }
     }
+    updateSatelliteTiles();
     updateGlobePinVisibility();
   }
 
