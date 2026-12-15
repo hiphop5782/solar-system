@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=71';
-import { CONSTELLATIONS } from './data/constellations.js?v=71';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=71';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES } from './data/landmarks.js?v=71';
-import { createSpaceEventsController } from './events.js?v=71';
+import { CELESTIAL_BODIES } from './data/planets.js?v=72';
+import { CONSTELLATIONS } from './data/constellations.js?v=72';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=72';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES } from './data/landmarks.js?v=72';
+import { createSpaceEventsController } from './events.js?v=72';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -2463,179 +2463,192 @@ function wmoToWeatherInfo(code, isDay = 1) {
   return { emoji: '🌡️', label: '보통' };
 }
 
-const weatherFxShared = {
-  cloudGeo: null,
-  rainGeo: null,
-  snowGeo: null,
-  fogGeo: null,
-  sunRingGeo: null,
-  boltGeo: null,
-  rainMat: null,
-  snowMat: null,
-  fogMat: null,
-  sunMat: null,
-  moonMat: null,
-  boltMat: null,
-  cloudLightMat: null,
-  cloudGrayMat: null,
-  cloudDarkMat: null
-};
+const weatherForecastSprites = new Map();
 let weatherFxTime = 0;
 
-function ensureWeatherFxShared() {
-  if (weatherFxShared.cloudGeo) return;
-  weatherFxShared.cloudGeo = new THREE.SphereGeometry(0.052, 10, 10);
-  weatherFxShared.sunOrbGeo = new THREE.SphereGeometry(0.056, 12, 12);
-  weatherFxShared.rainGeo = new THREE.CylinderGeometry(0.008, 0.012, 0.062, 6);
-  weatherFxShared.snowGeo = new THREE.SphereGeometry(0.018, 8, 8);
-  weatherFxShared.fogGeo = new THREE.CircleGeometry(0.12, 16);
-  weatherFxShared.fogGeo.rotateX(-Math.PI / 2);
-  weatherFxShared.sunRingGeo = new THREE.RingGeometry(0.072, 0.125, 20);
-  weatherFxShared.sunRingGeo.rotateX(-Math.PI / 2);
-  weatherFxShared.boltGeo = new THREE.CylinderGeometry(0.011, 0.004, 0.15, 5);
+function drawForecastSun(ctx, cx, cy, r) {
+  const glow = ctx.createRadialGradient(cx, cy, r * 0.4, cx, cy, r * 2.1);
+  glow.addColorStop(0, 'rgba(253, 224, 71, 0.75)');
+  glow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 2.1, 0, Math.PI * 2);
+  ctx.fill();
 
-  weatherFxShared.rainMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.95 });
-  weatherFxShared.snowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.98 });
-  weatherFxShared.fogMat = new THREE.MeshBasicMaterial({
-    color: 0xe2e8f0,
-    transparent: true,
-    opacity: 0.48,
-    side: THREE.DoubleSide,
-    depthWrite: false
-  });
-  weatherFxShared.sunOrbMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-  weatherFxShared.moonOrbMat = new THREE.MeshBasicMaterial({ color: 0xbfdbfe });
-  weatherFxShared.sunMat = new THREE.MeshBasicMaterial({
-    color: 0xfacc15,
-    transparent: true,
-    opacity: 0.72,
-    side: THREE.DoubleSide,
-    depthWrite: false
-  });
-  weatherFxShared.moonMat = new THREE.MeshBasicMaterial({
-    color: 0x93c5fd,
-    transparent: true,
-    opacity: 0.58,
-    side: THREE.DoubleSide,
-    depthWrite: false
-  });
-  weatherFxShared.boltMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
-  weatherFxShared.cloudLightMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.95 });
-  weatherFxShared.cloudGrayMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.94 });
-  weatherFxShared.cloudDarkMat = new THREE.MeshBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.96 });
+  ctx.strokeStyle = '#fbbf24';
+  ctx.lineWidth = Math.max(5, r * 0.24);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * (r * 1.28), cy + Math.sin(a) * (r * 1.28));
+    ctx.lineTo(cx + Math.cos(a) * (r * 1.65), cy + Math.sin(a) * (r * 1.65));
+    ctx.stroke();
+  }
+
+  const grad = ctx.createRadialGradient(cx - r * 0.25, cy - r * 0.25, r * 0.1, cx, cy, r);
+  grad.addColorStop(0, '#fef08a');
+  grad.addColorStop(0.55, '#facc15');
+  grad.addColorStop(1, '#f97316');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
 }
 
-function addCloudCluster(group, mat, yBase, scale = 1) {
-  const puffs = [
-    [0, yBase, 0, 1.0],
-    [-0.045, yBase - 0.01, 0.018, 0.78],
-    [0.045, yBase - 0.01, -0.018, 0.78]
-  ];
-  const cluster = new THREE.Group();
-  for (const [px, py, pz, s] of puffs) {
-    const m = new THREE.Mesh(weatherFxShared.cloudGeo, mat);
-    m.position.set(px, py, pz);
-    m.scale.setScalar(s);
-    cluster.add(m);
+function drawForecastMoon(ctx, cx, cy, r) {
+  const glow = ctx.createRadialGradient(cx, cy, r * 0.2, cx, cy, r * 1.9);
+  glow.addColorStop(0, 'rgba(147, 197, 253, 0.55)');
+  glow.addColorStop(1, 'rgba(147, 197, 253, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 1.9, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = '#fde68a';
+  ctx.fill();
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.beginPath();
+  ctx.arc(cx + r * 0.42, cy - r * 0.25, r * 0.85, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.fillStyle = '#fef9c3';
+  for (const [sx, sy, sr] of [[cx + r * 0.9, cy - r * 0.7, 4], [cx + r * 1.25, cy + r * 0.1, 3]]) {
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fill();
   }
-  cluster.scale.setScalar(scale);
-  group.add(cluster);
-  return cluster;
+}
+
+function drawForecastCloud(ctx, cx, cy, w, dark = false) {
+  ctx.save();
+  ctx.shadowColor = 'rgba(15, 23, 42, 0.45)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 4;
+
+  const grad = ctx.createLinearGradient(cx, cy - w * 0.4, cx, cy + w * 0.25);
+  if (dark) {
+    grad.addColorStop(0, '#94a3b8');
+    grad.addColorStop(1, '#475569');
+  } else {
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(1, '#cbd5e1');
+  }
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(cx - w * 0.26, cy + w * 0.04, w * 0.22, 0, Math.PI * 2);
+  ctx.arc(cx - w * 0.02, cy - w * 0.1, w * 0.28, 0, Math.PI * 2);
+  ctx.arc(cx + w * 0.26, cy + w * 0.04, w * 0.2, 0, Math.PI * 2);
+  ctx.roundRect(cx - w * 0.48, cy - w * 0.04, w * 0.96, w * 0.3, w * 0.14);
+  ctx.fill();
+  ctx.restore();
+}
+
+function getForecastSpriteMaterial(kind) {
+  if (weatherForecastSprites.has(kind)) return weatherForecastSprites.get(kind);
+  const size = 192;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+
+  if (kind === 'sun') {
+    drawForecastSun(ctx, 96, 96, 36);
+  } else if (kind === 'moon') {
+    drawForecastMoon(ctx, 92, 96, 36);
+  } else if (kind === 'partly-day') {
+    drawForecastSun(ctx, 68, 70, 26);
+    drawForecastCloud(ctx, 104, 108, 110, false);
+  } else if (kind === 'partly-night') {
+    drawForecastMoon(ctx, 66, 70, 24);
+    drawForecastCloud(ctx, 104, 108, 110, false);
+  } else if (kind === 'cloud') {
+    drawForecastCloud(ctx, 96, 98, 124, false);
+  } else if (kind === 'rain') {
+    drawForecastCloud(ctx, 96, 78, 118, true);
+    ctx.fillStyle = '#38bdf8';
+    for (const [dx, dy] of [[68, 126], [96, 134], [124, 126]]) {
+      ctx.beginPath();
+      ctx.moveTo(dx, dy - 14);
+      ctx.quadraticCurveTo(dx + 10, dy + 2, dx, dy + 10);
+      ctx.quadraticCurveTo(dx - 10, dy + 2, dx, dy - 14);
+      ctx.fill();
+    }
+  } else if (kind === 'snow') {
+    drawForecastCloud(ctx, 96, 76, 118, false);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = 'round';
+    for (const [sx, sy] of [[66, 130], [96, 138], [126, 130]]) {
+      for (let i = 0; i < 3; i++) {
+        const a = (i * Math.PI) / 3;
+        ctx.beginPath();
+        ctx.moveTo(sx - Math.cos(a) * 10, sy - Math.sin(a) * 10);
+        ctx.lineTo(sx + Math.cos(a) * 10, sy + Math.sin(a) * 10);
+        ctx.stroke();
+      }
+    }
+  } else if (kind === 'thunder') {
+    drawForecastCloud(ctx, 96, 74, 120, true);
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.moveTo(102, 104);
+    ctx.lineTo(80, 134);
+    ctx.lineTo(96, 134);
+    ctx.lineTo(84, 162);
+    ctx.lineTo(116, 124);
+    ctx.lineTo(98, 124);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    drawForecastCloud(ctx, 96, 78, 114, false);
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.9)';
+    ctx.lineWidth = 8;
+    ctx.lineCap = 'round';
+    for (const [y, w] of [[120, 44], [138, 36]]) {
+      ctx.beginPath();
+      ctx.moveTo(96 - w, y);
+      ctx.lineTo(96 + w, y);
+      ctx.stroke();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+  weatherForecastSprites.set(kind, mat);
+  return mat;
+}
+
+function getForecastKind(code, isDay) {
+  if (code === 0) return isDay ? 'sun' : 'moon';
+  if (code <= 2) return isDay ? 'partly-day' : 'partly-night';
+  if (code === 3) return 'cloud';
+  if (code === 45 || code === 48) return 'fog';
+  if (code >= 95) return 'thunder';
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'rain';
+  return 'cloud';
 }
 
 function rebuildCityWeatherFx(entry) {
-  ensureWeatherFxShared();
   const { fxGroup, weather } = entry;
   while (fxGroup.children.length > 0) {
     fxGroup.remove(fxGroup.children[0]);
   }
-  entry.fxState = { drops: [], snows: [], cloud: null, sunRing: null, bolt: null, seed: Math.random() * 10 };
+  entry.fxState = null;
   if (!weather) return;
 
-  const { code, isDay } = weather;
-  if (code === 0) {
-    const orb = new THREE.Mesh(
-      weatherFxShared.sunOrbGeo,
-      isDay ? weatherFxShared.sunOrbMat : weatherFxShared.moonOrbMat
-    );
-    orb.position.y = 0.14;
-    const ring = new THREE.Mesh(
-      weatherFxShared.sunRingGeo,
-      isDay ? weatherFxShared.sunMat : weatherFxShared.moonMat
-    );
-    ring.position.y = 0.025;
-    fxGroup.add(orb, ring);
-    entry.fxState.sunRing = ring;
-    entry.fxState.cloud = orb;
-    return;
-  }
-
-  if (code === 45 || code === 48) {
-    const d1 = new THREE.Mesh(weatherFxShared.fogGeo, weatherFxShared.fogMat);
-    d1.position.y = 0.03;
-    const d2 = new THREE.Mesh(weatherFxShared.fogGeo, weatherFxShared.fogMat);
-    d2.position.y = 0.065;
-    d2.scale.setScalar(0.82);
-    fxGroup.add(d1, d2);
-    entry.fxState.cloud = d2;
-    return;
-  }
-
-  const isThunder = code >= 95;
-  const isSnow = (code >= 71 && code <= 77) || code === 85 || code === 86;
-  const isRain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || isThunder;
-  const isPartly = code === 1 || code === 2;
-
-  if (isPartly) {
-    const peekOrb = new THREE.Mesh(
-      weatherFxShared.sunOrbGeo,
-      isDay ? weatherFxShared.sunOrbMat : weatherFxShared.moonOrbMat
-    );
-    peekOrb.scale.setScalar(0.85);
-    peekOrb.position.set(-0.045, 0.2, -0.02);
-    fxGroup.add(peekOrb);
-  }
-
-  const cloudMat = isThunder
-    ? weatherFxShared.cloudDarkMat
-    : isRain || code === 3
-      ? weatherFxShared.cloudGrayMat
-      : weatherFxShared.cloudLightMat;
-  entry.fxState.cloud = addCloudCluster(fxGroup, cloudMat, 0.18, code === 3 ? 1.12 : 1.0);
-
-  if (isRain) {
-    for (let i = 0; i < 6; i++) {
-      const drop = new THREE.Mesh(weatherFxShared.rainGeo, weatherFxShared.rainMat);
-      const ang = (i / 6) * Math.PI * 2;
-      const rad = 0.028 + (i % 2) * 0.028;
-      drop.position.set(Math.cos(ang) * rad, 0.02 + ((i * 0.02) % 0.13), Math.sin(ang) * rad);
-      fxGroup.add(drop);
-      entry.fxState.drops.push(drop);
-    }
-  }
-
-  if (isSnow) {
-    for (let i = 0; i < 8; i++) {
-      const flake = new THREE.Mesh(weatherFxShared.snowGeo, weatherFxShared.snowMat);
-      const ang = (i / 8) * Math.PI * 2;
-      const rad = 0.024 + (i % 2) * 0.03;
-      flake.position.set(Math.cos(ang) * rad, 0.02 + ((i * 0.018) % 0.14), Math.sin(ang) * rad);
-      flake.userData.baseX = flake.position.x;
-      flake.userData.baseZ = flake.position.z;
-      flake.userData.phase = i * 0.8;
-      fxGroup.add(flake);
-      entry.fxState.snows.push(flake);
-    }
-  }
-
-  if (isThunder) {
-    const bolt = new THREE.Mesh(weatherFxShared.boltGeo, weatherFxShared.boltMat);
-    bolt.position.set(0.01, 0.09, 0.01);
-    bolt.rotation.z = 0.3;
-    bolt.visible = false;
-    fxGroup.add(bolt);
-    entry.fxState.bolt = bolt;
-  }
+  const kind = getForecastKind(weather.code, weather.isDay);
+  const sprite = new THREE.Sprite(getForecastSpriteMaterial(kind));
+  sprite.position.set(0, 0.22, 0);
+  sprite.scale.set(0.38, 0.38, 1);
+  fxGroup.add(sprite);
+  entry.fxState = { sprite, kind, seed: Math.random() * 10 };
 }
 
 function initWeatherPins() {
@@ -3783,24 +3796,11 @@ function animate() {
       weatherFxTime += dt;
       for (const entry of weatherPinEntries.values()) {
         const fx = entry.fxState;
-        if (!fx) continue;
-        for (const drop of fx.drops) {
-          drop.position.y -= dt * 0.28;
-          if (drop.position.y < 0.01) drop.position.y = 0.14;
-        }
-        for (const flake of fx.snows) {
-          flake.position.y -= dt * 0.085;
-          if (flake.position.y < 0.01) flake.position.y = 0.15;
-          flake.position.x = flake.userData.baseX + Math.sin(weatherFxTime * 2.5 + flake.userData.phase) * 0.016;
-        }
-        if (fx.cloud) {
-          fx.cloud.position.x = Math.sin(weatherFxTime * 1.1 + fx.seed) * 0.014;
-        }
-        if (fx.sunRing) {
-          fx.sunRing.scale.setScalar(1 + Math.sin(weatherFxTime * 2.4 + fx.seed) * 0.14);
-        }
-        if (fx.bolt) {
-          fx.bolt.visible = Math.sin(weatherFxTime * 11 + fx.seed) > 0.9;
+        if (!fx || !fx.sprite) continue;
+        fx.sprite.position.y = 0.22 + Math.sin(weatherFxTime * 2.2 + fx.seed) * 0.018;
+        if (fx.kind === 'sun' || fx.kind === 'moon') {
+          const s = 0.38 * (1 + Math.sin(weatherFxTime * 2.6 + fx.seed) * 0.07);
+          fx.sprite.scale.set(s, s, 1);
         }
       }
     }
