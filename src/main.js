@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=76';
-import { CONSTELLATIONS } from './data/constellations.js?v=76';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=76';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES } from './data/landmarks.js?v=76';
-import { createSpaceEventsController } from './events.js?v=76';
+import { CELESTIAL_BODIES } from './data/planets.js?v=77';
+import { CONSTELLATIONS } from './data/constellations.js?v=77';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=77';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES } from './data/landmarks.js?v=77';
+import { createSpaceEventsController } from './events.js?v=77';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -2916,7 +2916,7 @@ function initSatelliteTileLayer() {
 function createMercatorTileMesh(z, tx, ty) {
   const n = 1 << z;
   const segs = z <= 5 ? 12 : 8;
-  const radius = GLOBE_RADIUS * 1.0018;
+  const radius = GLOBE_RADIUS * (1.001 + z * 0.00012);
   const positions = [];
   const uvs = [];
   const indices = [];
@@ -2965,7 +2965,7 @@ function createMercatorTileMesh(z, tx, ty) {
   });
 
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.renderOrder = z <= 5 ? 1 : 2;
+  mesh.renderOrder = z;
   satTileGroup.add(mesh);
 
   const tex = inspectTexLoader.load(`${ESRI_TILE_URL}/${z}/${ty}/${tx}`, () => {
@@ -3019,7 +3019,7 @@ function updateSatelliteTiles() {
     globeClouds.material.opacity = dist < 4.1 ? 0.14 : 0.35;
   }
 
-  const z = dist > 4.15 ? 4 : dist > 3.68 ? 6 : dist > 3.36 ? 8 : 10;
+  const z = dist > 4.2 ? 4 : dist > 3.55 ? 6 : dist > 3.28 ? 8 : dist > 3.16 ? 9 : 10;
   const localDir = globeSphere.worldToLocal(camera.position.clone()).normalize();
   const latDeg = THREE.MathUtils.clamp(
     THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(localDir.y, -1, 1))),
@@ -3040,12 +3040,12 @@ function updateSatelliteTiles() {
 
   for (const m of satTileCache.values()) m.visible = false;
 
-  const showTileGrid = (zoom, centerX, centerY, halfSpan) => {
+  const showTileGrid = (zoom, centerX, centerY, halfX, halfY) => {
     const dim = 1 << zoom;
-    for (let dy = -halfSpan; dy <= halfSpan; dy++) {
+    for (let dy = -halfY; dy <= halfY; dy++) {
       const ty = centerY + dy;
       if (ty < 0 || ty >= dim) continue;
-      for (let dx = -halfSpan; dx <= halfSpan; dx++) {
+      for (let dx = -halfX; dx <= halfX; dx++) {
         const tx = ((centerX + dx) % dim + dim) % dim;
         const key = `${zoom}/${ty}/${tx}`;
         let mesh = satTileCache.get(key);
@@ -3066,9 +3066,9 @@ function updateSatelliteTiles() {
     const bgN = 1 << bgZ;
     const bgCx = Math.floor(((lonDeg + 180) / 360) * bgN);
     const bgCy = THREE.MathUtils.clamp(Math.floor(mercYNorm * bgN), 0, bgN - 1);
-    showTileGrid(bgZ, bgCx, bgCy, 2);
+    showTileGrid(bgZ, bgCx, bgCy, 3, 2);
   }
-  showTileGrid(z, cx, cy, z >= 6 ? 3 : 2);
+  showTileGrid(z, cx, cy, z >= 6 ? 4 : 2, z >= 6 ? 3 : 2);
 
   while (satTileCache.size > 220) {
     const oldestKey = satTileCache.keys().next().value;
