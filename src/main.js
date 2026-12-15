@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=69';
-import { CONSTELLATIONS } from './data/constellations.js?v=69';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=69';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES } from './data/landmarks.js?v=69';
-import { createSpaceEventsController } from './events.js?v=69';
+import { CELESTIAL_BODIES } from './data/planets.js?v=70';
+import { CONSTELLATIONS } from './data/constellations.js?v=70';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=70';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES } from './data/landmarks.js?v=70';
+import { createSpaceEventsController } from './events.js?v=70';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -2463,6 +2463,160 @@ function wmoToWeatherInfo(code, isDay = 1) {
   return { emoji: '🌡️', label: '보통' };
 }
 
+const weatherFxShared = {
+  cloudGeo: null,
+  rainGeo: null,
+  snowGeo: null,
+  fogGeo: null,
+  sunRingGeo: null,
+  boltGeo: null,
+  rainMat: null,
+  snowMat: null,
+  fogMat: null,
+  sunMat: null,
+  moonMat: null,
+  boltMat: null,
+  cloudLightMat: null,
+  cloudGrayMat: null,
+  cloudDarkMat: null
+};
+let weatherFxTime = 0;
+
+function ensureWeatherFxShared() {
+  if (weatherFxShared.cloudGeo) return;
+  weatherFxShared.cloudGeo = new THREE.SphereGeometry(0.042, 8, 8);
+  weatherFxShared.rainGeo = new THREE.CylinderGeometry(0.0038, 0.0038, 0.04, 4);
+  weatherFxShared.snowGeo = new THREE.SphereGeometry(0.01, 6, 6);
+  weatherFxShared.fogGeo = new THREE.CircleGeometry(0.11, 16);
+  weatherFxShared.fogGeo.rotateX(-Math.PI / 2);
+  weatherFxShared.sunRingGeo = new THREE.RingGeometry(0.06, 0.11, 20);
+  weatherFxShared.sunRingGeo.rotateX(-Math.PI / 2);
+  weatherFxShared.boltGeo = new THREE.CylinderGeometry(0.006, 0.002, 0.14, 5);
+
+  weatherFxShared.rainMat = new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.9 });
+  weatherFxShared.snowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
+  weatherFxShared.fogMat = new THREE.MeshBasicMaterial({
+    color: 0xe2e8f0,
+    transparent: true,
+    opacity: 0.42,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  weatherFxShared.sunMat = new THREE.MeshBasicMaterial({
+    color: 0xfacc15,
+    transparent: true,
+    opacity: 0.78,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  weatherFxShared.moonMat = new THREE.MeshBasicMaterial({
+    color: 0x93c5fd,
+    transparent: true,
+    opacity: 0.62,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  weatherFxShared.boltMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  weatherFxShared.cloudLightMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.9 });
+  weatherFxShared.cloudGrayMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.9 });
+  weatherFxShared.cloudDarkMat = new THREE.MeshBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.95 });
+}
+
+function addCloudCluster(group, mat, yBase) {
+  const puffs = [
+    [0, yBase, 0, 1.0],
+    [-0.038, yBase - 0.008, 0.015, 0.78],
+    [0.038, yBase - 0.008, -0.015, 0.78]
+  ];
+  const cluster = new THREE.Group();
+  for (const [px, py, pz, s] of puffs) {
+    const m = new THREE.Mesh(weatherFxShared.cloudGeo, mat);
+    m.position.set(px, py, pz);
+    m.scale.setScalar(s);
+    cluster.add(m);
+  }
+  group.add(cluster);
+  return cluster;
+}
+
+function rebuildCityWeatherFx(entry) {
+  ensureWeatherFxShared();
+  const { fxGroup, weather } = entry;
+  while (fxGroup.children.length > 0) {
+    fxGroup.remove(fxGroup.children[0]);
+  }
+  entry.fxState = { drops: [], snows: [], cloud: null, sunRing: null, bolt: null, seed: Math.random() * 10 };
+  if (!weather) return;
+
+  const { code, isDay } = weather;
+  if (code === 0) {
+    const ring = new THREE.Mesh(
+      weatherFxShared.sunRingGeo,
+      isDay ? weatherFxShared.sunMat : weatherFxShared.moonMat
+    );
+    ring.position.y = 0.012;
+    fxGroup.add(ring);
+    entry.fxState.sunRing = ring;
+    return;
+  }
+
+  if (code === 45 || code === 48) {
+    const d1 = new THREE.Mesh(weatherFxShared.fogGeo, weatherFxShared.fogMat);
+    d1.position.y = 0.02;
+    const d2 = new THREE.Mesh(weatherFxShared.fogGeo, weatherFxShared.fogMat);
+    d2.position.y = 0.05;
+    d2.scale.setScalar(0.78);
+    fxGroup.add(d1, d2);
+    entry.fxState.cloud = d2;
+    return;
+  }
+
+  const isThunder = code >= 95;
+  const isSnow = (code >= 71 && code <= 77) || code === 85 || code === 86;
+  const isRain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || isThunder;
+
+  const cloudMat = isThunder
+    ? weatherFxShared.cloudDarkMat
+    : isRain || code === 3
+      ? weatherFxShared.cloudGrayMat
+      : weatherFxShared.cloudLightMat;
+  entry.fxState.cloud = addCloudCluster(fxGroup, cloudMat, 0.16);
+
+  if (isRain) {
+    for (let i = 0; i < 8; i++) {
+      const drop = new THREE.Mesh(weatherFxShared.rainGeo, weatherFxShared.rainMat);
+      const ang = (i / 8) * Math.PI * 2;
+      const rad = 0.025 + (i % 2) * 0.028;
+      drop.position.set(Math.cos(ang) * rad, 0.02 + ((i * 0.017) % 0.12), Math.sin(ang) * rad);
+      fxGroup.add(drop);
+      entry.fxState.drops.push(drop);
+    }
+  }
+
+  if (isSnow) {
+    for (let i = 0; i < 10; i++) {
+      const flake = new THREE.Mesh(weatherFxShared.snowGeo, weatherFxShared.snowMat);
+      const ang = (i / 10) * Math.PI * 2;
+      const rad = 0.02 + (i % 3) * 0.025;
+      flake.position.set(Math.cos(ang) * rad, 0.02 + ((i * 0.015) % 0.13), Math.sin(ang) * rad);
+      flake.userData.baseX = flake.position.x;
+      flake.userData.baseZ = flake.position.z;
+      flake.userData.phase = i * 0.8;
+      fxGroup.add(flake);
+      entry.fxState.snows.push(flake);
+    }
+  }
+
+  if (isThunder) {
+    const bolt = new THREE.Mesh(weatherFxShared.boltGeo, weatherFxShared.boltMat);
+    bolt.position.set(0.01, 0.08, 0.01);
+    bolt.rotation.z = 0.28;
+    bolt.visible = false;
+    fxGroup.add(bolt);
+    entry.fxState.bolt = bolt;
+  }
+}
+
 function initWeatherPins() {
   if (weatherPinsGroup || !globeSphere) return;
   weatherPinsGroup = new THREE.Group();
@@ -2470,12 +2624,18 @@ function initWeatherPins() {
   globeSphere.add(weatherPinsGroup);
 
   const dotGeo = new THREE.SphereGeometry(0.04, 10, 10);
+  const upAxis = new THREE.Vector3(0, 1, 0);
   for (const city of WEATHER_CITIES) {
     const pos = latLonToSphereVec(city.lat, city.lon, GLOBE_RADIUS * 1.015);
     const dotMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
     const dot = new THREE.Mesh(dotGeo, dotMat);
     dot.position.copy(pos);
     weatherPinsGroup.add(dot);
+
+    const fxGroup = new THREE.Group();
+    fxGroup.position.copy(latLonToSphereVec(city.lat, city.lon, GLOBE_RADIUS * 1.005));
+    fxGroup.quaternion.setFromUnitVectors(upAxis, pos.clone().normalize());
+    weatherPinsGroup.add(fxGroup);
 
     const labelEl = document.createElement('button');
     labelEl.type = 'button';
@@ -2494,6 +2654,8 @@ function initWeatherPins() {
       city,
       dot,
       dotMat,
+      fxGroup,
+      fxState: null,
       labelEl,
       labelObj,
       weather: null
@@ -2592,6 +2754,7 @@ function applyWeatherDataToPins(list) {
       entry.labelEl.style.borderColor = '#34d399';
       entry.dotMat.color.setHex(0x34d399);
     }
+    rebuildCityWeatherFx(entry);
   });
 }
 
@@ -3592,6 +3755,31 @@ function animate() {
           const tan = entry.curve.getTangentAt(t).normalize();
           a.mesh.position.copy(pos);
           a.mesh.quaternion.setFromUnitVectors(upAxis, tan);
+        }
+      }
+    }
+    if (weatherPinsGroup && weatherPinsGroup.visible) {
+      weatherFxTime += dt;
+      for (const entry of weatherPinEntries.values()) {
+        const fx = entry.fxState;
+        if (!fx) continue;
+        for (const drop of fx.drops) {
+          drop.position.y -= dt * 0.28;
+          if (drop.position.y < 0.01) drop.position.y = 0.14;
+        }
+        for (const flake of fx.snows) {
+          flake.position.y -= dt * 0.085;
+          if (flake.position.y < 0.01) flake.position.y = 0.15;
+          flake.position.x = flake.userData.baseX + Math.sin(weatherFxTime * 2.5 + flake.userData.phase) * 0.016;
+        }
+        if (fx.cloud) {
+          fx.cloud.position.x = Math.sin(weatherFxTime * 1.1 + fx.seed) * 0.014;
+        }
+        if (fx.sunRing) {
+          fx.sunRing.scale.setScalar(1 + Math.sin(weatherFxTime * 2.4 + fx.seed) * 0.14);
+        }
+        if (fx.bolt) {
+          fx.bolt.visible = Math.sin(weatherFxTime * 11 + fx.seed) > 0.9;
         }
       }
     }
