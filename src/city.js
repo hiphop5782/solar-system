@@ -1,0 +1,528 @@
+import * as THREE from 'three';
+
+const METERS_PER_UNIT = 18;
+const PLAZA_CLEAR_RADIUS = 3.2;
+
+export function createCityDioramaController({ scene, camera, controls, ambientLight }) {
+  let root = null;
+  let skyMesh = null;
+  let sunLight = null;
+  let fillLight = null;
+  let nightSpot = null;
+  let groundMesh = null;
+  let waterMesh = null;
+  let landmarkGroup = null;
+  let buildingsGroup = null;
+  let roadsGroup = null;
+  let active = false;
+  let currentTimeMode = 'day';
+  let animTime = 0;
+  let londonWheel = null;
+  let torchFlame = null;
+  let towerBeacon = null;
+  let activeAbort = null;
+
+  const buildingDayMat = new THREE.MeshStandardMaterial({
+    color: 0xcbd5e1,
+    roughness: 0.78,
+    metalness: 0.08
+  });
+  const buildingAltMat = new THREE.MeshStandardMaterial({
+    color: 0x94a3b8,
+    roughness: 0.72,
+    metalness: 0.14
+  });
+  const roadMat = new THREE.MeshBasicMaterial({
+    color: 0x334155,
+    side: THREE.DoubleSide
+  });
+
+  function ensureInit() {
+    if (root) return;
+    root = new THREE.Group();
+    root.visible = false;
+    scene.add(root);
+
+    const skyGeo = new THREE.SphereGeometry(95, 24, 16);
+    const skyMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.BackSide });
+    skyMesh = new THREE.Mesh(skyGeo, skyMat);
+    root.add(skyMesh);
+
+    sunLight = new THREE.DirectionalLight(0xfffbeb, 1.6);
+    sunLight.position.set(18, 28, 16);
+    root.add(sunLight);
+
+    fillLight = new THREE.DirectionalLight(0x93c5fd, 0.55);
+    fillLight.position.set(-16, 10, -14);
+    root.add(fillLight);
+
+    nightSpot = new THREE.PointLight(0xfbbf24, 0, 28, 1.5);
+    nightSpot.position.set(0, 5.5, 0);
+    root.add(nightSpot);
+
+    groundMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(48, 48),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.92 })
+    );
+    groundMesh.rotation.x = -Math.PI / 2;
+    root.add(groundMesh);
+
+    waterMesh = new THREE.Mesh(
+      new THREE.RingGeometry(4.5, 48, 48),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.2, metalness: 0.35 })
+    );
+    waterMesh.rotation.x = -Math.PI / 2;
+    waterMesh.position.y = 0.01;
+    waterMesh.visible = false;
+    root.add(waterMesh);
+
+    roadsGroup = new THREE.Group();
+    root.add(roadsGroup);
+
+    buildingsGroup = new THREE.Group();
+    root.add(buildingsGroup);
+
+    landmarkGroup = new THREE.Group();
+    root.add(landmarkGroup);
+  }
+
+  function clearGroup(grp) {
+    while (grp.children.length > 0) {
+      const ch = grp.children[0];
+      grp.remove(ch);
+      if (ch.geometry) ch.geometry.dispose();
+    }
+  }
+
+  function buildLandmarkModel(id) {
+    clearGroup(landmarkGroup);
+    londonWheel = null;
+    torchFlame = null;
+    towerBeacon = null;
+
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.75 });
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.6 });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0x92400e,
+      emissiveIntensity: 0.25,
+      roughness: 0.35,
+      metalness: 0.7
+    });
+
+    if (id === 'paris-eiffel') {
+      const legGeo = new THREE.CylinderGeometry(0.14, 0.32, 3.2, 6);
+      for (const [lx, lz, rx, rz] of [
+        [-0.95, -0.95, 0.24, -0.24],
+        [0.95, -0.95, 0.24, 0.24],
+        [-0.95, 0.95, -0.24, -0.24],
+        [0.95, 0.95, -0.24, 0.24]
+      ]) {
+        const leg = new THREE.Mesh(legGeo, goldMat);
+        leg.position.set(lx, 1.5, lz);
+        leg.rotation.set(rx, 0, rz);
+        landmarkGroup.add(leg);
+      }
+      const deck1 = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.22, 1.7), goldMat);
+      deck1.position.y = 2.8;
+      const mid = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.65, 3.0, 4), goldMat);
+      mid.rotation.y = Math.PI / 4;
+      mid.position.y = 4.3;
+      const deck2 = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.2, 0.75), goldMat);
+      deck2.position.y = 5.75;
+      const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.26, 3.2, 6), goldMat);
+      spire.position.y = 7.35;
+      landmarkGroup.add(deck1, mid, deck2, spire);
+      return;
+    }
+
+    if (id === 'seoul-tower' || id === 'tokyo-tower') {
+      const isTokyo = id === 'tokyo-tower';
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.1, 1.4, 0.8, 8),
+        new THREE.MeshStandardMaterial({ color: isTokyo ? 0xdc2626 : 0x475569, roughness: 0.7 })
+      );
+      base.position.y = 0.4;
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(isTokyo ? 0.16 : 0.26, isTokyo ? 0.85 : 0.34, 5.4, 12),
+        new THREE.MeshStandardMaterial({ color: isTokyo ? 0xef4444 : 0xf1f5f9, roughness: 0.4 })
+      );
+      shaft.position.y = 3.3;
+      const obs = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.85, 0.65, 0.75, 16),
+        new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          emissive: 0x0ea5e9,
+          emissiveIntensity: 0.65,
+          roughness: 0.2
+        })
+      );
+      obs.position.y = 6.1;
+      const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.08, 2.2, 8), stoneMat);
+      ant.position.y = 7.5;
+      towerBeacon = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 10, 10),
+        new THREE.MeshBasicMaterial({ color: 0xf43f5e })
+      );
+      towerBeacon.position.y = 8.65;
+      landmarkGroup.add(base, shaft, obs, ant, towerBeacon);
+      return;
+    }
+
+    if (id === 'ny-liberty') {
+      const island = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.1, 2.4, 0.35, 10),
+        new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.9 })
+      );
+      island.position.y = 0.17;
+      const ped = new THREE.Mesh(
+        new THREE.BoxGeometry(1.6, 2.4, 1.6),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.8 })
+      );
+      ped.position.y = 1.4;
+      const copperMat = new THREE.MeshStandardMaterial({ color: 0x5eead4, roughness: 0.55 });
+      const robe = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.62, 2.6, 10), copperMat);
+      robe.position.y = 3.9;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 12), copperMat);
+      head.position.y = 5.4;
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1.4, 8), copperMat);
+      arm.position.set(0.45, 5.4, 0);
+      arm.rotation.z = -0.3;
+      torchFlame = new THREE.Mesh(
+        new THREE.ConeGeometry(0.16, 0.42, 8),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+      );
+      torchFlame.position.set(0.68, 6.22, 0);
+      landmarkGroup.add(island, ped, robe, head, arm, torchFlame);
+      return;
+    }
+
+    if (id === 'giza-pyramid') {
+      const sandMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.92 });
+      const pyrMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.85 });
+      for (const [px, pz, r, h] of [
+        [0, 0, 2.7, 3.2],
+        [-3.6, -2.5, 2.1, 2.5],
+        [3.4, 2.2, 1.3, 1.5]
+      ]) {
+        const p = new THREE.Mesh(new THREE.ConeGeometry(r, h, 4), pyrMat);
+        p.rotation.y = Math.PI / 4;
+        p.position.set(px, h / 2, pz);
+        landmarkGroup.add(p);
+      }
+      // Sphinx
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 1.8), sandMat);
+      body.position.set(2.4, 0.28, -2.2);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 10), sandMat);
+      head.position.set(2.4, 0.72, -1.5);
+      landmarkGroup.add(body, head);
+      return;
+    }
+
+    if (id === 'rome-colosseum') {
+      const travMat = new THREE.MeshStandardMaterial({ color: 0xe7d3b0, roughness: 0.85 });
+      const outer = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.5, 1.7, 28, 1, true), travMat);
+      outer.material.side = THREE.DoubleSide;
+      outer.position.y = 0.85;
+      const inner = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 1.2, 24, 1, true), travMat);
+      inner.material.side = THREE.DoubleSide;
+      inner.position.y = 0.6;
+      const arena = new THREE.Mesh(
+        new THREE.CircleGeometry(1.7, 24),
+        new THREE.MeshStandardMaterial({ color: 0xd6b88d, roughness: 0.9 })
+      );
+      arena.rotation.x = -Math.PI / 2;
+      arena.position.y = 0.05;
+      landmarkGroup.add(outer, inner, arena);
+      return;
+    }
+
+    if (id === 'agra-tajmahal') {
+      const marble = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.45, 3.8), marble);
+      plinth.position.y = 0.22;
+      const main = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.6, 2.1), marble);
+      main.position.y = 1.25;
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.85, 18, 14), marble);
+      dome.scale.set(1, 1.25, 1);
+      dome.position.y = 2.35;
+      const finial = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.06, 0.65, 6), goldMat);
+      finial.position.y = 3.55;
+      landmarkGroup.add(plinth, main, dome, finial);
+      for (const [mx, mz] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) {
+        const min = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 2.4, 10), marble);
+        min.position.set(mx, 1.4, mz);
+        landmarkGroup.add(min);
+      }
+      const pool = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.9, 3.6),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.15 })
+      );
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(0, 0.03, 3.8);
+      landmarkGroup.add(pool);
+      return;
+    }
+
+    if (id === 'sydney-opera') {
+      const shellMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, side: THREE.DoubleSide });
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.35, 2.6), stoneMat);
+      deck.position.y = 0.18;
+      landmarkGroup.add(deck);
+      for (const [sx, sz, sScale, rot] of [
+        [-1.1, 0, 1.1, 0.35],
+        [-0.35, 0.15, 1.35, 0.3],
+        [0.45, -0.1, 1.2, -0.3],
+        [1.15, 0.1, 0.95, -0.35]
+      ]) {
+        const shell = new THREE.Mesh(new THREE.SphereGeometry(0.95, 14, 12, 0, Math.PI * 0.75, 0, Math.PI * 0.6), shellMat);
+        shell.scale.set(0.75 * sScale, 1.35 * sScale, 0.9 * sScale);
+        shell.position.set(sx, 0.35, sz);
+        shell.rotation.z = rot;
+        landmarkGroup.add(shell);
+      }
+      return;
+    }
+
+    if (id === 'rio-christ') {
+      const mtn = new THREE.Mesh(
+        new THREE.ConeGeometry(2.6, 3.2, 12),
+        new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.9 })
+      );
+      mtn.position.y = 1.6;
+      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 0.9, 8), stoneMat);
+      ped.position.y = 3.5;
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.32, 1.8, 10), stoneMat);
+      body.position.y = 4.85;
+      const arms = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.22, 0.24), stoneMat);
+      arms.position.y = 5.4;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), stoneMat);
+      head.position.y = 5.9;
+      landmarkGroup.add(mtn, ped, body, arms, head);
+      return;
+    }
+
+    if (id === 'london-bigben') {
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(0.9, 4.4, 0.9), new THREE.MeshStandardMaterial({ color: 0xd6b88d, roughness: 0.7 }));
+      tower.position.set(-1.5, 2.2, 0);
+      const clock = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.95, 16), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      clock.rotation.x = Math.PI / 2;
+      clock.position.set(-1.5, 3.9, 0);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(0.68, 1.5, 4), darkMetalMat);
+      roof.rotation.y = Math.PI / 4;
+      roof.position.set(-1.5, 5.15, 0);
+      landmarkGroup.add(tower, clock, roof);
+
+      // London Eye
+      londonWheel = new THREE.Group();
+      londonWheel.position.set(2.0, 2.8, 0);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.08, 8, 32), stoneMat);
+      londonWheel.add(rim);
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2;
+        const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 4.2, 4), darkMetalMat);
+        spoke.rotation.z = ang;
+        londonWheel.add(spoke);
+        const pod = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.4 }));
+        pod.position.set(Math.cos(ang) * 2.1, Math.sin(ang) * 2.1, 0);
+        londonWheel.add(pod);
+      }
+      landmarkGroup.add(londonWheel);
+      return;
+    }
+
+    // Generic plaza monument
+    const mon = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.65, 3.2, 8), goldMat);
+    mon.position.y = 1.6;
+    landmarkGroup.add(mon);
+  }
+
+  function buildFallbackCityBlocks(groundType) {
+    clearGroup(buildingsGroup);
+    clearGroup(roadsGroup);
+    if (groundType === 'desert' || groundType === 'mountain') return;
+
+    const ringCount = groundType === 'harbor' ? 14 : 28;
+    for (let i = 0; i < ringCount; i++) {
+      const ang = (i / ringCount) * Math.PI * 2 + (i % 3) * 0.14;
+      const dist = 4.6 + ((i * 3.7) % 14);
+      const w = 0.8 + (i % 4) * 0.45;
+      const d = 0.8 + ((i + 2) % 4) * 0.4;
+      const h = 0.7 + ((i * 1.9) % 3.6);
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        i % 2 === 0 ? buildingDayMat : buildingAltMat
+      );
+      mesh.position.set(Math.cos(ang) * dist, h / 2, Math.sin(ang) * dist);
+      mesh.rotation.y = ang;
+      buildingsGroup.add(mesh);
+    }
+  }
+
+  async function fetchAndBuildOsmCity(lat, lon) {
+    if (activeAbort) activeAbort.abort();
+    activeAbort = new AbortController();
+    const timer = setTimeout(() => activeAbort.abort(), 5500);
+
+    try {
+      const q = `[out:json][timeout:5];(way["building"](around:420,${lat},${lon});way["highway"~"primary|secondary|tertiary|residential"](around:420,${lat},${lon}););out geom;`;
+      const res = await fetch('https://overpass-api.de/api/interpreter', {
+        method: 'POST',
+        body: q,
+        signal: activeAbort.signal
+      });
+      clearTimeout(timer);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!active || !data?.elements?.length) return;
+
+      const cosLat = Math.cos(THREE.MathUtils.degToRad(lat));
+      const toLocalXZ = (pLat, pLon) => [
+        ((pLon - lon) * 111320 * cosLat) / METERS_PER_UNIT,
+        (-(pLat - lat) * 111320) / METERS_PER_UNIT
+      ];
+
+      let addedBuildings = 0;
+      const newBuildings = [];
+      const newRoads = [];
+
+      for (const el of data.elements) {
+        if (el.type !== 'way' || !el.geometry || el.geometry.length < 2) continue;
+
+        if (el.tags?.building && el.geometry.length >= 3 && addedBuildings < 220) {
+          const pts = el.geometry.map((g) => toLocalXZ(g.lat, g.lon));
+          const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+          const cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+          if (Math.hypot(cx, cz) < PLAZA_CLEAR_RADIUS) continue;
+
+          const shape = new THREE.Shape();
+          pts.forEach(([x, z], idx) => {
+            if (idx === 0) shape.moveTo(x, -z);
+            else shape.lineTo(x, -z);
+          });
+          const levels = Number(el.tags['building:levels']) || (2 + (addedBuildings % 5));
+          const height = THREE.MathUtils.clamp((levels * 3.4) / METERS_PER_UNIT, 0.35, 5.5);
+          const geo = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
+          geo.rotateX(-Math.PI / 2);
+          const mesh = new THREE.Mesh(geo, addedBuildings % 2 === 0 ? buildingDayMat : buildingAltMat);
+          newBuildings.push(mesh);
+          addedBuildings++;
+        } else if (el.tags?.highway) {
+          const linePts = el.geometry.map((g) => {
+            const [x, z] = toLocalXZ(g.lat, g.lon);
+            return new THREE.Vector3(x, 0.03, z);
+          });
+          const lineGeo = new THREE.BufferGeometry().setFromPoints(linePts);
+          newRoads.push(new THREE.Line(lineGeo, roadMat));
+        }
+      }
+
+      if (newBuildings.length > 0 && active) {
+        clearGroup(buildingsGroup);
+        newBuildings.forEach((m) => buildingsGroup.add(m));
+      }
+      if (newRoads.length > 0 && active) {
+        clearGroup(roadsGroup);
+        newRoads.forEach((r) => roadsGroup.add(r));
+      }
+    } catch {
+      clearTimeout(timer);
+    }
+  }
+
+  function setTimeOfDay(mode) {
+    currentTimeMode = mode;
+    if (!root) return;
+    if (mode === 'day') {
+      skyMesh.material.color.setHex(0x38bdf8);
+      sunLight.color.setHex(0xfffbeb);
+      sunLight.intensity = 1.6;
+      sunLight.position.set(18, 28, 16);
+      fillLight.intensity = 0.55;
+      ambientLight.color.setHex(0xffffff);
+      ambientLight.intensity = 0.75;
+      nightSpot.intensity = 0;
+      buildingDayMat.emissive.setHex(0x000000);
+      buildingAltMat.emissive.setHex(0x000000);
+    } else if (mode === 'sunset') {
+      skyMesh.material.color.setHex(0x9a3412);
+      sunLight.color.setHex(0xfb923c);
+      sunLight.intensity = 1.45;
+      sunLight.position.set(-24, 7, 14);
+      fillLight.intensity = 0.4;
+      ambientLight.color.setHex(0xfdba74);
+      ambientLight.intensity = 0.55;
+      nightSpot.intensity = 1.2;
+      buildingDayMat.emissive.setHex(0x1e1b4b);
+      buildingAltMat.emissive.setHex(0x172554);
+    } else {
+      skyMesh.material.color.setHex(0x050816);
+      sunLight.color.setHex(0x60a5fa);
+      sunLight.intensity = 0.45;
+      sunLight.position.set(10, 20, -10);
+      fillLight.intensity = 0.25;
+      ambientLight.color.setHex(0x1e293b);
+      ambientLight.intensity = 0.45;
+      nightSpot.intensity = 3.2;
+      buildingDayMat.emissive.setHex(0x33280a);
+      buildingAltMat.emissive.setHex(0x0f2744);
+    }
+  }
+
+  function enter(landmark) {
+    ensureInit();
+    active = true;
+    root.visible = true;
+
+    const gType = landmark.ground || 'city';
+    waterMesh.visible = gType === 'harbor';
+    groundMesh.material.color.setHex(
+      gType === 'desert' ? 0xd97706 : gType === 'garden' ? 0x15803d : gType === 'mountain' ? 0x166534 : 0x334155
+    );
+
+    buildLandmarkModel(landmark.id);
+    buildFallbackCityBlocks(gType);
+    setTimeOfDay(currentTimeMode);
+
+    controls.target.set(0, 2.2, 0);
+    camera.position.set(9.5, 6.2, 11.5);
+    controls.minDistance = 2.2;
+    controls.maxDistance = 34;
+    controls.maxPolarAngle = Math.PI * 0.48;
+    controls.rotateSpeed = 0.75;
+    controls.zoomSpeed = 1.0;
+    controls.update();
+  }
+
+  function exit() {
+    if (!active) return;
+    active = false;
+    if (activeAbort) activeAbort.abort();
+    if (root) root.visible = false;
+    controls.maxPolarAngle = Math.PI;
+    controls.rotateSpeed = 0.85;
+  }
+
+  function update(dt) {
+    if (!active) return;
+    animTime += dt;
+    if (londonWheel) {
+      londonWheel.rotation.z -= dt * 0.14;
+    }
+    if (torchFlame) {
+      torchFlame.scale.setScalar(1 + Math.sin(animTime * 9) * 0.14);
+    }
+    if (towerBeacon) {
+      towerBeacon.scale.setScalar(0.85 + Math.sin(animTime * 4) * 0.3);
+    }
+  }
+
+  return {
+    enter,
+    exit,
+    setTimeOfDay,
+    update,
+    isActive: () => active,
+    getTimeOfDay: () => currentTimeMode
+  };
+}
