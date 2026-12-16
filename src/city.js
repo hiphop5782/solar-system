@@ -3,7 +3,6 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
-const ESRI_TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile';
 
 const LANDMARK_REAL_SIZE_M = {
   'seoul-tower': 1280,
@@ -56,7 +55,6 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let fillLight = null;
   let nightSpot = null;
   let groundMesh = null;
-  let satGroundGroup = null;
   let waterMesh = null;
   let landmarkGroup = null;
   let buildingsGroup = null;
@@ -94,8 +92,6 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   const tempMove = new THREE.Vector3();
 
   const gltfLoader = new GLTFLoader();
-  const satTexLoader = new THREE.TextureLoader();
-  satTexLoader.setCrossOrigin('anonymous');
 
   const dayFacadeTex = createFacadeTexture(false);
   const nightFacadeTex = createFacadeTexture(true);
@@ -166,11 +162,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.92 })
     );
     groundMesh.rotation.x = -Math.PI / 2;
+    groundMesh.position.y = -0.35;
     root.add(groundMesh);
-
-    satGroundGroup = new THREE.Group();
-    satGroundGroup.position.y = 0.04;
-    root.add(satGroundGroup);
 
     waterMesh = new THREE.Mesh(
       new THREE.RingGeometry(80, 1500, 48),
@@ -723,53 +716,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     }
   }
 
-  function buildSatelliteCityGround(lat, lon) {
-    clearGroup(satGroundGroup);
-    const z = 16;
-    const n = 1 << z;
-    const cosLat = Math.cos(THREE.MathUtils.degToRad(lat));
-    const latR = THREE.MathUtils.degToRad(lat);
-    const cx = Math.floor(((lon + 180) / 360) * n);
-    const cy = Math.floor(((1 - Math.log(Math.tan(latR) + 1 / Math.cos(latR)) / Math.PI) / 2) * n);
-
-    const toLocalXZ = (pLat, pLon) => [
-      ((pLon - lon) * 111320 * cosLat) / METERS_PER_UNIT,
-      (-(pLat - lat) * 111320) / METERS_PER_UNIT
-    ];
-
-    for (let dy = -1; dy <= 1; dy++) {
-      const ty = cy + dy;
-      if (ty < 0 || ty >= n) continue;
-      const latTop = THREE.MathUtils.radToDeg(Math.atan(Math.sinh(Math.PI * (1 - 2 * (ty / n)))));
-      const latBot = THREE.MathUtils.radToDeg(Math.atan(Math.sinh(Math.PI * (1 - 2 * ((ty + 1) / n)))));
-      for (let dx = -1; dx <= 1; dx++) {
-        const tx = ((cx + dx) % n + n) % n;
-        const lonLeft = (tx / n) * 360 - 180;
-        const lonRight = ((tx + 1) / n) * 360 - 180;
-        const [x0, zTop] = toLocalXZ(latTop, lonLeft);
-        const [x1, zBot] = toLocalXZ(latBot, lonRight);
-        const w = Math.abs(x1 - x0);
-        const h = Math.abs(zBot - zTop);
-        const geo = new THREE.PlaneGeometry(w, h);
-        geo.rotateX(-Math.PI / 2);
-        const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 });
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.position.set((x0 + x1) / 2, 0, (zTop + zBot) / 2);
-        satGroundGroup.add(mesh);
-
-        const tex = satTexLoader.load(`${ESRI_TILE_URL}/${z}/${ty}/${tx}`, () => {
-          mat.map = tex;
-          mat.opacity = 1;
-          mat.needsUpdate = true;
-        });
-        tex.colorSpace = THREE.SRGBColorSpace;
-      }
-    }
-  }
-
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=97`,
+      `./src/assets/models/${id}.glb?v=98`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -915,7 +864,6 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     buildLandmarkModel(landmark.id);
     landmarkGroup.scale.setScalar(currentLandmarkMeters / 10);
     tryLoadGlbLandmark(landmark.id, seq);
-    buildSatelliteCityGround(landmark.lat, landmark.lon);
     buildFallbackCityBlocks(gType);
     setTimeOfDay(currentTimeMode);
 
