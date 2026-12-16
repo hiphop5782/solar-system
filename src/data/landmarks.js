@@ -591,3 +591,116 @@ export const WEATHER_CITIES = [
   { id: 'suva', name: '수바', country: '피지', lat: -18.14, lon: 178.44 },
   { id: 'mcmurdo', name: '남극 맥머도', country: '남극', lat: -77.85, lon: 166.67 }
 ];
+
+export const TOURIST_LANDMARKS = [
+  {
+    id: 'seoul-tower',
+    city: '서울',
+    country: '대한민국',
+    name: 'N서울타워 (남산)',
+    emoji: '🗼',
+    lat: 37.5512,
+    lon: 126.9882,
+    ground: 'city',
+    desc: '🗼 N서울타워 — 서울 중심 남산 정상(해발 243m)에 우뚝 솟은 대한민국 대표 전망 타워예요! 밤이 되면 계절과 미세먼지에 따라 색이 변하는 조명이 켜진답니다.'
+  },
+  {
+    id: 'paris-eiffel',
+    city: '파리',
+    country: '프랑스',
+    name: '에펠탑',
+    emoji: '🗼',
+    lat: 48.8584,
+    lon: 2.2945,
+    ground: 'city',
+    desc: '🗼 에펠탑 — 1889년 파리 만국박람회를 기념해 세워진 높이 330m의 철제 탑이에요! 밤마다 황금빛으로 빛나며 파리 시내와 센강을 내려다볼 수 있어요.'
+  },
+  {
+    id: 'ny-liberty',
+    city: '뉴욕',
+    country: '미국',
+    name: '자유의 여신상',
+    emoji: '🗽',
+    lat: 40.6892,
+    lon: -74.0445,
+    ground: 'harbor',
+    desc: '🗽 자유의 여신상 — 프랑스가 미국의 독립 100주년을 축하하며 선물한 거대한 청동 조각상이에요! 오른손에 횃불을 들고 뉴욕 항구를 지키고 있어요.'
+  },
+  {
+    id: 'giza-pyramid',
+    city: '카이로',
+    country: '이집트',
+    name: '기자 대피라미드',
+    emoji: '🔺',
+    lat: 29.9792,
+    lon: 31.1342,
+    ground: 'desert',
+    desc: '🔺 기자 대피라미드 — 약 4,500년 전 고대 이집트 파라오의 무덤으로 지어진 세계 7대 불가사의 중 유일하게 남아 있는 건축물이에요!'
+  },
+  {
+    id: 'rome-colosseum',
+    city: '로마',
+    country: '이탈리아',
+    name: '콜로세움',
+    emoji: '🏛️',
+    lat: 41.8902,
+    lon: 12.4922,
+    ground: 'city',
+    desc: '🏛️ 콜로세움 — 약 2,000년 전 고대 로마 시대에 지어진 거대한 원형 경기장이에요! 약 5만 명의 관중이 들어갈 수 있었답니다.'
+  },
+  {
+    id: 'agra-tajmahal',
+    city: '아그라',
+    country: '인도',
+    name: '타지마할',
+    emoji: '🕌',
+    lat: 27.1751,
+    lon: 78.0421,
+    ground: 'garden',
+    desc: '🕌 타지마할 — 무굴 제국의 황제가 사랑하는 왕비를 기리기 위해 하얀 대리석으로 지은 아름다운 궁전이에요!'
+  },
+  {
+    id: 'sydney-opera',
+    city: '시드니',
+    country: '호주',
+    name: '시드니 오페라하우스',
+    emoji: '🎭',
+    lat: -33.8568,
+    lon: 151.2153,
+    ground: 'harbor',
+    desc: '🎭 시드니 오페라하우스 — 바다 위에 떠 있는 하얀 돛과 조개껍데기 모양의 지붕이 특징인 호주 대표 예술 극장이에요!'
+  },
+  {
+    id: 'rio-christ',
+    city: '리우데자네이루',
+    country: '브라질',
+    name: '구세주 예수상',
+    emoji: '✝️',
+    lat: -22.9519,
+    lon: -43.2105,
+    ground: 'mountain',
+    desc: '✝️ 구세주 예수상 — 브라질 리우데자네이루의 코르코바두 산 꼭대기에서 두 팔을 벌리고 도시 전체를 내려다보는 거대한 석상이에요!'
+  },
+  {
+    id: 'london-bigben',
+    city: '런던',
+    country: '영국',
+    name: '빅벤 & 런던아이',
+    emoji: '🎡',
+    lat: 51.5007,
+    lon: -0.1246,
+    ground: 'harbor',
+    desc: '🎡 빅벤(엘리자베스 타워) & 런던아이 — 템스강 옆에 우뚝 솟은 영국의 상징 시계탑과 천천히 도는 거대한 대관람차예요!'
+  },
+  {
+    id: 'tokyo-tower',
+    city: '도쿄',
+    country: '일본',
+    name: '도쿄 타워',
+    emoji: '🗼',
+    lat: 35.6586,
+    lon: 139.7454,
+    ground: 'city',
+    desc: '🗼 도쿄 타워 — 높이 333m의 빨간색과 하얀색 철탑으로, 도쿄 도심을 한눈에 내려다볼 수 있는 대표 랜드마크예요!'
+  }
+];
