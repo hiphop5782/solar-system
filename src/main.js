@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=108';
-import { CONSTELLATIONS } from './data/constellations.js?v=108';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=108';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=108';
-import { createSpaceEventsController } from './events.js?v=108';
-import { createCityDioramaController } from './city.js?v=108';
+import { CELESTIAL_BODIES } from './data/planets.js?v=109';
+import { CONSTELLATIONS } from './data/constellations.js?v=109';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=109';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=109';
+import { createSpaceEventsController } from './events.js?v=109';
+import { createCityDioramaController } from './city.js?v=109';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -3101,7 +3101,7 @@ function buildGlobeLandmarkMiniatures() {
     labelObj.visible = false;
     holder.add(labelObj);
 
-    globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=108`, (gltf) => {
+    globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=109`, (gltf) => {
       const model = gltf.scene;
       const baseHideRe = /^(NamsanHillBase.*|ParkBase|Park|HarborWater|Harbor|LibertyIsland|DesertBase|GardenBase|Piazza|ThamesRiver|Ground|ChampDeMarsPool)$/i;
       const toRemove = [];
@@ -3276,6 +3276,7 @@ function renderCityTimeButtons(landmark) {
     b.className = `globe-city-btn${curTime === mode ? ' active' : ''}`;
     b.textContent = label;
     b.addEventListener('click', () => {
+      b.blur();
       cityController.setTimeOfDay(mode);
       renderCityTimeButtons(landmark);
     });
@@ -3288,6 +3289,7 @@ function renderCityTimeButtons(landmark) {
   walkBtn.className = `globe-city-btn${walking ? ' active' : ''}`;
   walkBtn.textContent = walking ? '🛸 조감도 보기' : '🚁 드론 비행';
   walkBtn.addEventListener('click', () => {
+    walkBtn.blur();
     const next = !cityController.isWalkMode();
     cityController.setWalkMode(next);
     cityWalkPadEl?.classList.toggle('hidden', !next);
@@ -3300,20 +3302,19 @@ function renderCityTimeButtons(landmark) {
   });
   globeLandmarksBarEl.appendChild(walkBtn);
 
-  if (walking) {
-    const curSpd = cityController.getDroneSpeedScale();
-    const spdBtn = document.createElement('button');
-    spdBtn.type = 'button';
-    spdBtn.className = 'globe-city-btn active';
-    spdBtn.textContent = `🚀 속도 ${curSpd}x`;
-    spdBtn.title = '클릭하여 비행 속도 배율 전환 (1x → 3x → 8x)';
-    spdBtn.addEventListener('click', () => {
-      const nextSpd = curSpd === 1 ? 3 : curSpd === 3 ? 8 : 1;
-      cityController.setDroneSpeedScale(nextSpd);
-      renderCityTimeButtons(landmark);
-    });
-    globeLandmarksBarEl.appendChild(spdBtn);
-  }
+  const curSpd = cityController.getDroneSpeedScale();
+  const spdBtn = document.createElement('button');
+  spdBtn.type = 'button';
+  spdBtn.className = `globe-city-btn${curSpd > 1 ? ' active' : ''}`;
+  spdBtn.textContent = `🚀 속도 ${curSpd}x`;
+  spdBtn.title = '클릭하여 이동 속도 배율 전환 (1x → 3x → 8x)';
+  spdBtn.addEventListener('click', () => {
+    spdBtn.blur();
+    const nextSpd = curSpd === 1 ? 3 : curSpd === 3 ? 8 : 1;
+    cityController.setDroneSpeedScale(nextSpd);
+    renderCityTimeButtons(landmark);
+  });
+  globeLandmarksBarEl.appendChild(spdBtn);
 
   const fastSpots = cityController.getFastSpots();
   for (const spot of fastSpots) {
@@ -3321,7 +3322,10 @@ function renderCityTimeButtons(landmark) {
     sBtn.type = 'button';
     sBtn.className = 'globe-city-btn';
     sBtn.textContent = spot.label;
-    sBtn.addEventListener('click', () => cityController.teleportToSpot(spot));
+    sBtn.addEventListener('click', () => {
+      sBtn.blur();
+      cityController.teleportToSpot(spot);
+    });
     globeLandmarksBarEl.appendChild(sBtn);
   }
 

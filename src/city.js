@@ -796,7 +796,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=108`,
+      `./src/assets/models/${id}.glb?v=109`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -831,7 +831,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=108`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=109`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -959,8 +959,11 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   window.addEventListener('pointercancel', onPointerUp);
 
   function onKeyDown(e) {
-    if (!active || !walkMode) return;
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+    if (!active) return;
+    if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+    if (
+      ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)
+    ) {
       e.preventDefault();
     }
     keysHeld.add(e.code);
@@ -968,13 +971,14 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function onKeyUp(e) {
     const had = keysHeld.delete(e.code);
-    if (had && active && walkMode) {
+    if (had && active) {
       window.dispatchEvent(new Event('solar:state-change'));
     }
   }
 
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', () => keysHeld.clear());
 
   function onWheel(e) {
     if (!active || !walkMode) return;
@@ -1091,18 +1095,18 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       }
     }
 
-    if (walkMode) {
-      const fwd =
-        (keysHeld.has('KeyW') || keysHeld.has('ArrowUp') || touchMove.forward ? 1 : 0) -
-        (keysHeld.has('KeyS') || keysHeld.has('ArrowDown') || touchMove.backward ? 1 : 0);
-      const strafe =
-        (keysHeld.has('KeyD') || keysHeld.has('ArrowRight') || touchMove.right ? 1 : 0) -
-        (keysHeld.has('KeyA') || keysHeld.has('ArrowLeft') || touchMove.left ? 1 : 0);
-      const vert =
-        (keysHeld.has('Space') || keysHeld.has('KeyE') || touchMove.up ? 1 : 0) -
-        (keysHeld.has('KeyC') || keysHeld.has('KeyQ') || keysHeld.has('ControlLeft') || touchMove.down ? 1 : 0);
+    const fwd =
+      (keysHeld.has('KeyW') || keysHeld.has('ArrowUp') || touchMove.forward ? 1 : 0) -
+      (keysHeld.has('KeyS') || keysHeld.has('ArrowDown') || touchMove.backward ? 1 : 0);
+    const strafe =
+      (keysHeld.has('KeyD') || keysHeld.has('ArrowRight') || touchMove.right ? 1 : 0) -
+      (keysHeld.has('KeyA') || keysHeld.has('ArrowLeft') || touchMove.left ? 1 : 0);
+    const vert =
+      (keysHeld.has('Space') || keysHeld.has('KeyE') || touchMove.up ? 1 : 0) -
+      (keysHeld.has('KeyC') || keysHeld.has('KeyQ') || keysHeld.has('ControlLeft') || touchMove.down ? 1 : 0);
+    const turbo = keysHeld.has('ShiftLeft') || keysHeld.has('ShiftRight');
 
-      const turbo = keysHeld.has('ShiftLeft') || keysHeld.has('ShiftRight');
+    if (walkMode) {
       const hSpeed = 28.0 * droneSpeedScale * (turbo ? 2.6 : 1.0);
       const vSpeed = 20.0 * droneSpeedScale * (turbo ? 2.2 : 1.0);
 
@@ -1129,6 +1133,35 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
       camera.rotation.set(fpPitch, fpYaw, 0);
       camera.position.copy(playerPos);
+    } else if (fwd !== 0 || strafe !== 0 || vert !== 0) {
+      const oSpeed = 65.0 * droneSpeedScale * (turbo ? 2.5 : 1.0);
+      const ovSpeed = 42.0 * droneSpeedScale * (turbo ? 2.2 : 1.0);
+      camera.getWorldDirection(tempForward);
+      tempForward.y = 0;
+      if (tempForward.lengthSq() < 1e-6) tempForward.set(0, 0, -1);
+      tempForward.normalize();
+      tempRight.crossVectors(tempForward, new THREE.Vector3(0, 1, 0)).normalize();
+
+      tempMove.set(0, 0, 0);
+      if (fwd !== 0 || strafe !== 0) {
+        tempMove.addScaledVector(tempForward, fwd).addScaledVector(tempRight, strafe).normalize().multiplyScalar(oSpeed * dt);
+      }
+      const ntx = controls.target.x + tempMove.x;
+      const ntz = controls.target.z + tempMove.z;
+      if (Math.hypot(ntx, ntz) <= 2600) {
+        controls.target.x = ntx;
+        controls.target.z = ntz;
+        camera.position.x += tempMove.x;
+        camera.position.z += tempMove.z;
+      }
+      if (vert !== 0) {
+        const dy = vert * ovSpeed * dt;
+        const nextCamY = THREE.MathUtils.clamp(camera.position.y + dy, -10, 1100);
+        const appliedDy = nextCamY - camera.position.y;
+        camera.position.y = nextCamY;
+        controls.target.y += appliedDy;
+      }
+      controls.update();
     }
   }
 
