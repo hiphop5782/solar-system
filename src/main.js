@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=96';
-import { CONSTELLATIONS } from './data/constellations.js?v=96';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=96';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=96';
-import { createSpaceEventsController } from './events.js?v=96';
-import { createCityDioramaController } from './city.js?v=96';
+import { CELESTIAL_BODIES } from './data/planets.js?v=97';
+import { CONSTELLATIONS } from './data/constellations.js?v=97';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=97';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=97';
+import { createSpaceEventsController } from './events.js?v=97';
+import { createCityDioramaController } from './city.js?v=97';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -3101,7 +3101,7 @@ function buildGlobeLandmarkMiniatures() {
     labelObj.visible = false;
     holder.add(labelObj);
 
-    globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=96`, (gltf) => {
+    globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=97`, (gltf) => {
       const model = gltf.scene;
       const baseHideRe = /^(NamsanHillBase.*|ParkBase|Park|HarborWater|Harbor|LibertyIsland|DesertBase|GardenBase|Piazza|ThamesRiver|Ground|ChampDeMarsPool)$/i;
       const toRemove = [];

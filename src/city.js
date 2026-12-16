@@ -6,7 +6,7 @@ const PLAZA_CLEAR_RADIUS = 130;
 const ESRI_TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile';
 
 const LANDMARK_REAL_SIZE_M = {
-  'seoul-tower': 390,
+  'seoul-tower': 1280,
   'tokyo-tower': 333,
   'paris-eiffel': 330,
   'ny-liberty': 93,
@@ -201,7 +201,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function sampleGroundHeight(x, z) {
     if (!root) return 0;
-    downRayOrigin.set(x, 400, z);
+    downRayOrigin.set(x, 600, z);
     downRaycaster.set(downRayOrigin, downRayDir);
     const targets = landmarkGroup ? [landmarkGroup, groundMesh] : [groundMesh];
     const hits = downRaycaster.intersectObjects(targets, true);
@@ -571,7 +571,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       const treePositions = [];
       const wallMats = [buildingDayMat, buildingAltMat, buildingGlassMat];
 
-      const clearR = currentLandmarkId === 'seoul-tower' ? 185 : PLAZA_CLEAR_RADIUS;
+      const clearR = currentLandmarkId === 'seoul-tower' ? 680 : PLAZA_CLEAR_RADIUS;
       for (const el of data.elements) {
         if (el.type !== 'way' || !el.geometry || el.geometry.length < 2) continue;
 
@@ -769,7 +769,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=96`,
+      `./src/assets/models/${id}.glb?v=97`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -804,9 +804,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function applyOverviewCamera() {
     controls.enabled = true;
     camera.rotation.order = 'XYZ';
-    const d = currentLandmarkMeters;
-    controls.target.set(0, d * 0.28, 0);
-    camera.position.set(d * 0.85, d * 0.52, d * 1.05);
+    const isRealNamsan = currentLandmarkId === 'seoul-tower';
+    const d = isRealNamsan ? 480 : currentLandmarkMeters;
+    controls.target.set(0, isRealNamsan ? 190 : d * 0.28, 0);
+    camera.position.set(d * 0.85, isRealNamsan ? 330 : d * 0.52, d * 1.05);
     controls.minDistance = 8;
     controls.maxDistance = Math.max(480, d * 3.2);
     controls.maxPolarAngle = Math.PI * 0.48;
@@ -825,8 +826,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     if (enabled) {
       controls.enabled = false;
       if (currentLandmarkId === 'seoul-tower') {
-        playerPos.set(0, 82, 205);
-        fpPitch = 0.22;
+        playerPos.set(0, 295, 240);
+        fpPitch = 0.08;
       } else {
         playerPos.set(0, Math.min(48, currentLandmarkMeters * 0.28), Math.min(130, currentLandmarkMeters * 0.72));
         fpPitch = 0.08;
