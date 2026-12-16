@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES } from './data/seoul-traffic.js?v=115';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -90,6 +91,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let sunLight = null;
   let fillLight = null;
   let nightSpot = null;
+  let seoulMonumentLight1 = null;
+  let seoulMonumentLight2 = null;
   let groundMesh = null;
   let waterMesh = null;
   let landmarkGroup = null;
@@ -108,6 +111,415 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let cableCars = [];
   let cableWaypoints = null;
   const cableSideOffset = new THREE.Vector3();
+  let seoulTraffic = null;
+  const nightWindowMapCache = new Map();
+
+  function createNightWindowEmissiveMap(matName, templateMap) {
+    const flipY = templateMap ? !!templateMap.flipY : false;
+    const cacheKey = `${matName}:${flipY ? 1 : 0}`;
+    if (nightWindowMapCache.has(cacheKey)) return nightWindowMapCache.get(cacheKey);
+
+    const w = 256;
+    const h = 256;
+    const cols = 4;
+    const rows = 4;
+    const cellW = w / cols;
+    const cellH = h / rows;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, w, h);
+
+    // Deterministic seed per material type so tower facades look varied & authentic
+    const seed =
+      matName === 'CityBuildingCyan' ? 11
+        : matName === 'CityBuildingObsidian' ? 23
+          : matName === 'CityBuildingCopper' ? 37
+            : matName === 'CityBuildingStone' ? 53
+              : matName === 'CityBuildingApt' ? 71
+                : 89;
+
+    const isOffice =
+      matName === 'CityBuildingCyan' || matName === 'CityBuildingObsidian' || matName === 'CityBuildingCopper';
+    const isApt = matName === 'CityBuildingApt';
+
+    for (let row = 0; row < rows; row++) {
+      // Whole-floor office band modulation for realistic skyscraper silhouettes
+      const floorLitRatio = isOffice ? ((row + seed) % 3 === 0 ? 0.85 : 0.56) : 0.52;
+      for (let col = 0; col < cols; col++) {
+        const hash = Math.abs(Math.sin((row + 1) * 19.31 + (col + 1) * 47.17 + seed * 13.7)) % 1.0;
+        if (hash > floorLitRatio) continue;
+
+        const toneHash = Math.abs(Math.cos((row + 3) * 31.7 + (col + 2) * 17.3 + seed)) % 1.0;
+        let topCol;
+        let botCol;
+        if (isApt) {
+          // Warm residential apartment window glow
+          if (toneHash < 0.45) {
+            topCol = '#fde047';
+            botCol = '#f59e0b';
+          } else if (toneHash < 0.8) {
+            topCol = '#fef08a';
+            botCol = '#fde68a';
+          } else {
+            topCol = '#fed7aa';
+            botCol = '#fb923c';
+          }
+        } else if (isOffice) {
+          // Crisp commercial skyscraper blend of warm gold, bright office white & cool cyan LEDs
+          if (toneHash < 0.36) {
+            topCol = '#fef3c7';
+            botCol = '#fde047';
+          } else if (toneHash < 0.68) {
+            topCol = '#fffbeb';
+            botCol = '#fde68a';
+          } else {
+            topCol = '#e0f2fe';
+            botCol = '#7dd3fc';
+          }
+        } else {
+          topCol = toneHash < 0.6 ? '#fde68a' : '#fef3c7';
+          botCol = toneHash < 0.6 ? '#f59e0b' : '#fde047';
+        }
+
+        const x0 = col * cellW + 6;
+        const y0 = row * cellH + 8;
+        const winW = cellW - 12;
+        const winH = cellH - 16;
+        const grad = ctx.createLinearGradient(0, y0, 0, y0 + winH);
+        grad.addColorStop(0, topCol);
+        grad.addColorStop(1, botCol);
+        ctx.fillStyle = grad;
+        ctx.fillRect(x0, y0, winW, winH);
+
+        // Preserve dark center window mullion matching seoul_arch_lib.py
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(col * cellW + cellW * 0.5 - 1.5, y0, 3, winH);
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = templateMap ? templateMap.wrapS : THREE.RepeatWrapping;
+    tex.wrapT = templateMap ? templateMap.wrapT : THREE.RepeatWrapping;
+    tex.flipY = flipY;
+    tex.needsUpdate = true;
+    nightWindowMapCache.set(cacheKey, tex);
+    return tex;
+  }
+
+  function createRadialGlowTexture(innerRgba, midRgba) {
+    const size = 128;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2);
+    g.addColorStop(0, innerRgba);
+    g.addColorStop(0.38, midRgba);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  function mergeGeometriesSimple(geos) {
+    let totalVerts = 0;
+    let totalIdx = 0;
+    for (const g of geos) {
+      totalVerts += g.attributes.position.count;
+      totalIdx += g.index ? g.index.count : g.attributes.position.count;
+    }
+    const pos = new Float32Array(totalVerts * 3);
+    const norm = new Float32Array(totalVerts * 3);
+    const idx = new Uint32Array(totalIdx);
+    let vOff = 0;
+    let iOff = 0;
+    for (const g of geos) {
+      const p = g.attributes.position;
+      const n = g.attributes.normal;
+      pos.set(p.array, vOff * 3);
+      if (n) norm.set(n.array, vOff * 3);
+      if (g.index) {
+        const gi = g.index.array;
+        for (let k = 0; k < gi.length; k++) idx[iOff + k] = gi[k] + vOff;
+        iOff += gi.length;
+      } else {
+        for (let k = 0; k < p.count; k++) idx[iOff + k] = k + vOff;
+        iOff += p.count;
+      }
+      vOff += p.count;
+      g.dispose();
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+    out.setIndex(new THREE.BufferAttribute(idx, 1));
+    return out;
+  }
+
+  function buildSeoulStreetlightsAndTraffic(refModel) {
+    const group = new THREE.Group();
+    group.name = 'SeoulStreetlightsAndTraffic';
+    group.scale.copy(refModel.scale);
+    group.position.copy(refModel.position);
+
+    const dummy = new THREE.Object3D();
+
+    // 1. Real Seoul Streetlights along avenues & hillside roads (InstancedMesh)
+    const lampCount = SEOUL_STREETLIGHTS.length;
+    const poleGeo = new THREE.CylinderGeometry(0.10, 0.14, 7.2, 6);
+    poleGeo.translate(0, 3.6, 0);
+    const armGeo = new THREE.BoxGeometry(1.75, 0.14, 0.16);
+    armGeo.translate(0.82, 7.08, 0);
+    const poleAndArmGeo = mergeGeometriesSimple([poleGeo, armGeo]);
+
+    const headGeo = new THREE.BoxGeometry(0.95, 0.28, 0.48);
+    headGeo.translate(1.52, 7.02, 0);
+
+    const bulbHaloGeo = new THREE.PlaneGeometry(5.6, 5.6);
+    bulbHaloGeo.rotateX(-Math.PI / 2);
+    bulbHaloGeo.translate(1.52, 6.85, 0);
+
+    const poolGeo = new THREE.PlaneGeometry(18.0, 18.0);
+    poolGeo.rotateX(-Math.PI / 2);
+    poolGeo.translate(1.6, 0.45, 0);
+
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.72 });
+    const headMat = new THREE.MeshBasicMaterial({ color: 0xcbd5e1 });
+    const bulbHaloTex = createRadialGlowTexture('rgba(255, 251, 210, 0.92)', 'rgba(253, 224, 71, 0.35)');
+    const bulbHaloMat = new THREE.MeshBasicMaterial({
+      map: bulbHaloTex,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide
+    });
+    const poolTex = createRadialGlowTexture('rgba(254, 240, 138, 0.62)', 'rgba(251, 191, 36, 0.22)');
+    const poolMat = new THREE.MeshBasicMaterial({
+      map: poolTex,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide
+    });
+
+    const poleInst = new THREE.InstancedMesh(poleAndArmGeo, poleMat, lampCount);
+    const headInst = new THREE.InstancedMesh(headGeo, headMat, lampCount);
+    const bulbHaloInst = new THREE.InstancedMesh(bulbHaloGeo, bulbHaloMat, lampCount);
+    const poolInst = new THREE.InstancedMesh(poolGeo, poolMat, lampCount);
+    poleInst.frustumCulled = false;
+    headInst.frustumCulled = false;
+    bulbHaloInst.frustumCulled = false;
+    poolInst.frustumCulled = false;
+
+    for (let i = 0; i < lampCount; i++) {
+      const [lx, ly, lz, yaw] = SEOUL_STREETLIGHTS[i];
+      dummy.position.set(lx, ly, lz);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      poleInst.setMatrixAt(i, dummy.matrix);
+      headInst.setMatrixAt(i, dummy.matrix);
+      bulbHaloInst.setMatrixAt(i, dummy.matrix);
+      poolInst.setMatrixAt(i, dummy.matrix);
+    }
+    poleInst.instanceMatrix.needsUpdate = true;
+    headInst.instanceMatrix.needsUpdate = true;
+    bulbHaloInst.instanceMatrix.needsUpdate = true;
+    poolInst.instanceMatrix.needsUpdate = true;
+    group.add(poleInst, headInst, bulbHaloInst, poolInst);
+
+    // 2. Animated Seoul Vehicles (Cars, Taxis & Blue/Green Buses) with Headlights & Taillights
+    const parsedRoutes = SEOUL_TRAFFIC_ROUTES.map((pts) => {
+      const cum = [0];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const dx = pts[i + 1][0] - pts[i][0];
+        const dy = pts[i + 1][1] - pts[i][1];
+        const dz = pts[i + 1][2] - pts[i][2];
+        cum.push(cum[i] + Math.hypot(dx, dy, dz));
+      }
+      return { pts, cum, totalLen: Math.max(1, cum[cum.length - 1]) };
+    });
+
+    const vehicles = [];
+    const carColors = [0xf1f5f9, 0x94a3b8, 0x1e293b, 0xf97316, 0x1d4ed8, 0x991b1b];
+    const busColors = [0x2563eb, 0x16a34a];
+    for (let rIdx = 0; rIdx < parsedRoutes.length; rIdx++) {
+      const route = parsedRoutes[rIdx];
+      const countOnRoute = Math.max(3, Math.min(9, Math.round(route.totalLen / 170)));
+      for (let k = 0; k < countOnRoute; k++) {
+        const isBus = (k === 0 && rIdx < 12) || (rIdx % 3 === 0 && k % 4 === 2);
+        vehicles.push({
+          route,
+          isBus,
+          colorHex: isBus ? busColors[(rIdx + k) % busColors.length] : carColors[(rIdx * 5 + k * 3) % carColors.length],
+          offset: (k / countOnRoute) * route.totalLen,
+          speed: isBus ? 9.5 + ((rIdx + k) % 3) * 1.2 : 12.0 + ((rIdx + k) % 4) * 1.8
+        });
+      }
+    }
+
+    const sedans = vehicles.filter((v) => !v.isBus);
+    const buses = vehicles.filter((v) => v.isBus);
+    const totalVeh = vehicles.length;
+
+    const sedanBodyGeo = new THREE.BoxGeometry(1.86, 0.72, 4.3);
+    sedanBodyGeo.translate(0, 0.56, 0);
+    const sedanCabGeo = new THREE.BoxGeometry(1.56, 0.52, 2.2);
+    sedanCabGeo.translate(0, 1.08, -0.15);
+    const busBodyGeo = new THREE.BoxGeometry(2.46, 2.75, 9.2);
+    busBodyGeo.translate(0, 1.56, 0);
+
+    const hlLeft = new THREE.BoxGeometry(0.44, 0.28, 0.26);
+    hlLeft.translate(-0.62, 0.62, 0);
+    const hlRight = new THREE.BoxGeometry(0.44, 0.28, 0.26);
+    hlRight.translate(0.62, 0.62, 0);
+    const headlightPairGeo = mergeGeometriesSimple([hlLeft, hlRight]);
+
+    const tlLeft = new THREE.BoxGeometry(0.48, 0.26, 0.26);
+    tlLeft.translate(-0.64, 0.70, 0);
+    const tlRight = new THREE.BoxGeometry(0.48, 0.26, 0.26);
+    tlRight.translate(0.64, 0.70, 0);
+    const taillightPairGeo = mergeGeometriesSimple([tlLeft, tlRight]);
+
+    const beamGeo = new THREE.PlaneGeometry(5.6, 12.5);
+    beamGeo.rotateX(-Math.PI / 2);
+    beamGeo.translate(0, 0.45, 6.0);
+
+    const tailGlowGeo = new THREE.PlaneGeometry(4.6, 4.6);
+    tailGlowGeo.rotateX(-Math.PI / 2);
+    tailGlowGeo.translate(0, 0.48, -1.6);
+
+    const vehPaintMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.28, metalness: 0.45 });
+    const vehGlassMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.15, metalness: 0.85 });
+    const busPaintMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.36, metalness: 0.25 });
+    const headlightMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
+    const taillightMat = new THREE.MeshBasicMaterial({ color: 0xff2d2d });
+    const beamTex = createRadialGlowTexture('rgba(255, 253, 235, 0.78)', 'rgba(254, 243, 199, 0.28)');
+    const beamMat = new THREE.MeshBasicMaterial({
+      map: beamTex,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide
+    });
+    const tailGlowTex = createRadialGlowTexture('rgba(255, 55, 55, 0.80)', 'rgba(239, 68, 68, 0.28)');
+    const tailGlowMat = new THREE.MeshBasicMaterial({
+      map: tailGlowTex,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide
+    });
+
+    const sedanMesh = new THREE.InstancedMesh(sedanBodyGeo, vehPaintMat, Math.max(1, sedans.length));
+    const sedanCabMesh = new THREE.InstancedMesh(sedanCabGeo, vehGlassMat, Math.max(1, sedans.length));
+    const busMesh = new THREE.InstancedMesh(busBodyGeo, busPaintMat, Math.max(1, buses.length));
+    const hlMesh = new THREE.InstancedMesh(headlightPairGeo, headlightMat, Math.max(1, totalVeh));
+    const tlMesh = new THREE.InstancedMesh(taillightPairGeo, taillightMat, Math.max(1, totalVeh));
+    const beamMesh = new THREE.InstancedMesh(beamGeo, beamMat, Math.max(1, totalVeh));
+    const tailGlowMesh = new THREE.InstancedMesh(tailGlowGeo, tailGlowMat, Math.max(1, totalVeh));
+
+    [sedanMesh, sedanCabMesh, busMesh, hlMesh, tlMesh, beamMesh, tailGlowMesh].forEach((im) => {
+      im.frustumCulled = false;
+    });
+
+    const tmpCol = new THREE.Color();
+    sedans.forEach((v, i) => sedanMesh.setColorAt(i, tmpCol.setHex(v.colorHex)));
+    buses.forEach((v, i) => busMesh.setColorAt(i, tmpCol.setHex(v.colorHex)));
+    if (sedanMesh.instanceColor) sedanMesh.instanceColor.needsUpdate = true;
+    if (busMesh.instanceColor) busMesh.instanceColor.needsUpdate = true;
+
+    group.add(sedanMesh, sedanCabMesh, busMesh, hlMesh, tlMesh, beamMesh, tailGlowMesh);
+    landmarkGroup.add(group);
+
+    function sampleRouteAt(route, dist) {
+      const { pts, cum, totalLen } = route;
+      const d = ((dist % totalLen) + totalLen) % totalLen;
+      let seg = 0;
+      for (let i = 0; i < cum.length - 1; i++) {
+        if (d <= cum[i + 1] || i === cum.length - 2) {
+          seg = i;
+          break;
+        }
+      }
+      const span = Math.max(0.01, cum[seg + 1] - cum[seg]);
+      const f = THREE.MathUtils.clamp((d - cum[seg]) / span, 0, 1);
+      const a = pts[seg];
+      const b = pts[seg + 1];
+      const dx = b[0] - a[0];
+      const dz = b[2] - a[2];
+      return {
+        x: a[0] + dx * f,
+        y: a[1] + (b[1] - a[1]) * f,
+        z: a[2] + dz * f,
+        yaw: Math.atan2(dx, dz)
+      };
+    }
+
+    function updateVehicles(t) {
+      let sIdx = 0;
+      let bIdx = 0;
+      for (let i = 0; i < vehicles.length; i++) {
+        const v = vehicles[i];
+        const pose = sampleRouteAt(v.route, v.offset + t * v.speed);
+        const fx = Math.sin(pose.yaw);
+        const fz = Math.cos(pose.yaw);
+
+        dummy.position.set(pose.x, pose.y, pose.z);
+        dummy.rotation.set(0, pose.yaw, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        if (v.isBus) {
+          busMesh.setMatrixAt(bIdx++, dummy.matrix);
+        } else {
+          sedanMesh.setMatrixAt(sIdx, dummy.matrix);
+          sedanCabMesh.setMatrixAt(sIdx, dummy.matrix);
+          sIdx++;
+        }
+
+        const halfLen = v.isBus ? 4.74 : 2.26;
+        const lightY = v.isBus ? 0.35 : 0.0;
+        dummy.position.set(pose.x + fx * halfLen, pose.y + lightY, pose.z + fz * halfLen);
+        dummy.updateMatrix();
+        hlMesh.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(pose.x - fx * halfLen, pose.y + lightY, pose.z - fz * halfLen);
+        dummy.updateMatrix();
+        tlMesh.setMatrixAt(i, dummy.matrix);
+        tailGlowMesh.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(pose.x + fx * (halfLen - 0.3), pose.y, pose.z + fz * (halfLen - 0.3));
+        dummy.updateMatrix();
+        beamMesh.setMatrixAt(i, dummy.matrix);
+      }
+      sedanMesh.instanceMatrix.needsUpdate = true;
+      sedanCabMesh.instanceMatrix.needsUpdate = true;
+      busMesh.instanceMatrix.needsUpdate = true;
+      hlMesh.instanceMatrix.needsUpdate = true;
+      tlMesh.instanceMatrix.needsUpdate = true;
+      beamMesh.instanceMatrix.needsUpdate = true;
+      tailGlowMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    function applyNightMode(isNight) {
+      headMat.color.setHex(isNight ? 0xfffbeb : 0xcbd5e1);
+      bulbHaloInst.visible = isNight;
+      poolInst.visible = isNight;
+      headlightMat.color.setHex(isNight ? 0xffffff : 0x94a3b8);
+      taillightMat.color.setHex(isNight ? 0xff2a2a : 0x7f1d1d);
+      beamMesh.visible = isNight;
+      tailGlowMesh.visible = isNight;
+    }
+
+    updateVehicles(0);
+    return { group, updateVehicles, applyNightMode };
+  }
 
   function sampleCablePath(t, outVec) {
     if (!cableWaypoints || cableWaypoints.length < 2) return;
@@ -211,6 +623,14 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     nightSpot = new THREE.PointLight(0xfbbf24, 0, 600, 1.2);
     nightSpot.position.set(0, 120, 0);
     root.add(nightSpot);
+
+    seoulMonumentLight1 = new THREE.PointLight(0xffe4b5, 0, 140, 1.1);
+    seoulMonumentLight1.position.set(-996, 36, -2192);
+    root.add(seoulMonumentLight1);
+
+    seoulMonumentLight2 = new THREE.PointLight(0xfde68a, 0, 160, 1.1);
+    seoulMonumentLight2.position.set(-1000, 42, -2410);
+    root.add(seoulMonumentLight2);
 
     groundMesh = new THREE.Mesh(
       new THREE.CircleGeometry(6200, 48),
@@ -714,21 +1134,42 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           }
         } else if (mn.startsWith('Neon') || mn === 'BeaconRed') {
           m.emissiveIntensity = isNight ? 4.2 : 0.35;
-        } else if (mn === 'LobbyGlass' || mn === 'ObsGlass' || mn === 'MintGlass') {
+        } else if (mn === 'ObsGlass') {
+          if (isNight) {
+            m.emissive.setHex(0x38bdf8);
+            m.emissiveMap = createNightWindowEmissiveMap('CityBuildingCyan', m.map);
+            m.emissiveIntensity = 1.45;
+          } else {
+            m.emissive.setHex(0x1e3a8a);
+            m.emissiveMap = null;
+            m.emissiveIntensity = 0.12;
+          }
+          m.needsUpdate = true;
+        } else if (mn === 'LobbyGlass' || mn === 'MintGlass') {
           m.emissiveIntensity = isNight ? 1.5 : 0.12;
+        } else if (mn === 'Granite' || mn === 'GraniteLight' || mn === 'GraniteWarm') {
+          m.emissive.setHex(isNight ? 0x3b2f1e : 0x000000);
+          m.emissiveIntensity = isNight ? 0.28 : 0;
         } else if (mn === 'YiBronze' || mn === 'YiPatinaBronze' || mn === 'RoyalGold') {
-          m.emissiveIntensity = isNight ? 0.55 : 0.08;
+          m.emissiveIntensity = isNight ? 0.72 : 0.08;
+        } else if (mn === 'HanjiWhite') {
+          m.emissive.setHex(isNight ? 0xfbbf24 : 0x000000);
+          m.emissiveIntensity = isNight ? 0.42 : 0;
         } else if (mn.startsWith('CityBuilding') && mn !== 'CityBuildingRoof') {
           if (isNight) {
-            m.emissive.setHex(0x1e293b);
-            m.emissiveIntensity = 0.85;
+            m.emissive.setHex(0xffffff);
+            m.emissiveMap = createNightWindowEmissiveMap(mn, m.map);
+            m.emissiveIntensity = mn === 'CityBuildingObsidian' ? 2.1 : mn === 'CityBuildingCyan' ? 1.85 : 1.65;
           } else {
             m.emissive.setHex(0x000000);
+            m.emissiveMap = null;
             m.emissiveIntensity = 0;
           }
+          m.needsUpdate = true;
         }
       }
     });
+    if (seoulTraffic) seoulTraffic.applyNightMode(isNight);
   }
 
   function setTimeOfDay(mode) {
@@ -745,35 +1186,51 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       ambientLight.color.setHex(0xffffff);
       ambientLight.intensity = 0.72;
       nightSpot.intensity = 0;
+      if (seoulMonumentLight1) seoulMonumentLight1.intensity = 0;
+      if (seoulMonumentLight2) seoulMonumentLight2.intensity = 0;
       buildingDayMat.map = dayFacadeTex;
       buildingAltMat.map = dayFacadeTex;
       buildingGlassMat.map = dayFacadeTex;
       buildingDayMat.emissive.setHex(0x000000);
       buildingAltMat.emissive.setHex(0x000000);
       buildingGlassMat.emissive.setHex(0x000000);
+      buildingDayMat.emissiveMap = null;
+      buildingAltMat.emissiveMap = null;
+      buildingGlassMat.emissiveMap = null;
+      buildingDayMat.emissiveIntensity = 0;
+      buildingAltMat.emissiveIntensity = 0;
+      buildingGlassMat.emissiveIntensity = 0;
       lampBulbMat.color.setHex(0x94a3b8);
       scene.fog = new THREE.FogExp2(0x7dd3fc, 0.00055);
       buildingDayMat.needsUpdate = true;
       buildingAltMat.needsUpdate = true;
       buildingGlassMat.needsUpdate = true;
     } else {
-      skyMesh.material.color.setHex(0x040714);
+      skyMesh.material.color.setHex(0x030612);
       sunLight.color.setHex(0x60a5fa);
-      sunLight.intensity = 0.35;
+      sunLight.intensity = 0.30;
       sunLight.position.set(220 + sunLight.target.position.x, 540, -240 + sunLight.target.position.z);
       sunLight.castShadow = true;
-      fillLight.intensity = 0.22;
+      fillLight.intensity = 0.20;
       ambientLight.color.setHex(0x1e293b);
-      ambientLight.intensity = 0.4;
+      ambientLight.intensity = 0.34;
       nightSpot.intensity = 3.8;
+      if (seoulMonumentLight1) seoulMonumentLight1.intensity = currentLandmarkId === 'seoul-tower' ? 14.0 : 0;
+      if (seoulMonumentLight2) seoulMonumentLight2.intensity = currentLandmarkId === 'seoul-tower' ? 14.0 : 0;
       buildingDayMat.map = nightFacadeTex;
       buildingAltMat.map = nightFacadeTex;
       buildingGlassMat.map = nightFacadeTex;
-      buildingDayMat.emissive.setHex(0x3b2f0e);
-      buildingAltMat.emissive.setHex(0x1e293b);
-      buildingGlassMat.emissive.setHex(0x0c2d48);
+      buildingDayMat.emissive.setHex(0xffffff);
+      buildingAltMat.emissive.setHex(0xffffff);
+      buildingGlassMat.emissive.setHex(0xffffff);
+      buildingDayMat.emissiveMap = createNightWindowEmissiveMap('CityBuildingStone', nightFacadeTex);
+      buildingAltMat.emissiveMap = createNightWindowEmissiveMap('CityBuildingCyan', nightFacadeTex);
+      buildingGlassMat.emissiveMap = createNightWindowEmissiveMap('CityBuildingObsidian', nightFacadeTex);
+      buildingDayMat.emissiveIntensity = 1.65;
+      buildingAltMat.emissiveIntensity = 1.85;
+      buildingGlassMat.emissiveIntensity = 2.0;
       lampBulbMat.color.setHex(0xfef08a);
-      scene.fog = new THREE.FogExp2(0x040714, 0.00085);
+      scene.fog = new THREE.FogExp2(0x030612, 0.00048);
       buildingDayMat.needsUpdate = true;
       buildingAltMat.needsUpdate = true;
       buildingGlassMat.needsUpdate = true;
@@ -783,7 +1240,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=114`,
+      `./src/assets/models/${id}.glb?v=115`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -792,6 +1249,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         towerBeacon = null;
         cableCars = [];
         cableWaypoints = null;
+        seoulTraffic = null;
         const model = gltf.scene;
         const box = new THREE.Box3().setFromObject(model);
         const size = new THREE.Vector3();
@@ -812,13 +1270,16 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           }
         });
         landmarkGroup.add(model);
+        if (id === 'seoul-tower') {
+          seoulTraffic = buildSeoulStreetlightsAndTraffic(model);
+        }
         applyTimeLightingToLandmark(currentTimeMode);
 
         // Load adjacent corridor terrain chunks aligned to the exact same origin & scale
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=114`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=115`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -934,17 +1395,25 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     buildLandmarkModel(landmark.id);
     landmarkGroup.scale.setScalar(currentLandmarkMeters / 10);
     tryLoadGlbLandmark(landmark.id, seq);
-    buildFallbackCityBlocks(gType);
+    if (landmark.id === 'seoul-tower') {
+      clearGroup(buildingsGroup);
+      clearGroup(roadsGroup);
+      clearGroup(parksGroup);
+      clearGroup(propsGroup);
+      buildingColliders = [];
+    } else {
+      buildFallbackCityBlocks(gType);
+      fetchAndBuildOsmCity(landmark.lat, landmark.lon);
+    }
     setTimeOfDay(currentTimeMode);
 
     applyOverviewCamera();
-
-    fetchAndBuildOsmCity(landmark.lat, landmark.lon);
   }
 
   function exit() {
     if (!active) return;
     active = false;
+    seoulTraffic = null;
     keysHeld.clear();
     scene.fog = null;
     if (activeAbort) activeAbort.abort();
@@ -979,6 +1448,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         sampleCablePath(t, cableCars[i].position);
         cableCars[i].position.addScaledVector(cableSideOffset, isReturn ? -1 : 1);
       }
+    }
+    if (seoulTraffic) {
+      seoulTraffic.updateVehicles(animTime);
     }
 
     const fwd =
