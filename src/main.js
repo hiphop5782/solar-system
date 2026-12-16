@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=107';
-import { CONSTELLATIONS } from './data/constellations.js?v=107';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=107';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=107';
-import { createSpaceEventsController } from './events.js?v=107';
-import { createCityDioramaController } from './city.js?v=107';
+import { CELESTIAL_BODIES } from './data/planets.js?v=108';
+import { CONSTELLATIONS } from './data/constellations.js?v=108';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=108';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=108';
+import { createSpaceEventsController } from './events.js?v=108';
+import { createCityDioramaController } from './city.js?v=108';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -3101,7 +3101,7 @@ function buildGlobeLandmarkMiniatures() {
     labelObj.visible = false;
     holder.add(labelObj);
 
-    globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=107`, (gltf) => {
+    globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=108`, (gltf) => {
       const model = gltf.scene;
       const baseHideRe = /^(NamsanHillBase.*|ParkBase|Park|HarborWater|Harbor|LibertyIsland|DesertBase|GardenBase|Piazza|ThamesRiver|Ground|ChampDeMarsPool)$/i;
       const toRemove = [];
@@ -3269,7 +3269,6 @@ function renderCityTimeButtons(landmark) {
   const curTime = cityController.getTimeOfDay();
   for (const [mode, label] of [
     ['day', '☀️ 낮'],
-    ['sunset', '🌅 노을'],
     ['night', '🌙 밤(야경)']
   ]) {
     const b = document.createElement('button');
@@ -3294,12 +3293,37 @@ function renderCityTimeButtons(landmark) {
     cityWalkPadEl?.classList.toggle('hidden', !next);
     if (globeDescEl) {
       globeDescEl.textContent = next
-        ? '🎮 WASD / 방향키(모바일은 화면 패드)로 걸어 다니고 Space로 점프하세요! 마우스 드래그로 시점을 돌릴 수 있어요.'
+        ? '🚁 WASD/방향키 비행 · Space/E 상승 · C/Q 하강 · 휠 전후진 · 속도(1x/3x/8x) & 빠른 이동 버튼으로 즉시 이동!'
         : landmark.desc;
     }
     renderCityTimeButtons(landmark);
   });
   globeLandmarksBarEl.appendChild(walkBtn);
+
+  if (walking) {
+    const curSpd = cityController.getDroneSpeedScale();
+    const spdBtn = document.createElement('button');
+    spdBtn.type = 'button';
+    spdBtn.className = 'globe-city-btn active';
+    spdBtn.textContent = `🚀 속도 ${curSpd}x`;
+    spdBtn.title = '클릭하여 비행 속도 배율 전환 (1x → 3x → 8x)';
+    spdBtn.addEventListener('click', () => {
+      const nextSpd = curSpd === 1 ? 3 : curSpd === 3 ? 8 : 1;
+      cityController.setDroneSpeedScale(nextSpd);
+      renderCityTimeButtons(landmark);
+    });
+    globeLandmarksBarEl.appendChild(spdBtn);
+  }
+
+  const fastSpots = cityController.getFastSpots();
+  for (const spot of fastSpots) {
+    const sBtn = document.createElement('button');
+    sBtn.type = 'button';
+    sBtn.className = 'globe-city-btn';
+    sBtn.textContent = spot.label;
+    sBtn.addEventListener('click', () => cityController.teleportToSpot(spot));
+    globeLandmarksBarEl.appendChild(sBtn);
+  }
 
   const backBtn = document.createElement('button');
   backBtn.type = 'button';
@@ -4143,7 +4167,7 @@ function buildShareUrl() {
     params.set('m', 'c');
     params.set('id', state.activeTouristId);
     const tod = cityController.getTimeOfDay();
-    if (tod !== 'day') params.set('tm', tod === 'sunset' ? 's' : 'n');
+    if (tod === 'night') params.set('tm', 'n');
     if (state.globeShowLandmarks) params.set('gl', '1');
     if (cityController.isWalkMode()) {
       params.set('dr', '1');
@@ -4312,7 +4336,7 @@ function applyShareParamsFromUrl() {
     if (lm) {
       enterCityDiorama(lm);
       const tmRaw = params.get('tm');
-      const tod = tmRaw === 's' ? 'sunset' : tmRaw === 'n' ? 'night' : 'day';
+      const tod = params.get('tm') === 'n' ? 'night' : 'day';
       if (tod !== 'day') {
         cityController.setTimeOfDay(tod);
         renderCityTimeButtons(lm);
