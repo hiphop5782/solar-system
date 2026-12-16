@@ -21,23 +21,35 @@ const LANDMARK_REAL_SIZE_M = {
 
 function createFacadeTexture(lit = false) {
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
+  c.width = 512;
+  c.height = 512;
   const ctx = c.getContext('2d');
   ctx.fillStyle = lit ? '#1e293b' : '#cbd5e1';
-  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillRect(0, 0, 512, 512);
 
-  const cols = 4;
-  const rows = 8;
-  const padX = 6;
-  const padY = 4;
-  const w = (128 - padX * (cols + 1)) / cols;
-  const h = (128 - padY * (rows + 1)) / rows;
+  const cols = 8;
+  const rows = 16;
+  const cellW = 512 / cols;
+  const cellH = 512 / rows;
   for (let r = 0; r < rows; r++) {
+    // Concrete/spandrel floor band
+    ctx.fillStyle = lit ? '#0f172a' : '#94a3b8';
+    ctx.fillRect(0, r * cellH, 512, 5);
     for (let col = 0; col < cols; col++) {
+      const x = col * cellW + 7;
+      const y = r * cellH + 7;
+      const w = cellW - 14;
+      const h = cellH - 12;
       const warm = lit && ((r * 7 + col * 13) % 5 !== 0);
-      ctx.fillStyle = warm ? '#fde68a' : lit ? '#0f172a' : '#64748b';
-      ctx.fillRect(padX + col * (w + padX), padY + r * (h + padY), w, h);
+      ctx.fillStyle = warm ? '#fde68a' : lit ? '#0b1324' : '#475569';
+      ctx.fillRect(x, y, w, h);
+      // Window mullion & subtle reflection highlight
+      ctx.fillStyle = lit ? '#334155' : '#cbd5e1';
+      ctx.fillRect(x + w * 0.48, y, 2, h);
+      if (!lit) {
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.28)';
+        ctx.fillRect(x + 2, y + 2, w * 0.42, h * 0.45);
+      }
     }
   }
   const tex = new THREE.CanvasTexture(c);
@@ -718,7 +730,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=98`,
+      `./src/assets/models/${id}.glb?v=99`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
