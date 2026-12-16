@@ -6,7 +6,7 @@ const PLAZA_CLEAR_RADIUS = 130;
 const ESRI_TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile';
 
 const LANDMARK_REAL_SIZE_M = {
-  'seoul-tower': 237,
+  'seoul-tower': 390,
   'tokyo-tower': 333,
   'paris-eiffel': 330,
   'ny-liberty': 93,
@@ -73,16 +73,14 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let activeAbort = null;
   let loadSeq = 0;
 
-  // 1st-person Explorer state (1 Three.js unit = 1 meter, eye height = 1.68m)
-  const EYE_HEIGHT = 1.68;
+  // Drone Flight Explorer state (1 Three.js unit = 1 meter)
   let walkMode = false;
   let currentLandmarkId = '';
   let currentLandmarkMeters = 120;
-  let playerPos = new THREE.Vector3(0, 0, 85);
-  let playerVelY = 0;
-  let walkBobPhase = 0;
+  let playerPos = new THREE.Vector3(0, 75, 195);
+  const droneVel = new THREE.Vector3();
   let fpYaw = 0;
-  let fpPitch = 0.1;
+  let fpPitch = 0.08;
   let isPointerLooking = false;
   let lastPointerX = 0;
   let lastPointerY = 0;
@@ -90,7 +88,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   const downRayOrigin = new THREE.Vector3();
   const downRayDir = new THREE.Vector3(0, -1, 0);
   const keysHeld = new Set();
-  const touchMove = { forward: false, backward: false, left: false, right: false };
+  const touchMove = { forward: false, backward: false, left: false, right: false, up: false, down: false };
   const tempForward = new THREE.Vector3();
   const tempRight = new THREE.Vector3();
   const tempMove = new THREE.Vector3();
@@ -573,6 +571,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       const treePositions = [];
       const wallMats = [buildingDayMat, buildingAltMat, buildingGlassMat];
 
+      const clearR = currentLandmarkId === 'seoul-tower' ? 185 : PLAZA_CLEAR_RADIUS;
       for (const el of data.elements) {
         if (el.type !== 'way' || !el.geometry || el.geometry.length < 2) continue;
 
@@ -587,7 +586,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           }
           const cx = (minX + maxX) / 2;
           const cz = (minZ + maxZ) / 2;
-          if (Math.hypot(cx, cz) < PLAZA_CLEAR_RADIUS) continue;
+          if (Math.hypot(cx, cz) < clearR) continue;
 
           const shape = new THREE.Shape();
           pts.forEach(([x, z], idx) => {
@@ -770,7 +769,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=94`,
+      `./src/assets/models/${id}.glb?v=95`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -819,29 +818,27 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function setWalkMode(enabled) {
     walkMode = enabled;
     keysHeld.clear();
-    touchMove.forward = touchMove.backward = touchMove.left = touchMove.right = false;
+    touchMove.forward = touchMove.backward = touchMove.left = touchMove.right = touchMove.up = touchMove.down = false;
     isPointerLooking = false;
+    droneVel.set(0, 0, 0);
     if (!root) return;
     if (enabled) {
       controls.enabled = false;
-      const startZ = currentLandmarkId === 'seoul-tower' ? 92 : Math.min(75, currentLandmarkMeters * 0.45);
-      playerPos.set(0, 0, startZ);
-      playerPos.y = sampleGroundHeight(playerPos.x, playerPos.z);
-      playerVelY = 0;
-      walkBobPhase = 0;
+      if (currentLandmarkId === 'seoul-tower') {
+        playerPos.set(0, 82, 205);
+        fpPitch = 0.22;
+      } else {
+        playerPos.set(0, Math.min(48, currentLandmarkMeters * 0.28), Math.min(130, currentLandmarkMeters * 0.72));
+        fpPitch = 0.08;
+      }
+      const gY = sampleGroundHeight(playerPos.x, playerPos.z);
+      if (playerPos.y < gY + 2.0) playerPos.y = gY + 2.0;
       fpYaw = 0;
-      fpPitch = 0.18;
       camera.rotation.order = 'YXZ';
       camera.rotation.set(fpPitch, fpYaw, 0);
-      camera.position.set(playerPos.x, playerPos.y + EYE_HEIGHT, playerPos.z);
+      camera.position.copy(playerPos);
     } else {
       applyOverviewCamera();
-    }
-  }
-
-  function triggerJump() {
-    if (walkMode && playerVelY === 0) {
-      playerVelY = 5.2;
     }
   }
 
@@ -879,7 +876,6 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       e.preventDefault();
     }
     keysHeld.add(e.code);
-    if (e.code === 'Space') triggerJump();
   }
 
   function onKeyUp(e) {
@@ -890,10 +886,6 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   window.addEventListener('keyup', onKeyUp);
 
   function setTouchMove(dir, pressed) {
-    if (dir === 'jump') {
-      if (pressed) triggerJump();
-      return;
-    }
     if (dir in touchMove) touchMove[dir] = pressed;
   }
 
@@ -960,47 +952,41 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       const strafe =
         (keysHeld.has('KeyD') || keysHeld.has('ArrowRight') || touchMove.right ? 1 : 0) -
         (keysHeld.has('KeyA') || keysHeld.has('ArrowLeft') || touchMove.left ? 1 : 0);
+      const vert =
+        (keysHeld.has('Space') || keysHeld.has('KeyE') || touchMove.up ? 1 : 0) -
+        (keysHeld.has('KeyC') || keysHeld.has('KeyQ') || keysHeld.has('ControlLeft') || touchMove.down ? 1 : 0);
 
-      let moving = false;
+      const turbo = keysHeld.has('ShiftLeft') || keysHeld.has('ShiftRight');
+      const hSpeed = turbo ? 58.0 : 24.0;
+      const vSpeed = turbo ? 36.0 : 18.0;
+
+      tempMove.set(0, 0, 0);
       if (fwd !== 0 || strafe !== 0) {
         tempForward.set(-Math.sin(fpYaw), 0, -Math.cos(fpYaw)).normalize();
         tempRight.set(Math.cos(fpYaw), 0, -Math.sin(fpYaw)).normalize();
-        tempMove.set(0, 0, 0).addScaledVector(tempForward, fwd).addScaledVector(tempRight, strafe).normalize();
-
-        const speed = keysHeld.has('ShiftLeft') || keysHeld.has('ShiftRight') ? 12.0 : 5.0;
-        const nx = playerPos.x + tempMove.x * speed * dt;
-        const nz = playerPos.z + tempMove.z * speed * dt;
-        const pad = 0.65;
-        let blocked = false;
-        for (const b of buildingColliders) {
-          if (nx > b.minX - pad && nx < b.maxX + pad && nz > b.minZ - pad && nz < b.maxZ + pad) {
-            blocked = true;
-            break;
-          }
-        }
-        if (!blocked && Math.hypot(nx, nz) <= 550) {
-          playerPos.x = nx;
-          playerPos.z = nz;
-          moving = true;
-          walkBobPhase += dt * speed * 2.1;
-        }
+        tempMove.addScaledVector(tempForward, fwd).addScaledVector(tempRight, strafe).normalize().multiplyScalar(hSpeed);
       }
+      tempMove.y = vert * vSpeed;
+
+      const damp = Math.min(1, dt * 8.5);
+      droneVel.lerp(tempMove, damp);
+
+      const nx = playerPos.x + droneVel.x * dt;
+      const nz = playerPos.z + droneVel.z * dt;
+      if (Math.hypot(nx, nz) <= 750) {
+        playerPos.x = nx;
+        playerPos.z = nz;
+      }
+      playerPos.y = THREE.MathUtils.clamp(playerPos.y + droneVel.y * dt, 1.8, 650);
 
       const groundY = sampleGroundHeight(playerPos.x, playerPos.z);
-      if (playerVelY !== 0 || playerPos.y > groundY + 0.05) {
-        playerVelY -= 15.0 * dt;
-        playerPos.y += playerVelY * dt;
-        if (playerPos.y <= groundY) {
-          playerPos.y = groundY;
-          playerVelY = 0;
-        }
-      } else {
-        playerPos.y += (groundY - playerPos.y) * Math.min(1, dt * 14);
+      if (playerPos.y < groundY + 1.8) {
+        playerPos.y = groundY + 1.8;
+        if (droneVel.y < 0) droneVel.y = 0;
       }
 
-      const bobOffset = moving && playerVelY === 0 ? Math.sin(walkBobPhase) * 0.045 : 0;
       camera.rotation.set(fpPitch, fpYaw, 0);
-      camera.position.set(playerPos.x, playerPos.y + EYE_HEIGHT + bobOffset, playerPos.z);
+      camera.position.copy(playerPos);
     }
   }
 
