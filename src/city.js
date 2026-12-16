@@ -1,7 +1,38 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const METERS_PER_UNIT = 18;
 const PLAZA_CLEAR_RADIUS = 3.2;
+const ESRI_TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile';
+
+function createFacadeTexture(lit = false) {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = lit ? '#1e293b' : '#cbd5e1';
+  ctx.fillRect(0, 0, 128, 128);
+
+  const cols = 4;
+  const rows = 8;
+  const padX = 6;
+  const padY = 4;
+  const w = (128 - padX * (cols + 1)) / cols;
+  const h = (128 - padY * (rows + 1)) / rows;
+  for (let r = 0; r < rows; r++) {
+    for (let col = 0; col < cols; col++) {
+      const warm = lit && ((r * 7 + col * 13) % 5 !== 0);
+      ctx.fillStyle = warm ? '#fde68a' : lit ? '#0f172a' : '#64748b';
+      ctx.fillRect(padX + col * (w + padX), padY + r * (h + padY), w, h);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 2);
+  return tex;
+}
 
 export function createCityDioramaController({ scene, camera, controls, ambientLight }) {
   let root = null;
@@ -10,6 +41,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let fillLight = null;
   let nightSpot = null;
   let groundMesh = null;
+  let satGroundGroup = null;
   let waterMesh = null;
   let landmarkGroup = null;
   let buildingsGroup = null;
@@ -21,19 +53,31 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let torchFlame = null;
   let towerBeacon = null;
   let activeAbort = null;
+  let loadSeq = 0;
+
+  const gltfLoader = new GLTFLoader();
+  const satTexLoader = new THREE.TextureLoader();
+  satTexLoader.setCrossOrigin('anonymous');
+
+  const dayFacadeTex = createFacadeTexture(false);
+  const nightFacadeTex = createFacadeTexture(true);
 
   const buildingDayMat = new THREE.MeshStandardMaterial({
-    color: 0xcbd5e1,
-    roughness: 0.78,
-    metalness: 0.08
-  });
-  const buildingAltMat = new THREE.MeshStandardMaterial({
-    color: 0x94a3b8,
+    map: dayFacadeTex,
+    color: 0xe2e8f0,
     roughness: 0.72,
     metalness: 0.14
   });
+  const buildingAltMat = new THREE.MeshStandardMaterial({
+    map: dayFacadeTex,
+    color: 0xb0c4de,
+    roughness: 0.65,
+    metalness: 0.22
+  });
   const roadMat = new THREE.MeshBasicMaterial({
-    color: 0x334155,
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.28,
     side: THREE.DoubleSide
   });
 
@@ -66,6 +110,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     );
     groundMesh.rotation.x = -Math.PI / 2;
     root.add(groundMesh);
+
+    satGroundGroup = new THREE.Group();
+    satGroundGroup.position.y = 0.015;
+    root.add(satGroundGroup);
 
     waterMesh = new THREE.Mesh(
       new THREE.RingGeometry(4.5, 48, 48),
@@ -442,8 +490,12 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       ambientLight.color.setHex(0xffffff);
       ambientLight.intensity = 0.75;
       nightSpot.intensity = 0;
+      buildingDayMat.map = dayFacadeTex;
+      buildingAltMat.map = dayFacadeTex;
       buildingDayMat.emissive.setHex(0x000000);
       buildingAltMat.emissive.setHex(0x000000);
+      buildingDayMat.needsUpdate = true;
+      buildingAltMat.needsUpdate = true;
     } else if (mode === 'sunset') {
       skyMesh.material.color.setHex(0x9a3412);
       sunLight.color.setHex(0xfb923c);
@@ -453,8 +505,12 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       ambientLight.color.setHex(0xfdba74);
       ambientLight.intensity = 0.55;
       nightSpot.intensity = 1.2;
+      buildingDayMat.map = dayFacadeTex;
+      buildingAltMat.map = dayFacadeTex;
       buildingDayMat.emissive.setHex(0x1e1b4b);
       buildingAltMat.emissive.setHex(0x172554);
+      buildingDayMat.needsUpdate = true;
+      buildingAltMat.needsUpdate = true;
     } else {
       skyMesh.material.color.setHex(0x050816);
       sunLight.color.setHex(0x60a5fa);
@@ -464,23 +520,103 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       ambientLight.color.setHex(0x1e293b);
       ambientLight.intensity = 0.45;
       nightSpot.intensity = 3.2;
-      buildingDayMat.emissive.setHex(0x33280a);
-      buildingAltMat.emissive.setHex(0x0f2744);
+      buildingDayMat.map = nightFacadeTex;
+      buildingAltMat.map = nightFacadeTex;
+      buildingDayMat.emissive.setHex(0x3b2f0e);
+      buildingAltMat.emissive.setHex(0x1e293b);
+      buildingDayMat.needsUpdate = true;
+      buildingAltMat.needsUpdate = true;
     }
+  }
+
+  function buildSatelliteCityGround(lat, lon) {
+    clearGroup(satGroundGroup);
+    const z = 16;
+    const n = 1 << z;
+    const cosLat = Math.cos(THREE.MathUtils.degToRad(lat));
+    const latR = THREE.MathUtils.degToRad(lat);
+    const cx = Math.floor(((lon + 180) / 360) * n);
+    const cy = Math.floor(((1 - Math.log(Math.tan(latR) + 1 / Math.cos(latR)) / Math.PI) / 2) * n);
+
+    const toLocalXZ = (pLat, pLon) => [
+      ((pLon - lon) * 111320 * cosLat) / METERS_PER_UNIT,
+      (-(pLat - lat) * 111320) / METERS_PER_UNIT
+    ];
+
+    for (let dy = -1; dy <= 1; dy++) {
+      const ty = cy + dy;
+      if (ty < 0 || ty >= n) continue;
+      const latTop = THREE.MathUtils.radToDeg(Math.atan(Math.sinh(Math.PI * (1 - 2 * (ty / n)))));
+      const latBot = THREE.MathUtils.radToDeg(Math.atan(Math.sinh(Math.PI * (1 - 2 * ((ty + 1) / n)))));
+      for (let dx = -1; dx <= 1; dx++) {
+        const tx = ((cx + dx) % n + n) % n;
+        const lonLeft = (tx / n) * 360 - 180;
+        const lonRight = ((tx + 1) / n) * 360 - 180;
+        const [x0, zTop] = toLocalXZ(latTop, lonLeft);
+        const [x1, zBot] = toLocalXZ(latBot, lonRight);
+        const w = Math.abs(x1 - x0);
+        const h = Math.abs(zBot - zTop);
+        const geo = new THREE.PlaneGeometry(w, h);
+        geo.rotateX(-Math.PI / 2);
+        const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set((x0 + x1) / 2, 0, (zTop + zBot) / 2);
+        satGroundGroup.add(mesh);
+
+        const tex = satTexLoader.load(`${ESRI_TILE_URL}/${z}/${ty}/${tx}`, () => {
+          mat.map = tex;
+          mat.opacity = 1;
+          mat.needsUpdate = true;
+        });
+        tex.colorSpace = THREE.SRGBColorSpace;
+      }
+    }
+  }
+
+  function tryLoadGlbLandmark(id, seq) {
+    gltfLoader.load(
+      `./src/assets/models/${id}.glb`,
+      (gltf) => {
+        if (!active || seq !== loadSeq) return;
+        clearGroup(landmarkGroup);
+        londonWheel = null;
+        torchFlame = null;
+        towerBeacon = null;
+        const model = gltf.scene;
+        const box = new THREE.Box3().setFromObject(model);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+        const scale = 6.5 / maxDim;
+        model.scale.setScalar(scale);
+        box.setFromObject(model);
+        const center = new THREE.Vector3();
+        box.getCenter(center);
+        model.position.set(-center.x, -box.min.y, -center.z);
+        landmarkGroup.add(model);
+      },
+      undefined,
+      () => {
+        // Keep procedural fallback if custom .glb is not yet placed in src/assets/models/
+      }
+    );
   }
 
   function enter(landmark) {
     ensureInit();
     active = true;
     root.visible = true;
+    const seq = ++loadSeq;
 
     const gType = landmark.ground || 'city';
-    waterMesh.visible = gType === 'harbor';
+    waterMesh.visible = false;
     groundMesh.material.color.setHex(
       gType === 'desert' ? 0xd97706 : gType === 'garden' ? 0x15803d : gType === 'mountain' ? 0x166534 : 0x334155
     );
 
     buildLandmarkModel(landmark.id);
+    tryLoadGlbLandmark(landmark.id, seq);
+    buildSatelliteCityGround(landmark.lat, landmark.lon);
     buildFallbackCityBlocks(gType);
     setTimeOfDay(currentTimeMode);
 
@@ -492,6 +628,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     controls.rotateSpeed = 0.75;
     controls.zoomSpeed = 1.0;
     controls.update();
+
+    fetchAndBuildOsmCity(landmark.lat, landmark.lon);
   }
 
   function exit() {
