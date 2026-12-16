@@ -82,8 +82,24 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let towerBeacon = null;
   let cableCar0 = null;
   let cableCar1 = null;
-  let cableStartLocal = null;
-  let cableEndLocal = null;
+  let cableWaypoints = null;
+
+  function sampleCablePath(t, outVec) {
+    if (!cableWaypoints || cableWaypoints.length < 2) return;
+    const lastIdx = cableWaypoints.length - 1;
+    const totalLen = cableWaypoints[lastIdx].cumLen || 1;
+    const targetDist = THREE.MathUtils.clamp(t, 0, 1) * totalLen;
+    for (let i = 0; i < lastIdx; i++) {
+      const a = cableWaypoints[i];
+      const b = cableWaypoints[i + 1];
+      if (targetDist <= b.cumLen || i === lastIdx - 1) {
+        const segLen = Math.max(0.001, b.cumLen - a.cumLen);
+        const f = THREE.MathUtils.clamp((targetDist - a.cumLen) / segLen, 0, 1);
+        outVec.lerpVectors(a.pos, b.pos, f);
+        return;
+      }
+    }
+  }
   let activeAbort = null;
   let loadSeq = 0;
 
@@ -734,7 +750,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=101`,
+      `./src/assets/models/${id}.glb?v=102`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -743,8 +759,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         towerBeacon = null;
         cableCar0 = null;
         cableCar1 = null;
-        cableStartLocal = null;
-        cableEndLocal = null;
+        cableWaypoints = null;
         const model = gltf.scene;
         const box = new THREE.Box3().setFromObject(model);
         const size = new THREE.Vector3();
@@ -762,13 +777,18 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
         const c0 = model.getObjectByName('CableCar_0');
         const c1 = model.getObjectByName('CableCar_1');
-        const cStart = model.getObjectByName('CableCarStart');
-        const cEnd = model.getObjectByName('CableCarEnd');
-        if (c0 && c1 && cStart && cEnd) {
+        const wps = [];
+        for (let i = 0; i < 6; i++) {
+          const wp = model.getObjectByName(`CableCarWP_${i}`);
+          if (!wp) break;
+          const pos = wp.position.clone();
+          const cumLen = i === 0 ? 0 : wps[i - 1].cumLen + pos.distanceTo(wps[i - 1].pos);
+          wps.push({ pos, cumLen });
+        }
+        if (c0 && c1 && wps.length >= 2) {
           cableCar0 = c0;
           cableCar1 = c1;
-          cableStartLocal = cStart.position.clone();
-          cableEndLocal = cEnd.position.clone();
+          cableWaypoints = wps;
         }
         if (walkMode) {
           playerPos.y = sampleGroundHeight(playerPos.x, playerPos.z);
@@ -930,11 +950,11 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     if (towerBeacon) {
       towerBeacon.scale.setScalar(0.85 + Math.sin(animTime * 4) * 0.3);
     }
-    if (cableCar0 && cableCar1 && cableStartLocal && cableEndLocal) {
+    if (cableCar0 && cableCar1 && cableWaypoints) {
       const tRaw = 0.5 - 0.5 * Math.cos((animTime / 36.0) * Math.PI * 2);
-      const t0 = 0.04 + tRaw * 0.92;
-      cableCar0.position.lerpVectors(cableStartLocal, cableEndLocal, t0);
-      cableCar1.position.lerpVectors(cableStartLocal, cableEndLocal, 1.0 - t0);
+      const t0 = 0.03 + tRaw * 0.94;
+      sampleCablePath(t0, cableCar0.position);
+      sampleCablePath(1.0 - t0, cableCar1.position);
     }
 
     if (walkMode) {
