@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=83';
-import { CONSTELLATIONS } from './data/constellations.js?v=83';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=83';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=83';
-import { createSpaceEventsController } from './events.js?v=83';
-import { createCityDioramaController } from './city.js?v=83';
+import { CELESTIAL_BODIES } from './data/planets.js?v=84';
+import { CONSTELLATIONS } from './data/constellations.js?v=84';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=84';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=84';
+import { createSpaceEventsController } from './events.js?v=84';
+import { createCityDioramaController } from './city.js?v=84';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -46,7 +46,6 @@ const state = {
   oceanCurrentFilter: 'all',
   activeCurrentId: null,
   globeShowWeather: false,
-  globeShowLandmarks: false,
   cityMode: false,
   activeTouristId: null,
   selectedId: null,
@@ -784,7 +783,6 @@ const btnGlobeAxis = document.getElementById('btn-globe-axis');
 const btnGlobeTyphoon = document.getElementById('btn-globe-typhoon');
 const btnGlobeCurrents = document.getElementById('btn-globe-currents');
 const btnGlobeWeather = document.getElementById('btn-globe-weather');
-const btnGlobeLandmarks = document.getElementById('btn-globe-landmarks');
 
 const GLOBE_RADIUS = 3.0;
 const GLOBE_TEX_BASE = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/planets/';
@@ -841,8 +839,6 @@ const ESRI_TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Worl
 let satTileGroup = null;
 const satTileCache = new Map();
 let lastSatTileKey = '';
-let touristPinsGroup = null;
-const touristPinEntries = new Map();
 const cityController = createCityDioramaController({ scene, camera, controls, ambientLight });
 let moonGlobeMat = null;
 let sunGlobeMat = null;
@@ -1078,7 +1074,6 @@ function initStandaloneGlobe() {
   initTyphoonOverlays();
   initOceanCurrentOverlays();
   initWeatherPins();
-  initTouristPins();
   initSatelliteTileLayer();
 
   const pinDotGeo = new THREE.SphereGeometry(0.036, 10, 10);
@@ -1152,6 +1147,20 @@ function initStandaloneGlobe() {
             });
             globeCitiesEl.appendChild(cBtn);
           }
+        }
+        const countryLandmarks = TOURIST_LANDMARKS.filter((lm) => lm.countryId === c.id);
+        for (const lm of countryLandmarks) {
+          const lBtn = document.createElement('button');
+          lBtn.type = 'button';
+          lBtn.className = 'globe-city-btn';
+          lBtn.style.borderColor = 'rgba(251, 191, 36, 0.72)';
+          lBtn.style.background = 'rgba(251, 191, 36, 0.16)';
+          lBtn.style.color = '#fef3c7';
+          lBtn.textContent = `${lm.emoji} ${lm.name} (3D)`;
+          lBtn.addEventListener('click', () => enterCityDiorama(lm));
+          globeCitiesEl.appendChild(lBtn);
+        }
+        if (globeCitiesEl.childElementCount > 0) {
           globeCitiesEl.classList.remove('hidden');
         } else {
           globeCitiesEl.classList.add('hidden');
@@ -1465,7 +1474,6 @@ function enterEarthGlobeMode(bodyId = 'earth') {
     btnGlobeTyphoon?.classList.remove('hidden');
     btnGlobeCurrents?.classList.remove('hidden');
     btnGlobeWeather?.classList.remove('hidden');
-    btnGlobeLandmarks?.classList.remove('hidden');
   } else if (bodyId === 'moon') {
     globeSphere.material = moonGlobeMat;
     globeClouds.visible = false;
@@ -1475,7 +1483,6 @@ function enterEarthGlobeMode(bodyId = 'earth') {
     btnGlobeTyphoon?.classList.add('hidden');
     btnGlobeCurrents?.classList.add('hidden');
     btnGlobeWeather?.classList.add('hidden');
-    btnGlobeLandmarks?.classList.add('hidden');
   } else if (bodyId === 'sun') {
     const sunReal = getOrLoadRealPlanetTexture('sun', sunGlobeMat, createSunTexture());
     sunGlobeMat.map = sunReal;
@@ -1490,7 +1497,6 @@ function enterEarthGlobeMode(bodyId = 'earth') {
     btnGlobeTyphoon?.classList.add('hidden');
     btnGlobeCurrents?.classList.add('hidden');
     btnGlobeWeather?.classList.add('hidden');
-    btnGlobeLandmarks?.classList.add('hidden');
   } else {
     const fallbackTex = targetEntry.mesh?.material?.map || getTextureForBody(bodyId);
     planetGlobeMat.map = getOrLoadRealPlanetTexture(bodyId, planetGlobeMat, fallbackTex);
@@ -1507,7 +1513,6 @@ function enterEarthGlobeMode(bodyId = 'earth') {
     btnGlobeTyphoon?.classList.add('hidden');
     btnGlobeCurrents?.classList.add('hidden');
     btnGlobeWeather?.classList.add('hidden');
-    btnGlobeLandmarks?.classList.add('hidden');
   }
   if (!isEarth && state.globeShowTyphoons) {
     state.globeShowTyphoons = false;
@@ -1523,11 +1528,6 @@ function enterEarthGlobeMode(bodyId = 'earth') {
     state.globeShowWeather = false;
     btnGlobeWeather?.classList.remove('active');
     applyWeatherState(false);
-  }
-  if (!isEarth && state.globeShowLandmarks) {
-    state.globeShowLandmarks = false;
-    btnGlobeLandmarks?.classList.remove('active');
-    applyTouristLandmarksState(false);
   }
 
   if (bodyData.hasRings) {
@@ -1623,12 +1623,6 @@ function exitEarthGlobeMode() {
   if (weatherPinsGroup) {
     weatherPinsGroup.visible = false;
     for (const entry of weatherPinEntries.values()) {
-      entry.labelObj.visible = false;
-    }
-  }
-  if (touristPinsGroup) {
-    touristPinsGroup.visible = false;
-    for (const entry of touristPinEntries.values()) {
       entry.labelObj.visible = false;
     }
   }
@@ -2935,38 +2929,6 @@ btnGlobeWeather?.addEventListener('click', () => {
   }
 });
 
-function initTouristPins() {
-  if (touristPinsGroup || !globeSphere) return;
-  touristPinsGroup = new THREE.Group();
-  touristPinsGroup.visible = false;
-  globeSphere.add(touristPinsGroup);
-
-  const dotGeo = new THREE.SphereGeometry(0.044, 10, 10);
-  const dotMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
-  for (const lm of TOURIST_LANDMARKS) {
-    const pos = latLonToSphereVec(lm.lat, lm.lon, GLOBE_RADIUS * 1.015);
-    const dot = new THREE.Mesh(dotGeo, dotMat);
-    dot.position.copy(pos);
-    touristPinsGroup.add(dot);
-
-    const labelEl = document.createElement('button');
-    labelEl.type = 'button';
-    labelEl.className = 'globe-pin-label';
-    labelEl.style.borderColor = '#fbbf24';
-    labelEl.textContent = `${lm.emoji} ${lm.name}`;
-    labelEl.addEventListener('click', (e) => {
-      e.stopPropagation();
-      enterCityDiorama(lm);
-    });
-    const labelObj = new CSS2DObject(labelEl);
-    labelObj.position.copy(pos).multiplyScalar(1.03);
-    labelObj.visible = false;
-    touristPinsGroup.add(labelObj);
-
-    touristPinEntries.set(lm.id, { data: lm, dot, labelEl, labelObj });
-  }
-}
-
 function renderCityTimeButtons(landmark) {
   if (!globeLandmarksBarEl) return;
   globeLandmarksBarEl.innerHTML = '';
@@ -3000,45 +2962,14 @@ function renderCityTimeButtons(landmark) {
   globeLandmarksBarEl.classList.remove('hidden');
 }
 
-function renderLandmarkQuickButtons() {
-  if (!globeLandmarksBarEl) return;
-  globeLandmarksBarEl.innerHTML = '';
-  for (const lm of TOURIST_LANDMARKS) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = `globe-city-btn${state.activeTouristId === lm.id ? ' active' : ''}`;
-    b.textContent = `${lm.emoji} ${lm.city}`;
-    b.addEventListener('click', () => enterCityDiorama(lm));
-    globeLandmarksBarEl.appendChild(b);
-  }
-  const stopBtn = document.createElement('button');
-  stopBtn.type = 'button';
-  stopBtn.className = 'globe-city-btn';
-  stopBtn.style.borderColor = 'rgba(248, 113, 113, 0.55)';
-  stopBtn.style.background = 'rgba(248, 113, 113, 0.14)';
-  stopBtn.style.color = '#fecaca';
-  stopBtn.textContent = '✕ 그만 보기';
-  stopBtn.addEventListener('click', () => {
-    state.globeShowLandmarks = false;
-    btnGlobeLandmarks?.classList.remove('active');
-    applyTouristLandmarksState(false);
-    scheduleUrlSync();
-  });
-  globeLandmarksBarEl.appendChild(stopBtn);
-  globeLandmarksBarEl.classList.remove('hidden');
-}
-
 function enterCityDiorama(landmark) {
   if (!landmark) return;
   state.cityMode = true;
   state.activeTouristId = landmark.id;
   if (standaloneGlobeRoot) standaloneGlobeRoot.visible = false;
   setGlobePinLabelsVisible(false);
-  if (touristPinsGroup) {
-    touristPinsGroup.visible = false;
-    for (const entry of touristPinEntries.values()) entry.labelObj.visible = false;
-  }
   if (satTileGroup) satTileGroup.visible = false;
+  globeCitiesEl?.classList.add('hidden');
 
   cityController.enter(landmark);
   if (globeTitleEl) globeTitleEl.textContent = `${landmark.emoji} ${landmark.name} (${landmark.city} · 3D 시뮬레이션)`;
@@ -3051,92 +2982,28 @@ function exitCityDiorama(restoreGlobe = true) {
   if (!state.cityMode) return;
   state.cityMode = false;
   cityController.exit();
+  globeLandmarksBarEl?.classList.add('hidden');
   if (restoreGlobe && state.earthGlobeMode) {
     if (standaloneGlobeRoot) standaloneGlobeRoot.visible = true;
     controls.minDistance = GLOBE_RADIUS * 1.05;
     controls.maxDistance = GLOBE_RADIUS * 5.5;
     controls.target.set(0, 0, 0);
+    if (globePinsGroup) globePinsGroup.visible = !state.globeShowWeather;
     const lm = TOURIST_LANDMARKS.find((item) => item.id === state.activeTouristId);
     if (lm) focusGlobeLatLon(lm.lat, lm.lon);
-    applyTouristLandmarksState(false);
-  }
-}
-
-function applyTouristLandmarksState(focusCamera = true) {
-  if (!touristPinsGroup) return;
-  const active = state.earthGlobeMode && state.inspectBodyId === 'earth' && state.globeShowLandmarks && !state.cityMode;
-  touristPinsGroup.visible = active;
-  if (globePinsGroup && !state.globeShowWeather) {
-    globePinsGroup.visible = state.inspectBodyId === 'earth' && !active;
-    if (active) setGlobePinLabelsVisible(false);
-  }
-  if (active) {
-    if (state.globeShowTyphoons) {
-      state.globeShowTyphoons = false;
-      typhoonPaused = false;
-      btnGlobeTyphoon?.classList.remove('active');
-      applyTyphoonState(false);
-    }
-    if (state.globeShowCurrents) {
-      state.globeShowCurrents = false;
-      btnGlobeCurrents?.classList.remove('active');
-      applyOceanCurrentState(false);
-    }
-    if (state.globeShowWeather) {
-      state.globeShowWeather = false;
-      btnGlobeWeather?.classList.remove('active');
-      applyWeatherState(false);
-    }
-    state.inspectCountryId = null;
-    if (globeCitiesEl) {
-      globeCitiesEl.innerHTML = '';
-      globeCitiesEl.classList.add('hidden');
-    }
-    if (globeCityMarker) globeCityMarker.visible = false;
-    clearCountryTerritory();
-    renderLandmarkQuickButtons();
-    if (globeTitleEl) globeTitleEl.textContent = '🏛️ 세계 10대 관광명소 3D 투어';
-    if (globeDescEl) {
-      globeDescEl.textContent =
-        '✨ 지구본 위 명소 핀이나 아래 도시 버튼을 누르면, 실제 주변 도시 건물과 3D 랜드마크가 펼쳐지는 도시 시뮬레이션으로 들어가요!';
-    }
-    setGlobePanelCollapsed(false);
-    if (focusCamera) focusGlobeLatLon(37.55, 126.98);
-  } else if (!state.cityMode) {
-    for (const entry of touristPinEntries.values()) {
-      entry.labelObj.visible = false;
-    }
-    globeLandmarksBarEl?.classList.add('hidden');
-    if (
-      state.earthGlobeMode &&
-      state.inspectBodyId === 'earth' &&
-      !state.inspectCountryId &&
-      !state.globeShowTyphoons &&
-      !state.globeShowCurrents &&
-      !state.globeShowWeather
-    ) {
+    if (state.inspectCountryId) {
+      const c = COUNTRIES.find((item) => item.id === state.inspectCountryId);
+      const details = GLOBE_COUNTRY_DETAILS[state.inspectCountryId];
       if (globeTitleEl) globeTitleEl.textContent = '🌍 지구 자세히 보기';
-      if (globeDescEl) {
-        globeDescEl.textContent = state.globeShowWater
-          ? BODY_LANDMARKS.earth?.intro || '손가락이나 마우스로 지구를 빙글빙글 돌려보고, 나라 핀을 눌러보세요!'
-          : '🏜️ 지구에서 물이 모두 사라졌어요! 바다가 있던 곳은 거대한 사막과 깊은 골짜기로 변하고, 구름과 초록 숲도 사라졌어요.';
+      if (c && globeDescEl) {
+        globeDescEl.textContent = `${c.emoji} ${c.name} — ${details ? details.desc : getCountrySkyHint(c)}`;
+      }
+      if (globeCitiesEl && globeCitiesEl.childElementCount > 0) {
+        globeCitiesEl.classList.remove('hidden');
       }
     }
   }
 }
-
-btnGlobeLandmarks?.addEventListener('click', () => {
-  if (state.cityMode) {
-    exitCityDiorama(true);
-    return;
-  }
-  state.globeShowLandmarks = !state.globeShowLandmarks;
-  btnGlobeLandmarks.classList.toggle('active', state.globeShowLandmarks);
-  if (state.earthGlobeMode && state.inspectBodyId === 'earth') {
-    applyTouristLandmarksState(true);
-    scheduleUrlSync();
-  }
-});
 
 function initSatelliteTileLayer() {
   if (satTileGroup || !globeSphere) return;
@@ -4150,12 +4017,6 @@ function updateGlobePinVisibility() {
   }
   if (weatherPinsGroup && weatherPinsGroup.visible) {
     for (const entry of weatherPinEntries.values()) {
-      entry.dot.getWorldPosition(tempPinWorldVec);
-      entry.labelObj.visible = tempPinWorldVec.normalize().dot(tempCamDirVec) > 0.12;
-    }
-  }
-  if (touristPinsGroup && touristPinsGroup.visible) {
-    for (const entry of touristPinEntries.values()) {
       entry.dot.getWorldPosition(tempPinWorldVec);
       entry.labelObj.visible = tempPinWorldVec.normalize().dot(tempCamDirVec) > 0.12;
     }

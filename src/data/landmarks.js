@@ -595,6 +595,7 @@ export const WEATHER_CITIES = [
 export const TOURIST_LANDMARKS = [
   {
     id: 'seoul-tower',
+    countryId: 'kr',
     city: '서울',
     country: '대한민국',
     name: 'N서울타워 (남산)',
@@ -606,6 +607,7 @@ export const TOURIST_LANDMARKS = [
   },
   {
     id: 'paris-eiffel',
+    countryId: 'fr',
     city: '파리',
     country: '프랑스',
     name: '에펠탑',
@@ -617,6 +619,7 @@ export const TOURIST_LANDMARKS = [
   },
   {
     id: 'ny-liberty',
+    countryId: 'us',
     city: '뉴욕',
     country: '미국',
     name: '자유의 여신상',
@@ -628,6 +631,7 @@ export const TOURIST_LANDMARKS = [
   },
   {
     id: 'giza-pyramid',
+    countryId: 'eg',
     city: '카이로',
     country: '이집트',
     name: '기자 대피라미드',
@@ -639,6 +643,7 @@ export const TOURIST_LANDMARKS = [
   },
   {
     id: 'rome-colosseum',
+    countryId: 'it',
     city: '로마',
     country: '이탈리아',
     name: '콜로세움',
@@ -650,6 +655,7 @@ export const TOURIST_LANDMARKS = [
   },
   {
     id: 'agra-tajmahal',
+    countryId: 'in',
     city: '아그라',
     country: '인도',
     name: '타지마할',
@@ -661,6 +667,7 @@ export const TOURIST_LANDMARKS = [
   },
   {
     id: 'sydney-opera',
+    countryId: 'au',
     city: '시드니',
     country: '호주',
     name: '시드니 오페라하우스',
@@ -672,6 +679,7 @@ export const TOURIST_LANDMARKS = [
   },
   {
     id: 'rio-christ',
+    countryId: 'br',
     city: '리우데자네이루',
     country: '브라질',
     name: '구세주 예수상',
@@ -683,6 +691,7 @@ export const TOURIST_LANDMARKS = [
   },
   {
     id: 'london-bigben',
+    countryId: 'gb',
     city: '런던',
     country: '영국',
     name: '빅벤 & 런던아이',
@@ -694,6 +703,7 @@ export const TOURIST_LANDMARKS = [
   },
   {
     id: 'tokyo-tower',
+    countryId: 'jp',
     city: '도쿄',
     country: '일본',
     name: '도쿄 타워',
