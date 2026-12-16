@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const METERS_PER_UNIT = 18;
-const PLAZA_CLEAR_RADIUS = 3.2;
+const PLAZA_CLEAR_RADIUS = 5.2;
 const ESRI_TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile';
 
 function createFacadeTexture(lit = false) {
@@ -819,7 +819,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const size = new THREE.Vector3();
         box.getSize(size);
         const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-        const scale = 6.5 / maxDim;
+        const scale = 11.5 / maxDim;
         model.scale.setScalar(scale);
         box.setFromObject(model);
         const center = new THREE.Vector3();
@@ -910,8 +910,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     buildFallbackCityBlocks(gType);
     setTimeOfDay(currentTimeMode);
 
-    controls.target.set(0, 2.2, 0);
-    camera.position.set(9.5, 6.2, 11.5);
+    controls.target.set(0, 3.6, 0);
+    camera.position.set(11.5, 7.8, 14.5);
     controls.minDistance = 2.2;
     controls.maxDistance = 34;
     controls.maxPolarAngle = Math.PI * 0.48;
