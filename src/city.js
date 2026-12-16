@@ -46,6 +46,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let landmarkGroup = null;
   let buildingsGroup = null;
   let roadsGroup = null;
+  let propsGroup = null;
+  let parksGroup = null;
+  let buildingColliders = [];
   let active = false;
   let currentTimeMode = 'day';
   let animTime = 0;
@@ -88,12 +91,31 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     roughness: 0.65,
     metalness: 0.22
   });
-  const roadMat = new THREE.MeshBasicMaterial({
-    color: 0x38bdf8,
-    transparent: true,
-    opacity: 0.28,
+  const buildingGlassMat = new THREE.MeshStandardMaterial({
+    map: dayFacadeTex,
+    color: 0x7dd3fc,
+    roughness: 0.25,
+    metalness: 0.45
+  });
+  const roofMat = new THREE.MeshStandardMaterial({
+    color: 0x475569,
+    roughness: 0.9,
+    metalness: 0.08
+  });
+  const roadAsphaltMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.92,
     side: THREE.DoubleSide
   });
+  const parkMat = new THREE.MeshStandardMaterial({
+    color: 0x15803d,
+    roughness: 0.92,
+    side: THREE.DoubleSide
+  });
+  const lampBulbMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  const lampPoleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 });
+  const treeTrunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+  const treeLeafMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.85 });
 
   function ensureInit() {
     if (root) return;
@@ -138,11 +160,19 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     waterMesh.visible = false;
     root.add(waterMesh);
 
+    parksGroup = new THREE.Group();
+    parksGroup.position.y = 0.02;
+    root.add(parksGroup);
+
     roadsGroup = new THREE.Group();
+    roadsGroup.position.y = 0.03;
     root.add(roadsGroup);
 
     buildingsGroup = new THREE.Group();
     root.add(buildingsGroup);
+
+    propsGroup = new THREE.Group();
+    root.add(propsGroup);
 
     landmarkGroup = new THREE.Group();
     root.add(landmarkGroup);
@@ -477,32 +507,84 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function buildFallbackCityBlocks(groundType) {
     clearGroup(buildingsGroup);
     clearGroup(roadsGroup);
+    clearGroup(parksGroup);
+    clearGroup(propsGroup);
+    buildingColliders = [];
     if (groundType === 'desert' || groundType === 'mountain') return;
 
     const ringCount = groundType === 'harbor' ? 14 : 28;
+    const mats = [buildingDayMat, buildingAltMat, buildingGlassMat];
     for (let i = 0; i < ringCount; i++) {
       const ang = (i / ringCount) * Math.PI * 2 + (i % 3) * 0.14;
-      const dist = 4.6 + ((i * 3.7) % 14);
+      const dist = 4.8 + ((i * 3.7) % 14);
       const w = 0.8 + (i % 4) * 0.45;
       const d = 0.8 + ((i + 2) % 4) * 0.4;
       const h = 0.7 + ((i * 1.9) % 3.6);
+      const wallMat = mats[i % mats.length];
       const mesh = new THREE.Mesh(
         new THREE.BoxGeometry(w, h, d),
-        i % 2 === 0 ? buildingDayMat : buildingAltMat
+        [wallMat, wallMat, roofMat, roofMat, wallMat, wallMat]
       );
-      mesh.position.set(Math.cos(ang) * dist, h / 2, Math.sin(ang) * dist);
+      const bx = Math.cos(ang) * dist;
+      const bz = Math.sin(ang) * dist;
+      mesh.position.set(bx, h / 2, bz);
       mesh.rotation.y = ang;
       buildingsGroup.add(mesh);
+      const r = Math.max(w, d) * 0.55;
+      buildingColliders.push({ minX: bx - r, maxX: bx + r, minZ: bz - r, maxZ: bz + r });
     }
+  }
+
+  function addTreeAt(x, z, scale = 1) {
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.035 * scale, 0.05 * scale, 0.28 * scale, 6), treeTrunkMat);
+    trunk.position.set(x, 0.14 * scale, z);
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.18 * scale, 0.46 * scale, 7), treeLeafMat);
+    crown.position.set(x, 0.44 * scale, z);
+    propsGroup.add(trunk, crown);
+  }
+
+  function addLampAt(x, z) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.028, 0.55, 6), lampPoleMat);
+    pole.position.set(x, 0.275, z);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), lampBulbMat);
+    bulb.position.set(x, 0.56, z);
+    propsGroup.add(pole, bulb);
+  }
+
+  function buildRoadRibbon(pts, width) {
+    if (pts.length < 2) return null;
+    const positions = [];
+    const indices = [];
+    const hw = width / 2;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const prev = pts[Math.max(0, i - 1)];
+      const next = pts[Math.min(pts.length - 1, i + 1)];
+      const dx = next[0] - prev[0];
+      const dz = next[1] - prev[1];
+      const len = Math.hypot(dx, dz) || 1;
+      const nx = (-dz / len) * hw;
+      const nz = (dx / len) * hw;
+      positions.push(p[0] + nx, 0, p[1] + nz, p[0] - nx, 0, p[1] - nz);
+      if (i > 0) {
+        const base = (i - 1) * 2;
+        indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return new THREE.Mesh(geo, roadAsphaltMat);
   }
 
   async function fetchAndBuildOsmCity(lat, lon) {
     if (activeAbort) activeAbort.abort();
     activeAbort = new AbortController();
-    const timer = setTimeout(() => activeAbort.abort(), 5500);
+    const timer = setTimeout(() => activeAbort.abort(), 6000);
 
     try {
-      const q = `[out:json][timeout:5];(way["building"](around:420,${lat},${lon});way["highway"~"primary|secondary|tertiary|residential"](around:420,${lat},${lon}););out geom;`;
+      const q = `[out:json][timeout:5];(way["building"](around:420,${lat},${lon});way["highway"~"primary|secondary|tertiary|residential"](around:420,${lat},${lon});way["leisure"="park"](around:420,${lat},${lon}););out geom;`;
       const res = await fetch('https://overpass-api.de/api/interpreter', {
         method: 'POST',
         body: q,
@@ -521,15 +603,27 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
       let addedBuildings = 0;
       const newBuildings = [];
+      const newColliders = [];
       const newRoads = [];
+      const newParks = [];
+      const lampPositions = [];
+      const treePositions = [];
+      const wallMats = [buildingDayMat, buildingAltMat, buildingGlassMat];
 
       for (const el of data.elements) {
         if (el.type !== 'way' || !el.geometry || el.geometry.length < 2) continue;
 
-        if (el.tags?.building && el.geometry.length >= 3 && addedBuildings < 220) {
+        if (el.tags?.building && el.geometry.length >= 3 && addedBuildings < 260) {
           const pts = el.geometry.map((g) => toLocalXZ(g.lat, g.lon));
-          const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
-          const cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+          let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+          for (const [x, z] of pts) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (z < minZ) minZ = z;
+            if (z > maxZ) maxZ = z;
+          }
+          const cx = (minX + maxX) / 2;
+          const cz = (minZ + maxZ) / 2;
           if (Math.hypot(cx, cz) < PLAZA_CLEAR_RADIUS) continue;
 
           const shape = new THREE.Shape();
@@ -537,31 +631,65 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             if (idx === 0) shape.moveTo(x, -z);
             else shape.lineTo(x, -z);
           });
-          const levels = Number(el.tags['building:levels']) || (2 + (addedBuildings % 5));
-          const height = THREE.MathUtils.clamp((levels * 3.4) / METERS_PER_UNIT, 0.35, 5.5);
+          const levels = Number(el.tags['building:levels']) || (2 + (addedBuildings % 6));
+          const height = THREE.MathUtils.clamp((levels * 3.4) / METERS_PER_UNIT, 0.35, 6.2);
           const geo = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
           geo.rotateX(-Math.PI / 2);
-          const mesh = new THREE.Mesh(geo, addedBuildings % 2 === 0 ? buildingDayMat : buildingAltMat);
+          const wallMat = wallMats[addedBuildings % wallMats.length];
+          const mesh = new THREE.Mesh(geo, [roofMat, wallMat]);
           newBuildings.push(mesh);
+          newColliders.push({ minX, maxX, minZ, maxZ });
           addedBuildings++;
         } else if (el.tags?.highway) {
-          const linePts = el.geometry.map((g) => {
-            const [x, z] = toLocalXZ(g.lat, g.lon);
-            return new THREE.Vector3(x, 0.03, z);
+          const pts = el.geometry.map((g) => toLocalXZ(g.lat, g.lon));
+          const hw = el.tags.highway === 'primary' ? 0.46 : el.tags.highway === 'secondary' ? 0.34 : 0.22;
+          const ribbon = buildRoadRibbon(pts, hw);
+          if (ribbon) newRoads.push(ribbon);
+          if (lampPositions.length < 55 && pts.length >= 2) {
+            const mid = pts[Math.floor(pts.length / 2)];
+            if (Math.hypot(mid[0], mid[1]) > PLAZA_CLEAR_RADIUS + 0.6) {
+              lampPositions.push([mid[0] + hw * 0.65, mid[1]]);
+              if (treePositions.length < 70) {
+                treePositions.push([mid[0] - hw * 0.75, mid[1]]);
+              }
+            }
+          }
+        } else if (el.tags?.leisure === 'park' && el.geometry.length >= 3 && newParks.length < 24) {
+          const pts = el.geometry.map((g) => toLocalXZ(g.lat, g.lon));
+          const shape = new THREE.Shape();
+          pts.forEach(([x, z], idx) => {
+            if (idx === 0) shape.moveTo(x, -z);
+            else shape.lineTo(x, -z);
           });
-          const lineGeo = new THREE.BufferGeometry().setFromPoints(linePts);
-          newRoads.push(new THREE.Line(lineGeo, roadMat));
+          const geo = new THREE.ShapeGeometry(shape);
+          geo.rotateX(-Math.PI / 2);
+          newParks.push(new THREE.Mesh(geo, parkMat));
+          if (treePositions.length < 90) {
+            const p0 = pts[0];
+            if (Math.hypot(p0[0], p0[1]) > PLAZA_CLEAR_RADIUS + 0.5) {
+              treePositions.push(p0);
+            }
+          }
         }
       }
 
-      if (newBuildings.length > 0 && active) {
+      if (!active) return;
+      if (newBuildings.length > 0) {
         clearGroup(buildingsGroup);
         newBuildings.forEach((m) => buildingsGroup.add(m));
+        buildingColliders = newColliders;
       }
-      if (newRoads.length > 0 && active) {
+      if (newRoads.length > 0) {
         clearGroup(roadsGroup);
         newRoads.forEach((r) => roadsGroup.add(r));
       }
+      if (newParks.length > 0) {
+        clearGroup(parksGroup);
+        newParks.forEach((p) => parksGroup.add(p));
+      }
+      clearGroup(propsGroup);
+      lampPositions.forEach(([lx, lz]) => addLampAt(lx, lz));
+      treePositions.forEach(([tx, tz], idx) => addTreeAt(tx, tz, 0.85 + (idx % 3) * 0.2));
     } catch {
       clearTimeout(timer);
     }
@@ -581,10 +709,15 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       nightSpot.intensity = 0;
       buildingDayMat.map = dayFacadeTex;
       buildingAltMat.map = dayFacadeTex;
+      buildingGlassMat.map = dayFacadeTex;
       buildingDayMat.emissive.setHex(0x000000);
       buildingAltMat.emissive.setHex(0x000000);
+      buildingGlassMat.emissive.setHex(0x000000);
+      lampBulbMat.color.setHex(0x94a3b8);
+      scene.fog = new THREE.FogExp2(0x7dd3fc, 0.012);
       buildingDayMat.needsUpdate = true;
       buildingAltMat.needsUpdate = true;
+      buildingGlassMat.needsUpdate = true;
     } else if (mode === 'sunset') {
       skyMesh.material.color.setHex(0x9a3412);
       sunLight.color.setHex(0xfb923c);
@@ -596,10 +729,15 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       nightSpot.intensity = 1.2;
       buildingDayMat.map = dayFacadeTex;
       buildingAltMat.map = dayFacadeTex;
+      buildingGlassMat.map = dayFacadeTex;
       buildingDayMat.emissive.setHex(0x1e1b4b);
       buildingAltMat.emissive.setHex(0x172554);
+      buildingGlassMat.emissive.setHex(0x1e293b);
+      lampBulbMat.color.setHex(0xfde047);
+      scene.fog = new THREE.FogExp2(0x9a3412, 0.014);
       buildingDayMat.needsUpdate = true;
       buildingAltMat.needsUpdate = true;
+      buildingGlassMat.needsUpdate = true;
     } else {
       skyMesh.material.color.setHex(0x050816);
       sunLight.color.setHex(0x60a5fa);
@@ -611,10 +749,15 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       nightSpot.intensity = 3.2;
       buildingDayMat.map = nightFacadeTex;
       buildingAltMat.map = nightFacadeTex;
+      buildingGlassMat.map = nightFacadeTex;
       buildingDayMat.emissive.setHex(0x3b2f0e);
       buildingAltMat.emissive.setHex(0x1e293b);
+      buildingGlassMat.emissive.setHex(0x0c2d48);
+      lampBulbMat.color.setHex(0xfef08a);
+      scene.fog = new THREE.FogExp2(0x050816, 0.015);
       buildingDayMat.needsUpdate = true;
       buildingAltMat.needsUpdate = true;
+      buildingGlassMat.needsUpdate = true;
     }
   }
 
@@ -784,6 +927,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     active = false;
     walkMode = false;
     keysHeld.clear();
+    scene.fog = null;
     if (characterGroup) characterGroup.visible = false;
     if (activeAbort) activeAbort.abort();
     if (root) root.visible = false;
@@ -827,7 +971,15 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
         const nx = characterGroup.position.x + dx;
         const nz = characterGroup.position.z + dz;
-        if (Math.hypot(nx, nz) <= 28) {
+        const pad = 0.28;
+        let blocked = false;
+        for (const b of buildingColliders) {
+          if (nx > b.minX - pad && nx < b.maxX + pad && nz > b.minZ - pad && nz < b.maxZ + pad) {
+            blocked = true;
+            break;
+          }
+        }
+        if (!blocked && Math.hypot(nx, nz) <= 28) {
           characterGroup.position.x = nx;
           characterGroup.position.z = nz;
           camera.position.x += dx;
