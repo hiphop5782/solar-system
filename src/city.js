@@ -177,8 +177,17 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     skyMesh = new THREE.Mesh(skyGeo, skyMat);
     root.add(skyMesh);
 
-    sunLight = new THREE.DirectionalLight(0xfffbeb, 1.6);
-    sunLight.position.set(280, 460, 240);
+    sunLight = new THREE.DirectionalLight(0xfffbeb, 1.85);
+    sunLight.position.set(320, 480, 260);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 20;
+    sunLight.shadow.camera.far = 1600;
+    sunLight.shadow.camera.left = -680;
+    sunLight.shadow.camera.right = 680;
+    sunLight.shadow.camera.top = 680;
+    sunLight.shadow.camera.bottom = -680;
+    sunLight.shadow.bias = -0.0005;
     root.add(sunLight);
 
     fillLight = new THREE.DirectionalLight(0x93c5fd, 0.55);
@@ -195,6 +204,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     );
     groundMesh.rotation.x = -Math.PI / 2;
     groundMesh.position.y = -0.35;
+    groundMesh.receiveShadow = true;
     root.add(groundMesh);
 
     waterMesh = new THREE.Mesh(
@@ -663,7 +673,11 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       if (!active) return;
       if (newBuildings.length > 0) {
         clearGroup(buildingsGroup);
-        newBuildings.forEach((m) => buildingsGroup.add(m));
+        newBuildings.forEach((m) => {
+          m.castShadow = true;
+          m.receiveShadow = true;
+          buildingsGroup.add(m);
+        });
         buildingColliders = newColliders;
       }
       if (newRoads.length > 0) {
@@ -682,17 +696,56 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     }
   }
 
+  function applyTimeLightingToLandmark(mode) {
+    if (!landmarkGroup) return;
+    landmarkGroup.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        const mn = m.name || '';
+        if (mn === 'TowerShaftGlow') {
+          if (mode === 'day') {
+            m.emissive.setHex(0x000000);
+            m.emissiveIntensity = 0;
+          } else if (mode === 'sunset') {
+            m.emissive.setHex(0x10b981);
+            m.emissiveIntensity = 1.35;
+          } else {
+            m.emissive.setHex(0xec4899);
+            m.emissiveIntensity = 2.1;
+          }
+        } else if (mn.startsWith('Neon') || mn === 'BeaconRed') {
+          m.emissiveIntensity = mode === 'day' ? 0.35 : mode === 'sunset' ? 2.2 : 4.2;
+        } else if (mn === 'LobbyGlass' || mn === 'ObsGlass' || mn === 'MintGlass') {
+          m.emissiveIntensity = mode === 'day' ? 0.12 : mode === 'sunset' ? 0.85 : 1.5;
+        } else if (mn.startsWith('CityBuilding') && mn !== 'CityBuildingRoof') {
+          if (mode === 'day') {
+            m.emissive.setHex(0x000000);
+            m.emissiveIntensity = 0;
+          } else if (mode === 'sunset') {
+            m.emissive.setHex(0x78350f);
+            m.emissiveIntensity = 0.45;
+          } else {
+            m.emissive.setHex(0x1e293b);
+            m.emissiveIntensity = 0.85;
+          }
+        }
+      }
+    });
+  }
+
   function setTimeOfDay(mode) {
     currentTimeMode = mode;
     if (!root) return;
     if (mode === 'day') {
       skyMesh.material.color.setHex(0x38bdf8);
       sunLight.color.setHex(0xfffbeb);
-      sunLight.intensity = 1.6;
-      sunLight.position.set(280, 460, 240);
+      sunLight.intensity = 1.85;
+      sunLight.position.set(320, 480, 260);
+      sunLight.castShadow = true;
       fillLight.intensity = 0.55;
       ambientLight.color.setHex(0xffffff);
-      ambientLight.intensity = 0.75;
+      ambientLight.intensity = 0.72;
       nightSpot.intensity = 0;
       buildingDayMat.map = dayFacadeTex;
       buildingAltMat.map = dayFacadeTex;
@@ -701,39 +754,41 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       buildingAltMat.emissive.setHex(0x000000);
       buildingGlassMat.emissive.setHex(0x000000);
       lampBulbMat.color.setHex(0x94a3b8);
-      scene.fog = new THREE.FogExp2(0x7dd3fc, 0.00075);
+      scene.fog = new THREE.FogExp2(0x7dd3fc, 0.00055);
       buildingDayMat.needsUpdate = true;
       buildingAltMat.needsUpdate = true;
       buildingGlassMat.needsUpdate = true;
     } else if (mode === 'sunset') {
       skyMesh.material.color.setHex(0x9a3412);
       sunLight.color.setHex(0xfb923c);
-      sunLight.intensity = 1.45;
-      sunLight.position.set(-340, 120, 220);
+      sunLight.intensity = 1.6;
+      sunLight.position.set(-520, 95, 180);
+      sunLight.castShadow = true;
       fillLight.intensity = 0.4;
       ambientLight.color.setHex(0xfdba74);
-      ambientLight.intensity = 0.55;
-      nightSpot.intensity = 1.2;
-      buildingDayMat.map = dayFacadeTex;
-      buildingAltMat.map = dayFacadeTex;
-      buildingGlassMat.map = dayFacadeTex;
-      buildingDayMat.emissive.setHex(0x1e1b4b);
-      buildingAltMat.emissive.setHex(0x172554);
+      ambientLight.intensity = 0.5;
+      nightSpot.intensity = 1.6;
+      buildingDayMat.map = nightFacadeTex;
+      buildingAltMat.map = nightFacadeTex;
+      buildingGlassMat.map = nightFacadeTex;
+      buildingDayMat.emissive.setHex(0x451a03);
+      buildingAltMat.emissive.setHex(0x1e293b);
       buildingGlassMat.emissive.setHex(0x1e293b);
       lampBulbMat.color.setHex(0xfde047);
-      scene.fog = new THREE.FogExp2(0x9a3412, 0.00095);
+      scene.fog = new THREE.FogExp2(0x9a3412, 0.00075);
       buildingDayMat.needsUpdate = true;
       buildingAltMat.needsUpdate = true;
       buildingGlassMat.needsUpdate = true;
     } else {
-      skyMesh.material.color.setHex(0x050816);
+      skyMesh.material.color.setHex(0x040714);
       sunLight.color.setHex(0x60a5fa);
-      sunLight.intensity = 0.45;
-      sunLight.position.set(180, 320, -180);
-      fillLight.intensity = 0.25;
+      sunLight.intensity = 0.35;
+      sunLight.position.set(220, 340, -240);
+      sunLight.castShadow = true;
+      fillLight.intensity = 0.22;
       ambientLight.color.setHex(0x1e293b);
-      ambientLight.intensity = 0.45;
-      nightSpot.intensity = 3.2;
+      ambientLight.intensity = 0.4;
+      nightSpot.intensity = 3.8;
       buildingDayMat.map = nightFacadeTex;
       buildingAltMat.map = nightFacadeTex;
       buildingGlassMat.map = nightFacadeTex;
@@ -741,16 +796,17 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       buildingAltMat.emissive.setHex(0x1e293b);
       buildingGlassMat.emissive.setHex(0x0c2d48);
       lampBulbMat.color.setHex(0xfef08a);
-      scene.fog = new THREE.FogExp2(0x050816, 0.0011);
+      scene.fog = new THREE.FogExp2(0x040714, 0.00085);
       buildingDayMat.needsUpdate = true;
       buildingAltMat.needsUpdate = true;
       buildingGlassMat.needsUpdate = true;
     }
+    applyTimeLightingToLandmark(mode);
   }
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=103`,
+      `./src/assets/models/${id}.glb?v=104`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -772,7 +828,14 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const center = new THREE.Vector3();
         box.getCenter(center);
         model.position.set(-center.x, -box.min.y, -center.z);
+        model.traverse((obj) => {
+          if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+          }
+        });
         landmarkGroup.add(model);
+        applyTimeLightingToLandmark(currentTimeMode);
 
         const cars = [];
         for (let i = 0; i < 16; i++) {
