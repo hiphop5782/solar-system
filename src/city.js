@@ -769,7 +769,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=95`,
+      `./src/assets/models/${id}.glb?v=96`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -862,7 +862,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   }
 
   function onPointerUp() {
-    isPointerLooking = false;
+    if (isPointerLooking) {
+      isPointerLooking = false;
+      window.dispatchEvent(new Event('solar:state-change'));
+    }
   }
 
   window.addEventListener('pointerdown', onPointerDown);
@@ -879,7 +882,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   }
 
   function onKeyUp(e) {
-    keysHeld.delete(e.code);
+    const had = keysHeld.delete(e.code);
+    if (had && active && walkMode) {
+      window.dispatchEvent(new Event('solar:state-change'));
+    }
   }
 
   window.addEventListener('keydown', onKeyDown);
@@ -990,6 +996,32 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     }
   }
 
+  function getDroneShareState() {
+    return {
+      x: Math.round(playerPos.x * 100) / 100,
+      y: Math.round(playerPos.y * 100) / 100,
+      z: Math.round(playerPos.z * 100) / 100,
+      yaw: Math.round(fpYaw * 1000) / 1000,
+      pitch: Math.round(fpPitch * 1000) / 1000
+    };
+  }
+
+  function restoreDronePose(x, y, z, yaw, pitch) {
+    if (!root) return;
+    walkMode = true;
+    keysHeld.clear();
+    touchMove.forward = touchMove.backward = touchMove.left = touchMove.right = touchMove.up = touchMove.down = false;
+    isPointerLooking = false;
+    droneVel.set(0, 0, 0);
+    controls.enabled = false;
+    playerPos.set(x, y, z);
+    fpYaw = yaw;
+    fpPitch = pitch;
+    camera.rotation.order = 'YXZ';
+    camera.rotation.set(fpPitch, fpYaw, 0);
+    camera.position.copy(playerPos);
+  }
+
   return {
     enter,
     exit,
@@ -997,6 +1029,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     setWalkMode,
     setTouchMove,
     update,
+    getDroneShareState,
+    restoreDronePose,
     isActive: () => active,
     isWalkMode: () => walkMode,
     getTimeOfDay: () => currentTimeMode

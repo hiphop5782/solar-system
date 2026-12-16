@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=95';
-import { CONSTELLATIONS } from './data/constellations.js?v=95';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=95';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=95';
-import { createSpaceEventsController } from './events.js?v=95';
-import { createCityDioramaController } from './city.js?v=95';
+import { CELESTIAL_BODIES } from './data/planets.js?v=96';
+import { CONSTELLATIONS } from './data/constellations.js?v=96';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=96';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=96';
+import { createSpaceEventsController } from './events.js?v=96';
+import { createCityDioramaController } from './city.js?v=96';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -3101,7 +3101,7 @@ function buildGlobeLandmarkMiniatures() {
     labelObj.visible = false;
     holder.add(labelObj);
 
-    globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=95`, (gltf) => {
+    globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=96`, (gltf) => {
       const model = gltf.scene;
       const baseHideRe = /^(NamsanHillBase.*|ParkBase|Park|HarborWater|Harbor|LibertyIsland|DesertBase|GardenBase|Piazza|ThamesRiver|Ground|ChampDeMarsPool)$/i;
       const toRemove = [];
@@ -4054,7 +4054,73 @@ document.getElementById('btn-event-view-space')?.addEventListener('click', () =>
   eventsController.setEarthViewpoint(false);
 });
 
-// --- Share Current View via Compact URL Query Parameters ---
+// --- Share Current View via Compressed URL Query Parameters ---
+function compressStateStr(input) {
+  const bytes = new TextEncoder().encode(input);
+  const dict = new Map();
+  for (let i = 0; i < 256; i++) dict.set(String.fromCharCode(i), i);
+  let phrase = '';
+  let nextCode = 256;
+  const codes = [];
+  for (let i = 0; i < bytes.length; i++) {
+    const ch = String.fromCharCode(bytes[i]);
+    const combined = phrase + ch;
+    if (dict.has(combined)) {
+      phrase = combined;
+    } else {
+      codes.push(dict.get(phrase));
+      if (nextCode < 4096) dict.set(combined, nextCode++);
+      phrase = ch;
+    }
+  }
+  if (phrase !== '') codes.push(dict.get(phrase));
+
+  const out = [];
+  for (let i = 0; i < codes.length; i += 2) {
+    const c1 = codes[i];
+    if (i + 1 < codes.length) {
+      const c2 = codes[i + 1];
+      out.push(c1 >> 4, ((c1 & 0x0f) << 4) | (c2 >> 8), c2 & 0xff);
+    } else {
+      out.push(c1 >> 4, (c1 & 0x0f) << 4);
+    }
+  }
+  let bin = '';
+  for (let i = 0; i < out.length; i++) bin += String.fromCharCode(out[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decompressStateStr(b64) {
+  const std = b64.replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(std);
+  const codes = [];
+  for (let i = 0; i + 1 < bin.length; i += 3) {
+    const b0 = bin.charCodeAt(i);
+    const b1 = bin.charCodeAt(i + 1);
+    codes.push((b0 << 4) | (b1 >> 4));
+    if (i + 2 < bin.length) {
+      const b2 = bin.charCodeAt(i + 2);
+      codes.push(((b1 & 0x0f) << 8) | b2);
+    }
+  }
+  if (codes.length === 0) return '';
+  const dict = new Map();
+  for (let i = 0; i < 256; i++) dict.set(i, String.fromCharCode(i));
+  let nextCode = 256;
+  let prev = dict.get(codes[0]);
+  let res = prev;
+  for (let i = 1; i < codes.length; i++) {
+    const k = codes[i];
+    const entry = dict.has(k) ? dict.get(k) : prev + prev.charAt(0);
+    res += entry;
+    if (nextCode < 4096) dict.set(nextCode++, prev + entry.charAt(0));
+    prev = entry;
+  }
+  const outBytes = new Uint8Array(res.length);
+  for (let i = 0; i < res.length; i++) outBytes[i] = res.charCodeAt(i);
+  return new TextDecoder().decode(outBytes);
+}
+
 function buildShareUrl() {
   const params = new URLSearchParams();
   if (state.scaleMode !== 'kid') params.set('sc', state.scaleMode === 'real' ? 'r' : state.scaleMode);
@@ -4073,7 +4139,21 @@ function buildShareUrl() {
     return Object.is(n, -0) ? 0 : n;
   };
 
-  if (state.earthGlobeMode) {
+  if (state.cityMode && cityController.isActive() && state.activeTouristId) {
+    params.set('m', 'c');
+    params.set('id', state.activeTouristId);
+    const tod = cityController.getTimeOfDay();
+    if (tod !== 'day') params.set('tm', tod === 'sunset' ? 's' : 'n');
+    if (state.globeShowLandmarks) params.set('gl', '1');
+    if (cityController.isWalkMode()) {
+      params.set('dr', '1');
+      const d = cityController.getDroneShareState();
+      params.set('v', [d.x, d.y, d.z, d.yaw, d.pitch].join('_'));
+    } else {
+      params.set('v', [r2(camera.position.x), r2(camera.position.y), r2(camera.position.z)].join('_'));
+      params.set('t', [r2(controls.target.x), r2(controls.target.y), r2(controls.target.z)].join('_'));
+    }
+  } else if (state.earthGlobeMode) {
     params.set('m', 'i');
     if (state.inspectBodyId && state.inspectBodyId !== 'earth') params.set('b', state.inspectBodyId);
     if (state.inspectCountryId) params.set('c', state.inspectCountryId);
@@ -4083,6 +4163,7 @@ function buildShareUrl() {
       if (cIdx >= 0) params.set('ci', String(cIdx));
     }
     if (state.inspectLandmarkIdx != null) params.set('l', String(state.inspectLandmarkIdx));
+    if (state.globeShowLandmarks) params.set('gl', '1');
     if (!state.globeShowClouds) params.set('cl', '0');
     if (!state.globeShowWater) params.set('w', '0');
     if (!state.globeShowAxis) params.set('ax', '0');
@@ -4094,6 +4175,12 @@ function buildShareUrl() {
       params.set('gr', String(r2(globeSphere.rotation.y)));
     }
     params.set('v', [r2(camera.position.x), r2(camera.position.y), r2(camera.position.z)].join('_'));
+    const tx = r2(controls.target.x);
+    const ty = r2(controls.target.y);
+    const tz = r2(controls.target.z);
+    if (tx !== 0 || ty !== 0 || tz !== 0) {
+      params.set('t', `${tx}_${ty}_${tz}`);
+    }
   } else if (state.earthSkyMode) {
     params.set('m', 's');
     if (state.selectedConstellationId && state.selectedConstellationId !== 'big-dipper') {
@@ -4124,8 +4211,11 @@ function buildShareUrl() {
     }
   }
 
-  const qs = params.toString();
-  return `${window.location.origin}${window.location.pathname}${qs ? `?${qs}` : ''}`;
+  const rawQs = params.toString();
+  if (!rawQs) return `${window.location.origin}${window.location.pathname}`;
+  const compressed = compressStateStr(rawQs);
+  const finalQs = compressed.length + 2 < rawQs.length ? `z=${compressed}` : rawQs;
+  return `${window.location.origin}${window.location.pathname}?${finalQs}`;
 }
 
 const btnShareView = document.getElementById('btn-share-view');
@@ -4146,6 +4236,7 @@ function scheduleUrlSync() {
 
 controls.addEventListener('end', scheduleUrlSync);
 window.addEventListener('solar:state-change', scheduleUrlSync);
+window.addEventListener('beforeunload', syncShareUrlNow);
 
 document.addEventListener('click', (e) => {
   if (e.target.closest('button')) {
@@ -4169,7 +4260,17 @@ btnShareView?.addEventListener('click', async () => {
 });
 
 function applyShareParamsFromUrl() {
-  const params = new URLSearchParams(window.location.search);
+  const rawParams = new URLSearchParams(window.location.search);
+  let params = rawParams;
+  const zRaw = rawParams.get('z');
+  if (zRaw) {
+    try {
+      const dec = decompressStateStr(zRaw);
+      if (dec) params = new URLSearchParams(dec);
+    } catch {
+      // Fallback to rawParams
+    }
+  }
   if ([...params.keys()].length === 0) return;
   isRestoringFromUrl = true;
 
@@ -4196,10 +4297,39 @@ function applyShareParamsFromUrl() {
   }
 
   const modeRaw = params.get('m') || params.get('mode');
-  const mode = modeRaw === 'i' ? 'inspect' : modeRaw === 's' ? 'sky' : modeRaw === 'e' ? 'event' : modeRaw;
+  const mode =
+    modeRaw === 'i' ? 'inspect' : modeRaw === 's' ? 'sky' : modeRaw === 'e' ? 'event' : modeRaw === 'c' ? 'city' : modeRaw;
   const selId = params.get('sl') || params.get('sel');
 
-  if (mode === 'inspect') {
+  if (mode === 'city') {
+    const lmId = params.get('id');
+    const lm = TOURIST_LANDMARKS.find((item) => item.id === lmId);
+    enterEarthGlobeMode('earth');
+    if (params.get('gl') === '1') {
+      state.globeShowLandmarks = true;
+      btnGlobeLandmarks?.classList.add('active');
+    }
+    if (lm) {
+      enterCityDiorama(lm);
+      const tmRaw = params.get('tm');
+      const tod = tmRaw === 's' ? 'sunset' : tmRaw === 'n' ? 'night' : 'day';
+      if (tod !== 'day') {
+        cityController.setTimeOfDay(tod);
+        renderCityTimeButtons(lm);
+      }
+      if (params.get('dr') === '1') {
+        const vRaw = params.get('v');
+        const arr = vRaw ? vRaw.split(/[_,]/).map(Number) : [];
+        if (arr.length === 5 && arr.every(Number.isFinite)) {
+          cityController.restoreDronePose(arr[0], arr[1], arr[2], arr[3], arr[4]);
+        } else {
+          cityController.setWalkMode(true);
+        }
+        cityWalkPadEl?.classList.remove('hidden');
+        renderCityTimeButtons(lm);
+      }
+    }
+  } else if (mode === 'inspect') {
     const body = params.get('b') || params.get('body') || 'earth';
     if ((params.get('cl') ?? params.get('clouds')) === '0') {
       state.globeShowClouds = false;
@@ -4233,8 +4363,14 @@ function applyShareParamsFromUrl() {
       state.globeShowWeather = true;
       btnGlobeWeather?.classList.add('active');
     }
+    if (params.get('gl') === '1') {
+      state.globeShowLandmarks = true;
+      btnGlobeLandmarks?.classList.add('active');
+    }
     enterEarthGlobeMode(body);
-    if (state.globeShowTyphoons && body === 'earth') {
+    if (state.globeShowLandmarks && body === 'earth') {
+      applyGlobeLandmarksState(false);
+    } else if (state.globeShowTyphoons && body === 'earth') {
       applyTyphoonState(false);
     } else if (state.globeShowCurrents && body === 'earth') {
       applyOceanCurrentState(false);
@@ -4316,12 +4452,19 @@ function applyShareParamsFromUrl() {
       camera.position.set(bodyPos.x + vArr[0], bodyPos.y + vArr[1], bodyPos.z + vArr[2]);
       prevTargetPos.copy(bodyPos);
       hasPrevTarget = true;
+      controls.update();
+    } else if (mode === 'city') {
+      if (params.get('dr') !== '1') {
+        camera.position.set(vArr[0], vArr[1], vArr[2]);
+        if (tArr) controls.target.set(tArr[0], tArr[1], tArr[2]);
+        controls.update();
+      }
     } else if (mode !== 'event' && mode !== 'sky') {
       camera.position.set(vArr[0], vArr[1], vArr[2]);
       if (tArr) controls.target.set(tArr[0], tArr[1], tArr[2]);
       else controls.target.set(0, 0, 0);
+      controls.update();
     }
-    controls.update();
   } else if (mode === 'sky' && tArr) {
     const earthPos = getBodyWorldPos('earth');
     camera.position.copy(earthPos);
