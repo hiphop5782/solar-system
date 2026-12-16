@@ -626,6 +626,62 @@ body:-webkit-full-screen {
   color: #1e1b4b;
 }
 
+.city-walk-pad {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: 185px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+  z-index: 29;
+}
+
+.city-walk-pad.hidden {
+  display: none;
+}
+
+.city-dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 42px);
+  grid-template-rows: repeat(3, 42px);
+  gap: 4px;
+  pointer-events: auto;
+}
+
+.city-pad-btn,
+.city-jump-btn {
+  border: 1px solid rgba(125, 211, 252, 0.5);
+  background: rgba(11, 19, 43, 0.72);
+  backdrop-filter: blur(8px);
+  color: #e0f7ff;
+  font-family: 'Jua', sans-serif;
+  font-size: 15px;
+  border-radius: 12px;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+}
+
+.city-pad-btn:active,
+.city-jump-btn:active {
+  background: rgba(56, 189, 248, 0.45);
+  transform: scale(0.95);
+}
+
+.dpad-up { grid-column: 2; grid-row: 1; }
+.dpad-left { grid-column: 1; grid-row: 2; }
+.dpad-right { grid-column: 3; grid-row: 2; }
+.dpad-down { grid-column: 2; grid-row: 3; }
+
+.city-jump-btn {
+  pointer-events: auto;
+  padding: 12px 16px;
+  border-radius: 999px;
+  font-size: 14px;
+}
+
 .card-moons {
   margin-top: 12px;
   background: rgba(86, 207, 225, 0.08);
