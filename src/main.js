@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=87';
-import { CONSTELLATIONS } from './data/constellations.js?v=87';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=87';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=87';
-import { createSpaceEventsController } from './events.js?v=87';
-import { createCityDioramaController } from './city.js?v=87';
+import { CELESTIAL_BODIES } from './data/planets.js?v=88';
+import { CONSTELLATIONS } from './data/constellations.js?v=88';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=88';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=88';
+import { createSpaceEventsController } from './events.js?v=88';
+import { createCityDioramaController } from './city.js?v=88';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -3827,11 +3827,7 @@ function buildShareUrl() {
     return Object.is(n, -0) ? 0 : n;
   };
 
-  if (state.cityMode) {
-    syncPrevButtons();
-    cityController.update(dt);
-  } else if (state.earthGlobeMode) {
-    syncPrevButtons();
+  if (state.earthGlobeMode) {
     params.set('m', 'i');
     if (state.inspectBodyId && state.inspectBodyId !== 'earth') params.set('b', state.inspectBodyId);
     if (state.inspectCountryId) params.set('c', state.inspectCountryId);
