@@ -80,9 +80,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let londonWheel = null;
   let torchFlame = null;
   let towerBeacon = null;
-  let cableCar0 = null;
-  let cableCar1 = null;
+  let cableCars = [];
   let cableWaypoints = null;
+  const cableSideOffset = new THREE.Vector3();
 
   function sampleCablePath(t, outVec) {
     if (!cableWaypoints || cableWaypoints.length < 2) return;
@@ -750,15 +750,14 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=102`,
+      `./src/assets/models/${id}.glb?v=103`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
         londonWheel = null;
         torchFlame = null;
         towerBeacon = null;
-        cableCar0 = null;
-        cableCar1 = null;
+        cableCars = [];
         cableWaypoints = null;
         const model = gltf.scene;
         const box = new THREE.Box3().setFromObject(model);
@@ -775,8 +774,12 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         model.position.set(-center.x, -box.min.y, -center.z);
         landmarkGroup.add(model);
 
-        const c0 = model.getObjectByName('CableCar_0');
-        const c1 = model.getObjectByName('CableCar_1');
+        const cars = [];
+        for (let i = 0; i < 16; i++) {
+          const c = model.getObjectByName(`CableCar_${i}`);
+          if (!c) break;
+          cars.push(c);
+        }
         const wps = [];
         for (let i = 0; i < 6; i++) {
           const wp = model.getObjectByName(`CableCarWP_${i}`);
@@ -785,10 +788,17 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           const cumLen = i === 0 ? 0 : wps[i - 1].cumLen + pos.distanceTo(wps[i - 1].pos);
           wps.push({ pos, cumLen });
         }
-        if (c0 && c1 && wps.length >= 2) {
-          cableCar0 = c0;
-          cableCar1 = c1;
+        if (cars.length > 0 && wps.length >= 2) {
+          cableCars = cars;
           cableWaypoints = wps;
+          const dir = new THREE.Vector3().subVectors(wps[wps.length - 1].pos, wps[0].pos);
+          dir.y = 0;
+          if (dir.lengthSq() > 0.001) {
+            dir.normalize();
+            cableSideOffset.set(-dir.z, 0, dir.x).multiplyScalar(1.4);
+          } else {
+            cableSideOffset.set(1.4, 0, 0);
+          }
         }
         if (walkMode) {
           playerPos.y = sampleGroundHeight(playerPos.x, playerPos.z);
@@ -950,11 +960,18 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     if (towerBeacon) {
       towerBeacon.scale.setScalar(0.85 + Math.sin(animTime * 4) * 0.3);
     }
-    if (cableCar0 && cableCar1 && cableWaypoints) {
-      const tRaw = 0.5 - 0.5 * Math.cos((animTime / 36.0) * Math.PI * 2);
-      const t0 = 0.03 + tRaw * 0.94;
-      sampleCablePath(t0, cableCar0.position);
-      sampleCablePath(1.0 - t0, cableCar1.position);
+    if (cableCars.length > 0 && cableWaypoints) {
+      const half = Math.ceil(cableCars.length / 2);
+      const basePhase = (animTime / 45.0) % 1.0;
+      for (let i = 0; i < cableCars.length; i++) {
+        const isReturn = i >= half;
+        const laneIdx = isReturn ? i - half : i;
+        const laneCount = isReturn ? cableCars.length - half : half;
+        const u = (basePhase + laneIdx / Math.max(1, laneCount)) % 1.0;
+        const t = isReturn ? 0.98 - u * 0.96 : 0.02 + u * 0.96;
+        sampleCablePath(t, cableCars[i].position);
+        cableCars[i].position.addScaledVector(cableSideOffset, isReturn ? -1 : 1);
+      }
     }
 
     if (walkMode) {
