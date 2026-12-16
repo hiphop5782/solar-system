@@ -20,7 +20,12 @@ const LANDMARK_REAL_SIZE_M = {
 };
 
 const LANDMARK_EXTRA_CHUNKS = {
-  'seoul-tower': ['namsan-west-baekbeom', 'namsan-seoul-station']
+  'seoul-tower': [
+    'namsan-west-baekbeom',
+    'namsan-seoul-station',
+    'city-sungnyemun-seosomun',
+    'city-seoul-cityhall'
+  ]
 };
 
 const CITY_FAST_SPOTS = {
@@ -28,7 +33,9 @@ const CITY_FAST_SPOTS = {
     { id: 'summit', label: '🗼 남산 정상', ox: 140, oy: 330, oz: 170, dx: 0, dy: 285, dz: 135, tx: 0, ty: 245, tz: 0 },
     { id: 'cable-low', label: '🚡 하부승강장', ox: -245, oy: 130, oz: -480, dx: -275, dy: 105, dz: -510, tx: -362, ty: 45, tz: -608 },
     { id: 'baekbeom', label: '🏛️ 백범·도서관', ox: -690, oy: 170, oz: -100, dx: -720, dy: 145, dz: -130, tx: -845, ty: 70, tz: -225 },
-    { id: 'seoul-st', label: '🚉 서울역·7017', ox: -1270, oy: 115, oz: -390, dx: -1300, dy: 90, dz: -425, tx: -1490, ty: 15, tz: -545 }
+    { id: 'seoul-st', label: '🚉 서울역·7017', ox: -1270, oy: 115, oz: -390, dx: -1300, dy: 90, dz: -425, tx: -1490, ty: 15, tz: -545 },
+    { id: 'sungnyemun', label: '🏯 숭례문', ox: -990, oy: 110, oz: -820, dx: -1020, dy: 85, dz: -850, tx: -1149, ty: 15, tz: -960 },
+    { id: 'cityhall', label: '🏛️ 시청역·서울광장', ox: -720, oy: 140, oz: -1450, dx: -750, dy: 115, dz: -1480, tx: -920, ty: 25, tz: -1650 }
   ]
 };
 
@@ -186,7 +193,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     root.visible = false;
     scene.add(root);
 
-    const skyGeo = new THREE.SphereGeometry(5200, 24, 16);
+    const skyGeo = new THREE.SphereGeometry(6500, 24, 16);
     const skyMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.BackSide });
     skyMesh = new THREE.Mesh(skyGeo, skyMat);
     root.add(skyMesh);
@@ -196,11 +203,11 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.set(2048, 2048);
     sunLight.shadow.camera.near = 20;
-    sunLight.shadow.camera.far = 2600;
-    sunLight.shadow.camera.left = -1350;
-    sunLight.shadow.camera.right = 1350;
-    sunLight.shadow.camera.top = 950;
-    sunLight.shadow.camera.bottom = -950;
+    sunLight.shadow.camera.far = 3200;
+    sunLight.shadow.camera.left = -1650;
+    sunLight.shadow.camera.right = 1650;
+    sunLight.shadow.camera.top = 1450;
+    sunLight.shadow.camera.bottom = -1450;
     sunLight.shadow.bias = -0.0005;
     root.add(sunLight);
     root.add(sunLight.target);
@@ -214,7 +221,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     root.add(nightSpot);
 
     groundMesh = new THREE.Mesh(
-      new THREE.CircleGeometry(3600, 48),
+      new THREE.CircleGeometry(4800, 48),
       new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.92 })
     );
     groundMesh.rotation.x = -Math.PI / 2;
@@ -635,7 +642,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           }
           const cx = (minX + maxX) / 2;
           const cz = (minZ + maxZ) / 2;
-          if (currentLandmarkId === 'seoul-tower' && cx >= -1900 && cx <= 680 && Math.abs(cz) <= 700) continue;
+          if (currentLandmarkId === 'seoul-tower' && cx >= -1900 && cx <= 680 && cz >= -1900 && cz <= 700) continue;
           if (Math.hypot(cx, cz) < clearR) continue;
 
           const shape = new THREE.Shape();
@@ -796,7 +803,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=109`,
+      `./src/assets/models/${id}.glb?v=110`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -831,7 +838,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=109`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=110`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -987,7 +994,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     camera.getWorldDirection(tempForward);
     const nx = playerPos.x + tempForward.x * step;
     const nz = playerPos.z + tempForward.z * step;
-    if (Math.hypot(nx, nz) <= 2600) {
+    if (Math.hypot(nx, nz) <= 3600) {
       playerPos.x = nx;
       playerPos.z = nz;
     }
@@ -1041,7 +1048,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     );
 
     groundMesh.position.y = landmark.id === 'seoul-tower' ? -19.0 : -0.35;
-    sunLight.target.position.set(landmark.id === 'seoul-tower' ? -600 : 0, 0, 0);
+    sunLight.target.position.set(landmark.id === 'seoul-tower' ? -600 : 0, 0, landmark.id === 'seoul-tower' ? -550 : 0);
     sunLight.shadow.camera.updateProjectionMatrix();
     buildLandmarkModel(landmark.id);
     landmarkGroup.scale.setScalar(currentLandmarkMeters / 10);
@@ -1123,7 +1130,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
       const nx = playerPos.x + droneVel.x * dt;
       const nz = playerPos.z + droneVel.z * dt;
-      if (Math.hypot(nx, nz) <= 2600) {
+      if (Math.hypot(nx, nz) <= 3600) {
         playerPos.x = nx;
         playerPos.z = nz;
       }
@@ -1148,7 +1155,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       }
       const ntx = controls.target.x + tempMove.x;
       const ntz = controls.target.z + tempMove.z;
-      if (Math.hypot(ntx, ntz) <= 2600) {
+      if (Math.hypot(ntx, ntz) <= 3600) {
         controls.target.x = ntx;
         controls.target.z = ntz;
         camera.position.x += tempMove.x;
