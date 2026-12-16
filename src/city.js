@@ -23,6 +23,15 @@ const LANDMARK_EXTRA_CHUNKS = {
   'seoul-tower': ['namsan-west-baekbeom', 'namsan-seoul-station']
 };
 
+const CITY_FAST_SPOTS = {
+  'seoul-tower': [
+    { id: 'summit', label: '🗼 남산 정상', ox: 140, oy: 330, oz: 170, dx: 0, dy: 285, dz: 135, tx: 0, ty: 245, tz: 0 },
+    { id: 'cable-low', label: '🚡 하부승강장', ox: -245, oy: 130, oz: -480, dx: -275, dy: 105, dz: -510, tx: -362, ty: 45, tz: -608 },
+    { id: 'baekbeom', label: '🏛️ 백범·도서관', ox: -690, oy: 170, oz: -100, dx: -720, dy: 145, dz: -130, tx: -845, ty: 70, tz: -225 },
+    { id: 'seoul-st', label: '🚉 서울역·7017', ox: -1270, oy: 115, oz: -390, dx: -1300, dy: 90, dz: -425, tx: -1490, ty: 15, tz: -545 }
+  ]
+};
+
 function createFacadeTexture(lit = false) {
   const c = document.createElement('canvas');
   c.width = 512;
@@ -80,6 +89,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let buildingColliders = [];
   let active = false;
   let currentTimeMode = 'day';
+  let droneSpeedScale = 1;
   let animTime = 0;
   let londonWheel = null;
   let torchFlame = null;
@@ -702,6 +712,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   }
 
   function applyTimeLightingToLandmark(mode) {
+    const isNight = mode === 'night';
     if (!landmarkGroup) return;
     landmarkGroup.traverse((obj) => {
       if (!obj.isMesh || !obj.material) return;
@@ -709,30 +720,24 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       for (const m of mats) {
         const mn = m.name || '';
         if (mn === 'TowerShaftGlow') {
-          if (mode === 'day') {
-            m.emissive.setHex(0x000000);
-            m.emissiveIntensity = 0;
-          } else if (mode === 'sunset') {
-            m.emissive.setHex(0x10b981);
-            m.emissiveIntensity = 1.35;
-          } else {
+          if (isNight) {
             m.emissive.setHex(0xec4899);
             m.emissiveIntensity = 2.1;
-          }
-        } else if (mn.startsWith('Neon') || mn === 'BeaconRed') {
-          m.emissiveIntensity = mode === 'day' ? 0.35 : mode === 'sunset' ? 2.2 : 4.2;
-        } else if (mn === 'LobbyGlass' || mn === 'ObsGlass' || mn === 'MintGlass') {
-          m.emissiveIntensity = mode === 'day' ? 0.12 : mode === 'sunset' ? 0.85 : 1.5;
-        } else if (mn.startsWith('CityBuilding') && mn !== 'CityBuildingRoof') {
-          if (mode === 'day') {
+          } else {
             m.emissive.setHex(0x000000);
             m.emissiveIntensity = 0;
-          } else if (mode === 'sunset') {
-            m.emissive.setHex(0x78350f);
-            m.emissiveIntensity = 0.45;
-          } else {
+          }
+        } else if (mn.startsWith('Neon') || mn === 'BeaconRed') {
+          m.emissiveIntensity = isNight ? 4.2 : 0.35;
+        } else if (mn === 'LobbyGlass' || mn === 'ObsGlass' || mn === 'MintGlass') {
+          m.emissiveIntensity = isNight ? 1.5 : 0.12;
+        } else if (mn.startsWith('CityBuilding') && mn !== 'CityBuildingRoof') {
+          if (isNight) {
             m.emissive.setHex(0x1e293b);
             m.emissiveIntensity = 0.85;
+          } else {
+            m.emissive.setHex(0x000000);
+            m.emissiveIntensity = 0;
           }
         }
       }
@@ -740,9 +745,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   }
 
   function setTimeOfDay(mode) {
-    currentTimeMode = mode;
+    const resolved = mode === 'night' ? 'night' : 'day';
+    currentTimeMode = resolved;
     if (!root) return;
-    if (mode === 'day') {
+    if (resolved === 'day') {
       skyMesh.material.color.setHex(0x38bdf8);
       sunLight.color.setHex(0xfffbeb);
       sunLight.intensity = 1.85;
@@ -760,27 +766,6 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       buildingGlassMat.emissive.setHex(0x000000);
       lampBulbMat.color.setHex(0x94a3b8);
       scene.fog = new THREE.FogExp2(0x7dd3fc, 0.00055);
-      buildingDayMat.needsUpdate = true;
-      buildingAltMat.needsUpdate = true;
-      buildingGlassMat.needsUpdate = true;
-    } else if (mode === 'sunset') {
-      skyMesh.material.color.setHex(0x9a3412);
-      sunLight.color.setHex(0xfb923c);
-      sunLight.intensity = 1.6;
-      sunLight.position.set(-520 + sunLight.target.position.x, 95, 180);
-      sunLight.castShadow = true;
-      fillLight.intensity = 0.4;
-      ambientLight.color.setHex(0xfdba74);
-      ambientLight.intensity = 0.5;
-      nightSpot.intensity = 1.6;
-      buildingDayMat.map = nightFacadeTex;
-      buildingAltMat.map = nightFacadeTex;
-      buildingGlassMat.map = nightFacadeTex;
-      buildingDayMat.emissive.setHex(0x451a03);
-      buildingAltMat.emissive.setHex(0x1e293b);
-      buildingGlassMat.emissive.setHex(0x1e293b);
-      lampBulbMat.color.setHex(0xfde047);
-      scene.fog = new THREE.FogExp2(0x9a3412, 0.00075);
       buildingDayMat.needsUpdate = true;
       buildingAltMat.needsUpdate = true;
       buildingGlassMat.needsUpdate = true;
@@ -806,12 +791,12 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       buildingAltMat.needsUpdate = true;
       buildingGlassMat.needsUpdate = true;
     }
-    applyTimeLightingToLandmark(mode);
+    applyTimeLightingToLandmark(resolved);
   }
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=107`,
+      `./src/assets/models/${id}.glb?v=108`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -846,7 +831,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=107`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=108`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -991,6 +976,46 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
 
+  function onWheel(e) {
+    if (!active || !walkMode) return;
+    e.preventDefault();
+    const step = -Math.sign(e.deltaY) * 28.0 * droneSpeedScale;
+    camera.getWorldDirection(tempForward);
+    const nx = playerPos.x + tempForward.x * step;
+    const nz = playerPos.z + tempForward.z * step;
+    if (Math.hypot(nx, nz) <= 2600) {
+      playerPos.x = nx;
+      playerPos.z = nz;
+    }
+    const groundY = sampleGroundHeight(playerPos.x, playerPos.z);
+    playerPos.y = THREE.MathUtils.clamp(playerPos.y + tempForward.y * step, groundY + 1.8, 750);
+    camera.position.copy(playerPos);
+    window.dispatchEvent(new Event('solar:state-change'));
+  }
+
+  window.addEventListener('wheel', onWheel, { passive: false });
+
+  function teleportToSpot(spot) {
+    if (!active || !spot) return;
+    droneVel.set(0, 0, 0);
+    if (walkMode) {
+      playerPos.set(spot.dx, spot.dy, spot.dz);
+      const dxL = spot.tx - spot.dx;
+      const dyL = spot.ty - spot.dy;
+      const dzL = spot.tz - spot.dz;
+      fpYaw = Math.atan2(-dxL, -dzL);
+      fpPitch = THREE.MathUtils.clamp(Math.atan2(dyL, Math.hypot(dxL, dzL)), -1.35, 1.35);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.set(fpPitch, fpYaw, 0);
+      camera.position.copy(playerPos);
+    } else {
+      controls.target.set(spot.tx, spot.ty, spot.tz);
+      camera.position.set(spot.ox, spot.oy, spot.oz);
+      controls.update();
+    }
+    window.dispatchEvent(new Event('solar:state-change'));
+  }
+
   function setTouchMove(dir, pressed) {
     if (dir in touchMove) touchMove[dir] = pressed;
   }
@@ -1078,8 +1103,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         (keysHeld.has('KeyC') || keysHeld.has('KeyQ') || keysHeld.has('ControlLeft') || touchMove.down ? 1 : 0);
 
       const turbo = keysHeld.has('ShiftLeft') || keysHeld.has('ShiftRight');
-      const hSpeed = turbo ? 58.0 : 24.0;
-      const vSpeed = turbo ? 36.0 : 18.0;
+      const hSpeed = 28.0 * droneSpeedScale * (turbo ? 2.6 : 1.0);
+      const vSpeed = 20.0 * droneSpeedScale * (turbo ? 2.2 : 1.0);
 
       tempMove.set(0, 0, 0);
       if (fwd !== 0 || strafe !== 0) {
@@ -1142,6 +1167,12 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     update,
     getDroneShareState,
     restoreDronePose,
+    teleportToSpot,
+    getFastSpots: () => CITY_FAST_SPOTS[currentLandmarkId] || [],
+    setDroneSpeedScale: (s) => {
+      droneSpeedScale = [1, 3, 8].includes(s) ? s : 1;
+    },
+    getDroneSpeedScale: () => droneSpeedScale,
     isActive: () => active,
     isWalkMode: () => walkMode,
     getTimeOfDay: () => currentTimeMode
