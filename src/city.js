@@ -1,9 +1,24 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const METERS_PER_UNIT = 18;
-const PLAZA_CLEAR_RADIUS = 5.2;
+const METERS_PER_UNIT = 1;
+const PLAZA_CLEAR_RADIUS = 130;
 const ESRI_TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile';
+
+const LANDMARK_REAL_SIZE_M = {
+  'seoul-tower': 237,
+  'tokyo-tower': 333,
+  'paris-eiffel': 330,
+  'ny-liberty': 93,
+  'giza-pyramids': 140,
+  'rome-colosseum': 189,
+  'agra-tajmahal': 110,
+  'sydney-opera': 183,
+  'london-bigben': 135,
+  'peru-machupicchu': 180,
+  'rio-christ': 60,
+  'dubai-burj': 828
+};
 
 function createFacadeTexture(lit = false) {
   const c = document.createElement('canvas');
@@ -58,14 +73,22 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let activeAbort = null;
   let loadSeq = 0;
 
-  // 3rd-person Character Explorer state
+  // 1st-person Explorer state (1 Three.js unit = 1 meter, eye height = 1.68m)
+  const EYE_HEIGHT = 1.68;
   let walkMode = false;
-  let characterGroup = null;
-  let charLimbs = null;
-  let charMixer = null;
-  let charVelY = 0;
-  let charWalkPhase = 0;
-  let charCustomTried = false;
+  let currentLandmarkId = '';
+  let currentLandmarkMeters = 120;
+  let playerPos = new THREE.Vector3(0, 0, 85);
+  let playerVelY = 0;
+  let walkBobPhase = 0;
+  let fpYaw = 0;
+  let fpPitch = 0.1;
+  let isPointerLooking = false;
+  let lastPointerX = 0;
+  let lastPointerY = 0;
+  const downRaycaster = new THREE.Raycaster();
+  const downRayOrigin = new THREE.Vector3();
+  const downRayDir = new THREE.Vector3(0, -1, 0);
   const keysHeld = new Set();
   const touchMove = { forward: false, backward: false, left: false, right: false };
   const tempForward = new THREE.Vector3();
@@ -123,49 +146,49 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     root.visible = false;
     scene.add(root);
 
-    const skyGeo = new THREE.SphereGeometry(95, 24, 16);
+    const skyGeo = new THREE.SphereGeometry(2400, 24, 16);
     const skyMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.BackSide });
     skyMesh = new THREE.Mesh(skyGeo, skyMat);
     root.add(skyMesh);
 
     sunLight = new THREE.DirectionalLight(0xfffbeb, 1.6);
-    sunLight.position.set(18, 28, 16);
+    sunLight.position.set(280, 460, 240);
     root.add(sunLight);
 
     fillLight = new THREE.DirectionalLight(0x93c5fd, 0.55);
-    fillLight.position.set(-16, 10, -14);
+    fillLight.position.set(-240, 180, -220);
     root.add(fillLight);
 
-    nightSpot = new THREE.PointLight(0xfbbf24, 0, 28, 1.5);
-    nightSpot.position.set(0, 5.5, 0);
+    nightSpot = new THREE.PointLight(0xfbbf24, 0, 600, 1.2);
+    nightSpot.position.set(0, 120, 0);
     root.add(nightSpot);
 
     groundMesh = new THREE.Mesh(
-      new THREE.CircleGeometry(48, 48),
+      new THREE.CircleGeometry(1500, 48),
       new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.92 })
     );
     groundMesh.rotation.x = -Math.PI / 2;
     root.add(groundMesh);
 
     satGroundGroup = new THREE.Group();
-    satGroundGroup.position.y = 0.015;
+    satGroundGroup.position.y = 0.04;
     root.add(satGroundGroup);
 
     waterMesh = new THREE.Mesh(
-      new THREE.RingGeometry(4.5, 48, 48),
+      new THREE.RingGeometry(80, 1500, 48),
       new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.2, metalness: 0.35 })
     );
     waterMesh.rotation.x = -Math.PI / 2;
-    waterMesh.position.y = 0.01;
+    waterMesh.position.y = 0.02;
     waterMesh.visible = false;
     root.add(waterMesh);
 
     parksGroup = new THREE.Group();
-    parksGroup.position.y = 0.02;
+    parksGroup.position.y = 0.08;
     root.add(parksGroup);
 
     roadsGroup = new THREE.Group();
-    roadsGroup.position.y = 0.03;
+    roadsGroup.position.y = 0.12;
     root.add(roadsGroup);
 
     buildingsGroup = new THREE.Group();
@@ -176,81 +199,21 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
     landmarkGroup = new THREE.Group();
     root.add(landmarkGroup);
-
-    initCharacter();
   }
 
-  function initCharacter() {
-    if (characterGroup) return;
-    characterGroup = new THREE.Group();
-    characterGroup.visible = false;
-    characterGroup.position.set(0, 0, 4.4);
-    root.add(characterGroup);
-
-    const suitMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
-    const accentMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.35 });
-    const visorMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0x78350f, emissiveIntensity: 0.35, roughness: 0.15, metalness: 0.6 });
-
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.4, 0.2), suitMat);
-    torso.position.y = 0.52;
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.3, 0.12), accentMat);
-    pack.position.set(0, 0.54, 0.14);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), suitMat);
-    head.position.y = 0.88;
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.08), visorMat);
-    visor.position.set(0, 0.89, -0.15);
-
-    const armGeo = new THREE.BoxGeometry(0.1, 0.32, 0.1);
-    armGeo.translate(0, -0.14, 0);
-    const leftArm = new THREE.Mesh(armGeo, accentMat);
-    leftArm.position.set(-0.22, 0.68, 0);
-    const rightArm = new THREE.Mesh(armGeo, accentMat);
-    rightArm.position.set(0.22, 0.68, 0);
-
-    const legGeo = new THREE.BoxGeometry(0.12, 0.34, 0.12);
-    legGeo.translate(0, -0.16, 0);
-    const leftLeg = new THREE.Mesh(legGeo, suitMat);
-    leftLeg.position.set(-0.09, 0.33, 0);
-    const rightLeg = new THREE.Mesh(legGeo, suitMat);
-    rightLeg.position.set(0.09, 0.33, 0);
-
-    characterGroup.add(torso, pack, head, visor, leftArm, rightArm, leftLeg, rightLeg);
-    charLimbs = { leftArm, rightArm, leftLeg, rightLeg };
-  }
-
-  function tryLoadCustomCharacter() {
-    if (charCustomTried) return;
-    charCustomTried = true;
-    gltfLoader.load(
-      './src/assets/models/character.glb',
-      (gltf) => {
-        if (!characterGroup) return;
-        while (characterGroup.children.length > 0) {
-          characterGroup.remove(characterGroup.children[0]);
-        }
-        charLimbs = null;
-        const model = gltf.scene;
-        const box = new THREE.Box3().setFromObject(model);
-        const size = new THREE.Vector3();
-        box.getSize(size);
-        const scale = 1.05 / Math.max(size.y, 0.001);
-        model.scale.setScalar(scale);
-        box.setFromObject(model);
-        const center = new THREE.Vector3();
-        box.getCenter(center);
-        model.position.set(-center.x, -box.min.y, -center.z);
-        model.rotation.y = Math.PI;
-        characterGroup.add(model);
-        if (gltf.animations && gltf.animations.length > 0) {
-          charMixer = new THREE.AnimationMixer(model);
-          charMixer.clipAction(gltf.animations[0]).play();
-        }
-      },
-      undefined,
-      () => {
-        // Keep built-in astronaut explorer if src/assets/models/character.glb is not provided
+  function sampleGroundHeight(x, z) {
+    if (!root) return 0;
+    downRayOrigin.set(x, 400, z);
+    downRaycaster.set(downRayOrigin, downRayDir);
+    const targets = landmarkGroup ? [landmarkGroup, groundMesh] : [groundMesh];
+    const hits = downRaycaster.intersectObjects(targets, true);
+    for (const hit of hits) {
+      // Ignore high overhanging canopies/observation decks/wires (> 40m above current foot)
+      if (hit.point.y <= playerPos.y + 4.5 && hit.point.y >= -2) {
+        return Math.max(0, hit.point.y);
       }
-    );
+    }
+    return 0;
   }
 
   function clearGroup(grp) {
@@ -516,10 +479,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const mats = [buildingDayMat, buildingAltMat, buildingGlassMat];
     for (let i = 0; i < ringCount; i++) {
       const ang = (i / ringCount) * Math.PI * 2 + (i % 3) * 0.14;
-      const dist = 4.8 + ((i * 3.7) % 14);
-      const w = 0.8 + (i % 4) * 0.45;
-      const d = 0.8 + ((i + 2) % 4) * 0.4;
-      const h = 0.7 + ((i * 1.9) % 3.6);
+      const dist = 145 + ((i * 58) % 280);
+      const w = 16 + (i % 4) * 7.5;
+      const d = 16 + ((i + 2) % 4) * 6.5;
+      const h = 18 + ((i * 23) % 72);
       const wallMat = mats[i % mats.length];
       const mesh = new THREE.Mesh(
         new THREE.BoxGeometry(w, h, d),
@@ -536,18 +499,18 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   }
 
   function addTreeAt(x, z, scale = 1) {
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.035 * scale, 0.05 * scale, 0.28 * scale, 6), treeTrunkMat);
-    trunk.position.set(x, 0.14 * scale, z);
-    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.18 * scale, 0.46 * scale, 7), treeLeafMat);
-    crown.position.set(x, 0.44 * scale, z);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * scale, 0.36 * scale, 2.8 * scale, 6), treeTrunkMat);
+    trunk.position.set(x, 1.4 * scale, z);
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(1.9 * scale, 5.2 * scale, 7), treeLeafMat);
+    crown.position.set(x, 4.6 * scale, z);
     propsGroup.add(trunk, crown);
   }
 
   function addLampAt(x, z) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.028, 0.55, 6), lampPoleMat);
-    pole.position.set(x, 0.275, z);
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), lampBulbMat);
-    bulb.position.set(x, 0.56, z);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 4.6, 6), lampPoleMat);
+    pole.position.set(x, 2.3, z);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.26, 6, 6), lampBulbMat);
+    bulb.position.set(x, 4.7, z);
     propsGroup.add(pole, bulb);
   }
 
@@ -632,7 +595,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             else shape.lineTo(x, -z);
           });
           const levels = Number(el.tags['building:levels']) || (2 + (addedBuildings % 6));
-          const height = THREE.MathUtils.clamp((levels * 3.4) / METERS_PER_UNIT, 0.35, 6.2);
+          const height = THREE.MathUtils.clamp((levels * 3.4) / METERS_PER_UNIT, 6, 120);
           const geo = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
           geo.rotateX(-Math.PI / 2);
           const wallMat = wallMats[addedBuildings % wallMats.length];
@@ -642,12 +605,12 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           addedBuildings++;
         } else if (el.tags?.highway) {
           const pts = el.geometry.map((g) => toLocalXZ(g.lat, g.lon));
-          const hw = el.tags.highway === 'primary' ? 0.46 : el.tags.highway === 'secondary' ? 0.34 : 0.22;
+          const hw = el.tags.highway === 'primary' ? 7.5 : el.tags.highway === 'secondary' ? 5.5 : 3.5;
           const ribbon = buildRoadRibbon(pts, hw);
           if (ribbon) newRoads.push(ribbon);
           if (lampPositions.length < 55 && pts.length >= 2) {
             const mid = pts[Math.floor(pts.length / 2)];
-            if (Math.hypot(mid[0], mid[1]) > PLAZA_CLEAR_RADIUS + 0.6) {
+            if (Math.hypot(mid[0], mid[1]) > PLAZA_CLEAR_RADIUS + 8) {
               lampPositions.push([mid[0] + hw * 0.65, mid[1]]);
               if (treePositions.length < 70) {
                 treePositions.push([mid[0] - hw * 0.75, mid[1]]);
@@ -666,7 +629,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           newParks.push(new THREE.Mesh(geo, parkMat));
           if (treePositions.length < 90) {
             const p0 = pts[0];
-            if (Math.hypot(p0[0], p0[1]) > PLAZA_CLEAR_RADIUS + 0.5) {
+            if (Math.hypot(p0[0], p0[1]) > PLAZA_CLEAR_RADIUS + 6) {
               treePositions.push(p0);
             }
           }
@@ -702,7 +665,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       skyMesh.material.color.setHex(0x38bdf8);
       sunLight.color.setHex(0xfffbeb);
       sunLight.intensity = 1.6;
-      sunLight.position.set(18, 28, 16);
+      sunLight.position.set(280, 460, 240);
       fillLight.intensity = 0.55;
       ambientLight.color.setHex(0xffffff);
       ambientLight.intensity = 0.75;
@@ -714,7 +677,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       buildingAltMat.emissive.setHex(0x000000);
       buildingGlassMat.emissive.setHex(0x000000);
       lampBulbMat.color.setHex(0x94a3b8);
-      scene.fog = new THREE.FogExp2(0x7dd3fc, 0.012);
+      scene.fog = new THREE.FogExp2(0x7dd3fc, 0.00075);
       buildingDayMat.needsUpdate = true;
       buildingAltMat.needsUpdate = true;
       buildingGlassMat.needsUpdate = true;
@@ -722,7 +685,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       skyMesh.material.color.setHex(0x9a3412);
       sunLight.color.setHex(0xfb923c);
       sunLight.intensity = 1.45;
-      sunLight.position.set(-24, 7, 14);
+      sunLight.position.set(-340, 120, 220);
       fillLight.intensity = 0.4;
       ambientLight.color.setHex(0xfdba74);
       ambientLight.intensity = 0.55;
@@ -734,7 +697,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       buildingAltMat.emissive.setHex(0x172554);
       buildingGlassMat.emissive.setHex(0x1e293b);
       lampBulbMat.color.setHex(0xfde047);
-      scene.fog = new THREE.FogExp2(0x9a3412, 0.014);
+      scene.fog = new THREE.FogExp2(0x9a3412, 0.00095);
       buildingDayMat.needsUpdate = true;
       buildingAltMat.needsUpdate = true;
       buildingGlassMat.needsUpdate = true;
@@ -742,7 +705,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       skyMesh.material.color.setHex(0x050816);
       sunLight.color.setHex(0x60a5fa);
       sunLight.intensity = 0.45;
-      sunLight.position.set(10, 20, -10);
+      sunLight.position.set(180, 320, -180);
       fillLight.intensity = 0.25;
       ambientLight.color.setHex(0x1e293b);
       ambientLight.intensity = 0.45;
@@ -754,7 +717,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       buildingAltMat.emissive.setHex(0x1e293b);
       buildingGlassMat.emissive.setHex(0x0c2d48);
       lampBulbMat.color.setHex(0xfef08a);
-      scene.fog = new THREE.FogExp2(0x050816, 0.015);
+      scene.fog = new THREE.FogExp2(0x050816, 0.0011);
       buildingDayMat.needsUpdate = true;
       buildingAltMat.needsUpdate = true;
       buildingGlassMat.needsUpdate = true;
@@ -807,7 +770,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=93`,
+      `./src/assets/models/${id}.glb?v=94`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -819,13 +782,18 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const size = new THREE.Vector3();
         box.getSize(size);
         const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-        const scale = 11.5 / maxDim;
+        const targetM = LANDMARK_REAL_SIZE_M[id] || 110;
+        const scale = targetM / maxDim;
+        landmarkGroup.scale.setScalar(1);
         model.scale.setScalar(scale);
         box.setFromObject(model);
         const center = new THREE.Vector3();
         box.getCenter(center);
         model.position.set(-center.x, -box.min.y, -center.z);
         landmarkGroup.add(model);
+        if (walkMode) {
+          playerPos.y = sampleGroundHeight(playerPos.x, playerPos.z);
+        }
       },
       undefined,
       () => {
@@ -834,37 +802,76 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     );
   }
 
+  function applyOverviewCamera() {
+    controls.enabled = true;
+    camera.rotation.order = 'XYZ';
+    const d = currentLandmarkMeters;
+    controls.target.set(0, d * 0.28, 0);
+    camera.position.set(d * 0.85, d * 0.52, d * 1.05);
+    controls.minDistance = 8;
+    controls.maxDistance = Math.max(480, d * 3.2);
+    controls.maxPolarAngle = Math.PI * 0.48;
+    controls.rotateSpeed = 0.75;
+    controls.zoomSpeed = 1.0;
+    controls.update();
+  }
+
   function setWalkMode(enabled) {
     walkMode = enabled;
     keysHeld.clear();
     touchMove.forward = touchMove.backward = touchMove.left = touchMove.right = false;
+    isPointerLooking = false;
     if (!root) return;
-    if (characterGroup) {
-      characterGroup.visible = enabled;
-      if (enabled) {
-        tryLoadCustomCharacter();
-        characterGroup.position.set(0, 0, 4.4);
-        characterGroup.rotation.y = 0;
-        charVelY = 0;
-        controls.target.set(0, 0.8, 4.4);
-        camera.position.set(0, 2.3, 8.2);
-        controls.minDistance = 1.5;
-        controls.maxDistance = 10;
-      } else {
-        controls.target.set(0, 2.2, 0);
-        camera.position.set(9.5, 6.2, 11.5);
-        controls.minDistance = 2.2;
-        controls.maxDistance = 34;
-      }
-      controls.update();
+    if (enabled) {
+      controls.enabled = false;
+      const startZ = currentLandmarkId === 'seoul-tower' ? 92 : Math.min(75, currentLandmarkMeters * 0.45);
+      playerPos.set(0, 0, startZ);
+      playerPos.y = sampleGroundHeight(playerPos.x, playerPos.z);
+      playerVelY = 0;
+      walkBobPhase = 0;
+      fpYaw = 0;
+      fpPitch = 0.18;
+      camera.rotation.order = 'YXZ';
+      camera.rotation.set(fpPitch, fpYaw, 0);
+      camera.position.set(playerPos.x, playerPos.y + EYE_HEIGHT, playerPos.z);
+    } else {
+      applyOverviewCamera();
     }
   }
 
   function triggerJump() {
-    if (walkMode && characterGroup && characterGroup.position.y <= 0.001) {
-      charVelY = 5.4;
+    if (walkMode && playerVelY === 0) {
+      playerVelY = 5.2;
     }
   }
+
+  function onPointerDown(e) {
+    if (!active || !walkMode) return;
+    if (e.target && e.target.closest('button, .city-walk-pad, .globe-landmarks-bar, .drawer')) return;
+    isPointerLooking = true;
+    lastPointerX = e.clientX;
+    lastPointerY = e.clientY;
+  }
+
+  function onPointerMove(e) {
+    if (!active || !walkMode || !isPointerLooking) return;
+    const dx = e.clientX - lastPointerX;
+    const dy = e.clientY - lastPointerY;
+    lastPointerX = e.clientX;
+    lastPointerY = e.clientY;
+    fpYaw -= dx * 0.0042;
+    fpPitch = THREE.MathUtils.clamp(fpPitch - dy * 0.0042, -1.35, 1.42);
+    camera.rotation.set(fpPitch, fpYaw, 0);
+  }
+
+  function onPointerUp() {
+    isPointerLooking = false;
+  }
+
+  window.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('pointermove', onPointerMove);
+  window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerUp);
 
   function onKeyDown(e) {
     if (!active || !walkMode) return;
@@ -895,7 +902,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     active = true;
     root.visible = true;
     walkMode = false;
-    if (characterGroup) characterGroup.visible = false;
+    isPointerLooking = false;
+    currentLandmarkId = landmark.id;
+    currentLandmarkMeters = LANDMARK_REAL_SIZE_M[landmark.id] || 110;
     const seq = ++loadSeq;
 
     const gType = landmark.ground || 'city';
@@ -905,19 +914,13 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     );
 
     buildLandmarkModel(landmark.id);
+    landmarkGroup.scale.setScalar(currentLandmarkMeters / 10);
     tryLoadGlbLandmark(landmark.id, seq);
     buildSatelliteCityGround(landmark.lat, landmark.lon);
     buildFallbackCityBlocks(gType);
     setTimeOfDay(currentTimeMode);
 
-    controls.target.set(0, 3.6, 0);
-    camera.position.set(11.5, 7.8, 14.5);
-    controls.minDistance = 2.2;
-    controls.maxDistance = 34;
-    controls.maxPolarAngle = Math.PI * 0.48;
-    controls.rotateSpeed = 0.75;
-    controls.zoomSpeed = 1.0;
-    controls.update();
+    applyOverviewCamera();
 
     fetchAndBuildOsmCity(landmark.lat, landmark.lon);
   }
@@ -926,11 +929,13 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     if (!active) return;
     active = false;
     walkMode = false;
+    isPointerLooking = false;
     keysHeld.clear();
     scene.fog = null;
-    if (characterGroup) characterGroup.visible = false;
     if (activeAbort) activeAbort.abort();
     if (root) root.visible = false;
+    controls.enabled = true;
+    camera.rotation.order = 'XYZ';
     controls.maxPolarAngle = Math.PI;
     controls.rotateSpeed = 0.85;
   }
@@ -948,8 +953,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       towerBeacon.scale.setScalar(0.85 + Math.sin(animTime * 4) * 0.3);
     }
 
-    if (walkMode && characterGroup) {
-      if (charMixer) charMixer.update(dt);
+    if (walkMode) {
       const fwd =
         (keysHeld.has('KeyW') || keysHeld.has('ArrowUp') || touchMove.forward ? 1 : 0) -
         (keysHeld.has('KeyS') || keysHeld.has('ArrowDown') || touchMove.backward ? 1 : 0);
@@ -957,21 +961,16 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         (keysHeld.has('KeyD') || keysHeld.has('ArrowRight') || touchMove.right ? 1 : 0) -
         (keysHeld.has('KeyA') || keysHeld.has('ArrowLeft') || touchMove.left ? 1 : 0);
 
+      let moving = false;
       if (fwd !== 0 || strafe !== 0) {
-        camera.getWorldDirection(tempForward);
-        tempForward.y = 0;
-        if (tempForward.lengthSq() < 1e-6) tempForward.set(0, 0, -1);
-        tempForward.normalize();
-        tempRight.crossVectors(tempForward, new THREE.Vector3(0, 1, 0)).normalize();
-
+        tempForward.set(-Math.sin(fpYaw), 0, -Math.cos(fpYaw)).normalize();
+        tempRight.set(Math.cos(fpYaw), 0, -Math.sin(fpYaw)).normalize();
         tempMove.set(0, 0, 0).addScaledVector(tempForward, fwd).addScaledVector(tempRight, strafe).normalize();
-        const speed = keysHeld.has('ShiftLeft') || keysHeld.has('ShiftRight') ? 6.2 : 3.6;
-        const dx = tempMove.x * speed * dt;
-        const dz = tempMove.z * speed * dt;
 
-        const nx = characterGroup.position.x + dx;
-        const nz = characterGroup.position.z + dz;
-        const pad = 0.28;
+        const speed = keysHeld.has('ShiftLeft') || keysHeld.has('ShiftRight') ? 12.0 : 5.0;
+        const nx = playerPos.x + tempMove.x * speed * dt;
+        const nz = playerPos.z + tempMove.z * speed * dt;
+        const pad = 0.65;
         let blocked = false;
         for (const b of buildingColliders) {
           if (nx > b.minX - pad && nx < b.maxX + pad && nz > b.minZ - pad && nz < b.maxZ + pad) {
@@ -979,41 +978,29 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             break;
           }
         }
-        if (!blocked && Math.hypot(nx, nz) <= 28) {
-          characterGroup.position.x = nx;
-          characterGroup.position.z = nz;
-          camera.position.x += dx;
-          camera.position.z += dz;
-          controls.target.x += dx;
-          controls.target.z += dz;
+        if (!blocked && Math.hypot(nx, nz) <= 550) {
+          playerPos.x = nx;
+          playerPos.z = nz;
+          moving = true;
+          walkBobPhase += dt * speed * 2.1;
         }
-        const targetYaw = Math.atan2(-tempMove.x, -tempMove.z);
-        characterGroup.rotation.y = targetYaw;
-
-        charWalkPhase += dt * speed * 3.2;
-        if (charLimbs) {
-          const swing = Math.sin(charWalkPhase) * 0.65;
-          charLimbs.leftArm.rotation.x = swing;
-          charLimbs.rightArm.rotation.x = -swing;
-          charLimbs.leftLeg.rotation.x = -swing;
-          charLimbs.rightLeg.rotation.x = swing;
-        }
-      } else if (charLimbs) {
-        charLimbs.leftArm.rotation.x *= 0.85;
-        charLimbs.rightArm.rotation.x *= 0.85;
-        charLimbs.leftLeg.rotation.x *= 0.85;
-        charLimbs.rightLeg.rotation.x *= 0.85;
       }
 
-      if (charVelY !== 0 || characterGroup.position.y > 0) {
-        const prevY = characterGroup.position.y;
-        charVelY -= 14.5 * dt;
-        characterGroup.position.y = Math.max(0, characterGroup.position.y + charVelY * dt);
-        if (characterGroup.position.y === 0) charVelY = 0;
-        const dy = characterGroup.position.y - prevY;
-        camera.position.y += dy;
-        controls.target.y += dy;
+      const groundY = sampleGroundHeight(playerPos.x, playerPos.z);
+      if (playerVelY !== 0 || playerPos.y > groundY + 0.05) {
+        playerVelY -= 15.0 * dt;
+        playerPos.y += playerVelY * dt;
+        if (playerPos.y <= groundY) {
+          playerPos.y = groundY;
+          playerVelY = 0;
+        }
+      } else {
+        playerPos.y += (groundY - playerPos.y) * Math.min(1, dt * 14);
       }
+
+      const bobOffset = moving && playerVelY === 0 ? Math.sin(walkBobPhase) * 0.045 : 0;
+      camera.rotation.set(fpPitch, fpYaw, 0);
+      camera.position.set(playerPos.x, playerPos.y + EYE_HEIGHT + bobOffset, playerPos.z);
     }
   }
 
