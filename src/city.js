@@ -55,6 +55,20 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let activeAbort = null;
   let loadSeq = 0;
 
+  // 3rd-person Character Explorer state
+  let walkMode = false;
+  let characterGroup = null;
+  let charLimbs = null;
+  let charMixer = null;
+  let charVelY = 0;
+  let charWalkPhase = 0;
+  let charCustomTried = false;
+  const keysHeld = new Set();
+  const touchMove = { forward: false, backward: false, left: false, right: false };
+  const tempForward = new THREE.Vector3();
+  const tempRight = new THREE.Vector3();
+  const tempMove = new THREE.Vector3();
+
   const gltfLoader = new GLTFLoader();
   const satTexLoader = new THREE.TextureLoader();
   satTexLoader.setCrossOrigin('anonymous');
@@ -132,6 +146,81 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
     landmarkGroup = new THREE.Group();
     root.add(landmarkGroup);
+
+    initCharacter();
+  }
+
+  function initCharacter() {
+    if (characterGroup) return;
+    characterGroup = new THREE.Group();
+    characterGroup.visible = false;
+    characterGroup.position.set(0, 0, 4.4);
+    root.add(characterGroup);
+
+    const suitMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.35 });
+    const visorMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0x78350f, emissiveIntensity: 0.35, roughness: 0.15, metalness: 0.6 });
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.4, 0.2), suitMat);
+    torso.position.y = 0.52;
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.3, 0.12), accentMat);
+    pack.position.set(0, 0.54, 0.14);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), suitMat);
+    head.position.y = 0.88;
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.08), visorMat);
+    visor.position.set(0, 0.89, -0.15);
+
+    const armGeo = new THREE.BoxGeometry(0.1, 0.32, 0.1);
+    armGeo.translate(0, -0.14, 0);
+    const leftArm = new THREE.Mesh(armGeo, accentMat);
+    leftArm.position.set(-0.22, 0.68, 0);
+    const rightArm = new THREE.Mesh(armGeo, accentMat);
+    rightArm.position.set(0.22, 0.68, 0);
+
+    const legGeo = new THREE.BoxGeometry(0.12, 0.34, 0.12);
+    legGeo.translate(0, -0.16, 0);
+    const leftLeg = new THREE.Mesh(legGeo, suitMat);
+    leftLeg.position.set(-0.09, 0.33, 0);
+    const rightLeg = new THREE.Mesh(legGeo, suitMat);
+    rightLeg.position.set(0.09, 0.33, 0);
+
+    characterGroup.add(torso, pack, head, visor, leftArm, rightArm, leftLeg, rightLeg);
+    charLimbs = { leftArm, rightArm, leftLeg, rightLeg };
+  }
+
+  function tryLoadCustomCharacter() {
+    if (charCustomTried) return;
+    charCustomTried = true;
+    gltfLoader.load(
+      './src/assets/models/character.glb',
+      (gltf) => {
+        if (!characterGroup) return;
+        while (characterGroup.children.length > 0) {
+          characterGroup.remove(characterGroup.children[0]);
+        }
+        charLimbs = null;
+        const model = gltf.scene;
+        const box = new THREE.Box3().setFromObject(model);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        const scale = 1.05 / Math.max(size.y, 0.001);
+        model.scale.setScalar(scale);
+        box.setFromObject(model);
+        const center = new THREE.Vector3();
+        box.getCenter(center);
+        model.position.set(-center.x, -box.min.y, -center.z);
+        model.rotation.y = Math.PI;
+        characterGroup.add(model);
+        if (gltf.animations && gltf.animations.length > 0) {
+          charMixer = new THREE.AnimationMixer(model);
+          charMixer.clipAction(gltf.animations[0]).play();
+        }
+      },
+      undefined,
+      () => {
+        // Keep built-in astronaut explorer if src/assets/models/character.glb is not provided
+      }
+    );
   }
 
   function clearGroup(grp) {
@@ -602,10 +691,68 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     );
   }
 
+  function setWalkMode(enabled) {
+    walkMode = enabled;
+    keysHeld.clear();
+    touchMove.forward = touchMove.backward = touchMove.left = touchMove.right = false;
+    if (!root) return;
+    if (characterGroup) {
+      characterGroup.visible = enabled;
+      if (enabled) {
+        tryLoadCustomCharacter();
+        characterGroup.position.set(0, 0, 4.4);
+        characterGroup.rotation.y = 0;
+        charVelY = 0;
+        controls.target.set(0, 0.8, 4.4);
+        camera.position.set(0, 2.3, 8.2);
+        controls.minDistance = 1.5;
+        controls.maxDistance = 10;
+      } else {
+        controls.target.set(0, 2.2, 0);
+        camera.position.set(9.5, 6.2, 11.5);
+        controls.minDistance = 2.2;
+        controls.maxDistance = 34;
+      }
+      controls.update();
+    }
+  }
+
+  function triggerJump() {
+    if (walkMode && characterGroup && characterGroup.position.y <= 0.001) {
+      charVelY = 5.4;
+    }
+  }
+
+  function onKeyDown(e) {
+    if (!active || !walkMode) return;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+      e.preventDefault();
+    }
+    keysHeld.add(e.code);
+    if (e.code === 'Space') triggerJump();
+  }
+
+  function onKeyUp(e) {
+    keysHeld.delete(e.code);
+  }
+
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+
+  function setTouchMove(dir, pressed) {
+    if (dir === 'jump') {
+      if (pressed) triggerJump();
+      return;
+    }
+    if (dir in touchMove) touchMove[dir] = pressed;
+  }
+
   function enter(landmark) {
     ensureInit();
     active = true;
     root.visible = true;
+    walkMode = false;
+    if (characterGroup) characterGroup.visible = false;
     const seq = ++loadSeq;
 
     const gType = landmark.ground || 'city';
@@ -635,6 +782,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function exit() {
     if (!active) return;
     active = false;
+    walkMode = false;
+    keysHeld.clear();
+    if (characterGroup) characterGroup.visible = false;
     if (activeAbort) activeAbort.abort();
     if (root) root.visible = false;
     controls.maxPolarAngle = Math.PI;
@@ -653,14 +803,77 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     if (towerBeacon) {
       towerBeacon.scale.setScalar(0.85 + Math.sin(animTime * 4) * 0.3);
     }
+
+    if (walkMode && characterGroup) {
+      if (charMixer) charMixer.update(dt);
+      const fwd =
+        (keysHeld.has('KeyW') || keysHeld.has('ArrowUp') || touchMove.forward ? 1 : 0) -
+        (keysHeld.has('KeyS') || keysHeld.has('ArrowDown') || touchMove.backward ? 1 : 0);
+      const strafe =
+        (keysHeld.has('KeyD') || keysHeld.has('ArrowRight') || touchMove.right ? 1 : 0) -
+        (keysHeld.has('KeyA') || keysHeld.has('ArrowLeft') || touchMove.left ? 1 : 0);
+
+      if (fwd !== 0 || strafe !== 0) {
+        camera.getWorldDirection(tempForward);
+        tempForward.y = 0;
+        if (tempForward.lengthSq() < 1e-6) tempForward.set(0, 0, -1);
+        tempForward.normalize();
+        tempRight.crossVectors(tempForward, new THREE.Vector3(0, 1, 0)).normalize();
+
+        tempMove.set(0, 0, 0).addScaledVector(tempForward, fwd).addScaledVector(tempRight, strafe).normalize();
+        const speed = keysHeld.has('ShiftLeft') || keysHeld.has('ShiftRight') ? 6.2 : 3.6;
+        const dx = tempMove.x * speed * dt;
+        const dz = tempMove.z * speed * dt;
+
+        const nx = characterGroup.position.x + dx;
+        const nz = characterGroup.position.z + dz;
+        if (Math.hypot(nx, nz) <= 28) {
+          characterGroup.position.x = nx;
+          characterGroup.position.z = nz;
+          camera.position.x += dx;
+          camera.position.z += dz;
+          controls.target.x += dx;
+          controls.target.z += dz;
+        }
+        const targetYaw = Math.atan2(-tempMove.x, -tempMove.z);
+        characterGroup.rotation.y = targetYaw;
+
+        charWalkPhase += dt * speed * 3.2;
+        if (charLimbs) {
+          const swing = Math.sin(charWalkPhase) * 0.65;
+          charLimbs.leftArm.rotation.x = swing;
+          charLimbs.rightArm.rotation.x = -swing;
+          charLimbs.leftLeg.rotation.x = -swing;
+          charLimbs.rightLeg.rotation.x = swing;
+        }
+      } else if (charLimbs) {
+        charLimbs.leftArm.rotation.x *= 0.85;
+        charLimbs.rightArm.rotation.x *= 0.85;
+        charLimbs.leftLeg.rotation.x *= 0.85;
+        charLimbs.rightLeg.rotation.x *= 0.85;
+      }
+
+      if (charVelY !== 0 || characterGroup.position.y > 0) {
+        const prevY = characterGroup.position.y;
+        charVelY -= 14.5 * dt;
+        characterGroup.position.y = Math.max(0, characterGroup.position.y + charVelY * dt);
+        if (characterGroup.position.y === 0) charVelY = 0;
+        const dy = characterGroup.position.y - prevY;
+        camera.position.y += dy;
+        controls.target.y += dy;
+      }
+    }
   }
 
   return {
     enter,
     exit,
     setTimeOfDay,
+    setWalkMode,
+    setTouchMove,
     update,
     isActive: () => active,
+    isWalkMode: () => walkMode,
     getTimeOfDay: () => currentTimeMode
   };
 }
