@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=112';
-import { CONSTELLATIONS } from './data/constellations.js?v=112';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=112';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=112';
-import { createSpaceEventsController } from './events.js?v=112';
-import { createCityDioramaController } from './city.js?v=112';
+import { CELESTIAL_BODIES } from './data/planets.js?v=113';
+import { CONSTELLATIONS } from './data/constellations.js?v=113';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=113';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=113';
+import { createSpaceEventsController } from './events.js?v=113';
+import { createCityDioramaController } from './city.js?v=113';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -779,7 +779,6 @@ const globeTyphoonStagesEl = document.getElementById('globe-typhoon-stages');
 const globeCurrentsEl = document.getElementById('globe-currents');
 const globeWeatherEl = document.getElementById('globe-weather');
 const globeLandmarksBarEl = document.getElementById('globe-landmarks-bar');
-const cityWalkPadEl = document.getElementById('city-walk-pad');
 const btnHudPrev = document.getElementById('btn-hud-prev');
 const btnGlobePrev = document.getElementById('btn-globe-prev');
 const btnGlobeClouds = document.getElementById('btn-globe-clouds');
@@ -1714,16 +1713,6 @@ function syncPrevButtons() {
 function goBackOneStep() {
   if (!state.earthGlobeMode) return;
   if (state.cityMode) {
-    if (cityController.isWalkMode()) {
-      cityController.setWalkMode(false);
-      cityWalkPadEl?.classList.add('hidden');
-      const lm = TOURIST_LANDMARKS.find((item) => item.id === state.activeTouristId);
-      if (lm) {
-        if (globeDescEl) globeDescEl.textContent = lm.desc;
-        renderCityTimeButtons(lm);
-      }
-      return;
-    }
     exitCityDiorama(true);
     return;
   }
@@ -3101,7 +3090,7 @@ function buildGlobeLandmarkMiniatures() {
     labelObj.visible = false;
     holder.add(labelObj);
 
-    globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=112`, (gltf) => {
+    globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=113`, (gltf) => {
       const model = gltf.scene;
       const baseHideRe = /^(NamsanHillBase.*|ParkBase|Park|HarborWater|Harbor|LibertyIsland|DesertBase|GardenBase|Piazza|ThamesRiver|Ground|ChampDeMarsPool)$/i;
       const toRemove = [];
@@ -3283,25 +3272,6 @@ function renderCityTimeButtons(landmark) {
     globeLandmarksBarEl.appendChild(b);
   }
 
-  const walkBtn = document.createElement('button');
-  walkBtn.type = 'button';
-  const walking = cityController.isWalkMode();
-  walkBtn.className = `globe-city-btn${walking ? ' active' : ''}`;
-  walkBtn.textContent = walking ? '🛸 조감도 보기' : '🚁 드론 비행';
-  walkBtn.addEventListener('click', () => {
-    walkBtn.blur();
-    const next = !cityController.isWalkMode();
-    cityController.setWalkMode(next);
-    cityWalkPadEl?.classList.toggle('hidden', !next);
-    if (globeDescEl) {
-      globeDescEl.textContent = next
-        ? '🚁 WASD/방향키 비행 · Space/E 상승 · C/Q 하강 · 휠 전후진 · 속도(1x/3x/8x) & 빠른 이동 버튼으로 즉시 이동!'
-        : landmark.desc;
-    }
-    renderCityTimeButtons(landmark);
-  });
-  globeLandmarksBarEl.appendChild(walkBtn);
-
   const curSpd = cityController.getDroneSpeedScale();
   const spdBtn = document.createElement('button');
   spdBtn.type = 'button';
@@ -3341,18 +3311,6 @@ function renderCityTimeButtons(landmark) {
   globeLandmarksBarEl.classList.remove('hidden');
 }
 
-cityWalkPadEl?.querySelectorAll('[data-move]').forEach((btn) => {
-  const dir = btn.dataset.move;
-  btn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    cityController.setTouchMove(dir, true);
-  });
-  const release = () => cityController.setTouchMove(dir, false);
-  btn.addEventListener('pointerup', release);
-  btn.addEventListener('pointerleave', release);
-  btn.addEventListener('pointercancel', release);
-});
-
 function enterCityDiorama(landmark) {
   if (!landmark) return;
   state.cityMode = true;
@@ -3367,7 +3325,6 @@ function enterCityDiorama(landmark) {
   globeCitiesEl?.classList.add('hidden');
 
   cityController.enter(landmark);
-  cityWalkPadEl?.classList.add('hidden');
   if (globeTitleEl) globeTitleEl.textContent = `${landmark.emoji} ${landmark.name} (${landmark.city} · 3D 시뮬레이션)`;
   if (globeDescEl) globeDescEl.textContent = landmark.desc;
   renderCityTimeButtons(landmark);
@@ -3378,7 +3335,6 @@ function exitCityDiorama(restoreGlobe = true) {
   if (!state.cityMode) return;
   state.cityMode = false;
   cityController.exit();
-  cityWalkPadEl?.classList.add('hidden');
   globeLandmarksBarEl?.classList.add('hidden');
   if (restoreGlobe && state.earthGlobeMode) {
     if (standaloneGlobeRoot) standaloneGlobeRoot.visible = true;
@@ -3779,25 +3735,7 @@ function updateSelectedUI(id) {
   } else if (data.parentId && bodyEntries.has(data.parentId)) {
     const parent = bodyEntries.get(data.parentId).data;
     moonsTitle.textContent = `🪐 ${parent.name} 주위를 돌고 있어요`;
-    const walkBtn = document.createElement('button');
-  walkBtn.type = 'button';
-  const walking = cityController.isWalkMode();
-  walkBtn.className = `globe-city-btn${walking ? ' active' : ''}`;
-  walkBtn.textContent = walking ? '🛸 조감도 보기' : '🚁 드론 비행';
-  walkBtn.addEventListener('click', () => {
-    const next = !cityController.isWalkMode();
-    cityController.setWalkMode(next);
-    cityWalkPadEl?.classList.toggle('hidden', !next);
-    if (globeDescEl) {
-      globeDescEl.textContent = next
-        ? '🎮 WASD / 방향키(모바일은 화면 패드)로 걸어 다니고 Space로 점프하세요! 마우스 드래그로 시점을 돌릴 수 있어요.'
-        : landmark.desc;
-    }
-    renderCityTimeButtons(landmark);
-  });
-  globeLandmarksBarEl.appendChild(walkBtn);
-
-  const backBtn = document.createElement('button');
+    const backBtn = document.createElement('button');
     backBtn.className = 'card-moon-btn';
     backBtn.textContent = `↩️ ${parent.emoji} ${parent.name}으로 돌아가기`;
     backBtn.addEventListener('click', () => selectBody(parent.id));
@@ -4173,14 +4111,8 @@ function buildShareUrl() {
     const tod = cityController.getTimeOfDay();
     if (tod === 'night') params.set('tm', 'n');
     if (state.globeShowLandmarks) params.set('gl', '1');
-    if (cityController.isWalkMode()) {
-      params.set('dr', '1');
-      const d = cityController.getDroneShareState();
-      params.set('v', [d.x, d.y, d.z, d.yaw, d.pitch].join('_'));
-    } else {
-      params.set('v', [r2(camera.position.x), r2(camera.position.y), r2(camera.position.z)].join('_'));
-      params.set('t', [r2(controls.target.x), r2(controls.target.y), r2(controls.target.z)].join('_'));
-    }
+    params.set('v', [r2(camera.position.x), r2(camera.position.y), r2(camera.position.z)].join('_'));
+    params.set('t', [r2(controls.target.x), r2(controls.target.y), r2(controls.target.z)].join('_'));
   } else if (state.earthGlobeMode) {
     params.set('m', 'i');
     if (state.inspectBodyId && state.inspectBodyId !== 'earth') params.set('b', state.inspectBodyId);
@@ -4343,17 +4275,6 @@ function applyShareParamsFromUrl() {
       const tod = params.get('tm') === 'n' ? 'night' : 'day';
       if (tod !== 'day') {
         cityController.setTimeOfDay(tod);
-        renderCityTimeButtons(lm);
-      }
-      if (params.get('dr') === '1') {
-        const vRaw = params.get('v');
-        const arr = vRaw ? vRaw.split(/[_,]/).map(Number) : [];
-        if (arr.length === 5 && arr.every(Number.isFinite)) {
-          cityController.restoreDronePose(arr[0], arr[1], arr[2], arr[3], arr[4]);
-        } else {
-          cityController.setWalkMode(true);
-        }
-        cityWalkPadEl?.classList.remove('hidden');
         renderCityTimeButtons(lm);
       }
     }
