@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=94" />
+  <link rel="stylesheet" href="styles.css?v=95" />
   <script type="importmap">
     {
       "imports": {
@@ -97,7 +97,7 @@
       <div id="event-countries-group" class="control-group hidden" role="group" aria-label="🌍 나라 선택">
         <div id="event-countries" class="country-buttons"></div>
       </div>
-      <div class="drawer-version">버전 v94 · <code id="app-build-sha">__BUILD_SHA__</code></div>
+      <div class="drawer-version">버전 v95 · <code id="app-build-sha">__BUILD_SHA__</code></div>
     </div>
   </header>
   <div id="mobile-menu-backdrop" class="mobile-menu-backdrop hidden"></div>
@@ -231,15 +231,16 @@
     <button type="button" class="cam-arrow-btn cam-down" data-dir="down" title="아래쪽(지평선) 보기">▼</button>
   </div>
 
-  <!-- City First-Person Walk Controls -->
-  <div id="city-walk-pad" class="city-walk-pad hidden" aria-label="1인칭 이동 조작">
+  <!-- City Drone Flight Controls -->
+  <div id="city-walk-pad" class="city-walk-pad hidden" aria-label="드론 비행 조작">
     <div class="city-dpad">
       <button type="button" class="city-pad-btn dpad-up" data-move="forward" title="앞으로 (W/↑)">▲</button>
       <button type="button" class="city-pad-btn dpad-left" data-move="left" title="왼쪽 (A/←)">◀</button>
       <button type="button" class="city-pad-btn dpad-down" data-move="backward" title="뒤로 (S/↓)">▼</button>
       <button type="button" class="city-pad-btn dpad-right" data-move="right" title="오른쪽 (D/→)">▶</button>
     </div>
-    <button type="button" class="city-jump-btn" data-move="jump" title="점프 (Space)">⏫ 점프</button>
+    <button type="button" class="city-jump-btn" data-move="up" title="상승 (Space/E)">⏫ 상승</button>
+    <button type="button" class="city-jump-btn" data-move="down" title="하강 (C/Q)">⏬ 하강</button>
   </div>
 
   <!-- Bottom Planet Selector Dock -->
@@ -247,6 +248,6 @@
     <div id="planet-buttons" class="planet-buttons"></div>
   </nav>
 
-  <script type="module" src="src/main.js?v=94"></script>
+  <script type="module" src="src/main.js?v=95"></script>
 </body>
 </html>
