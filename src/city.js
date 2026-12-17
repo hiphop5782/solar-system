@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES } from './data/seoul-traffic.js?v=115';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES } from './data/seoul-traffic.js?v=116';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -26,7 +26,10 @@ const LANDMARK_EXTRA_CHUNKS = {
     'namsan-seoul-station',
     'city-sungnyemun-seosomun',
     'city-seoul-cityhall',
-    'city-gwanghwamun'
+    'city-gwanghwamun',
+    'city-chungmuro-myeongdong',
+    'city-euljiro-jongno',
+    'city-dongdaemun'
   ]
 };
 
@@ -36,11 +39,15 @@ const CITY_FAST_SPOTS = {
     { id: 'cable-low', label: '🚡 하부승강장', ox: -245, oy: 130, oz: -480, dx: -275, dy: 105, dz: -510, tx: -362, ty: 45, tz: -608 },
     { id: 'baekbeom', label: '🏛️ 백범·도서관', ox: -690, oy: 170, oz: -100, dx: -720, dy: 145, dz: -130, tx: -845, ty: 70, tz: -225 },
     { id: 'seoul-st', label: '🚉 서울역·7017', ox: -1270, oy: 115, oz: -390, dx: -1300, dy: 90, dz: -425, tx: -1490, ty: 15, tz: -545 },
-    { id: 'sungnyemun', label: '🏯 숭례문', ox: -990, oy: 110, oz: -820, dx: -1020, dy: 85, dz: -850, tx: -1149, ty: 15, tz: -960 },
+    { id: 'sungnyemun', label: '🏯 남대문(숭례문)', ox: -1085, oy: 42, oz: -868, tx: -1149, ty: 5, tz: -956 },
     { id: 'cityhall', label: '🏛️ 시청역·서울광장', ox: -720, oy: 140, oz: -1450, dx: -750, dy: 115, dz: -1480, tx: -920, ty: 25, tz: -1650 },
     { id: 'yi-sunsin', label: '⚔️ 이순신 장군 동상', ox: -1028, oy: 38, oz: -2125, tx: -996, ty: 3, tz: -2198 },
     { id: 'sejong', label: '👑 세종대왕·광화문광장', ox: -1036, oy: 40, oz: -2338, tx: -999, ty: 3, tz: -2410 },
-    { id: 'gwanghwamun', label: '🏯 광화문·월대', ox: -956, oy: 52, oz: -2565, tx: -1006, ty: 3, tz: -2720 }
+    { id: 'gwanghwamun', label: '🏯 광화문·월대', ox: -956, oy: 52, oz: -2565, tx: -1006, ty: 3, tz: -2720 },
+    { id: 'chungmuro', label: '🏮 충무로·한옥마을', ox: 645, oy: 85, oz: -790, tx: 530, ty: 24, tz: -910 },
+    { id: 'myeongdong', label: '⛪ 명동성당', ox: -165, oy: 108, oz: -1195, tx: -74, ty: 44, tz: -1337 },
+    { id: 'ddp', label: '🛸 DDP·동대문패션', ox: 1735, oy: 65, oz: -1615, tx: 1915, ty: 4, tz: -1745 },
+    { id: 'dongdaemun', label: '🏯 동대문(흥인지문)', ox: 2005, oy: 48, oz: -2135, tx: 1895, ty: -2, tz: -2215 }
   ]
 };
 
@@ -93,6 +100,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let nightSpot = null;
   let seoulMonumentLight1 = null;
   let seoulMonumentLight2 = null;
+  let seoulGateLightSouth = null;
+  let seoulGateLightEast = null;
   let groundMesh = null;
   let waterMesh = null;
   let landmarkGroup = null;
@@ -607,11 +616,11 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.set(2048, 2048);
     sunLight.shadow.camera.near = 20;
-    sunLight.shadow.camera.far = 4200;
-    sunLight.shadow.camera.left = -2200;
-    sunLight.shadow.camera.right = 2200;
-    sunLight.shadow.camera.top = 2200;
-    sunLight.shadow.camera.bottom = -2200;
+    sunLight.shadow.camera.far = 5200;
+    sunLight.shadow.camera.left = -2600;
+    sunLight.shadow.camera.right = 2600;
+    sunLight.shadow.camera.top = 2600;
+    sunLight.shadow.camera.bottom = -2600;
     sunLight.shadow.bias = -0.0005;
     root.add(sunLight);
     root.add(sunLight.target);
@@ -631,6 +640,14 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     seoulMonumentLight2 = new THREE.PointLight(0xfde68a, 0, 160, 1.1);
     seoulMonumentLight2.position.set(-1000, 42, -2410);
     root.add(seoulMonumentLight2);
+
+    seoulGateLightSouth = new THREE.PointLight(0xfef3c7, 0, 140, 1.1);
+    seoulGateLightSouth.position.set(-1149, 36, -935);
+    root.add(seoulGateLightSouth);
+
+    seoulGateLightEast = new THREE.PointLight(0xfef3c7, 0, 150, 1.1);
+    seoulGateLightEast.position.set(1916, 36, -2210);
+    root.add(seoulGateLightEast);
 
     groundMesh = new THREE.Mesh(
       new THREE.CircleGeometry(6200, 48),
@@ -1147,10 +1164,25 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           m.needsUpdate = true;
         } else if (mn === 'LobbyGlass' || mn === 'MintGlass') {
           m.emissiveIntensity = isNight ? 1.5 : 0.12;
-        } else if (mn === 'Granite' || mn === 'GraniteLight' || mn === 'GraniteWarm') {
-          m.emissive.setHex(isNight ? 0x3b2f1e : 0x000000);
+        } else if (mn === 'Granite' || mn === 'GraniteLight' || mn === 'GraniteWarm' || mn === 'GateStone' || mn === 'GateFortress') {
+          m.emissive.setHex(isNight ? 0x423320 : 0x000000);
+          m.emissiveIntensity = isNight ? 0.34 : 0;
+        } else if (mn === 'GateDancheongRed') {
+          m.emissive.setHex(isNight ? 0x4f110d : 0x000000);
+          m.emissiveIntensity = isNight ? 0.40 : 0;
+        } else if (mn === 'GateDancheongGrn') {
+          m.emissive.setHex(isNight ? 0x0e4d3b : 0x000000);
+          m.emissiveIntensity = isNight ? 0.48 : 0;
+        } else if (mn === 'GateGold' || mn === 'RoyalGold') {
+          m.emissive.setHex(isNight ? 0xf59e0b : 0x000000);
+          m.emissiveIntensity = isNight ? 0.72 : 0.08;
+        } else if (mn === 'DDPAluminum') {
+          m.emissive.setHex(isNight ? 0x475569 : 0x000000);
+          m.emissiveIntensity = isNight ? 0.22 : 0;
+        } else if (mn === 'CathedralBrick') {
+          m.emissive.setHex(isNight ? 0x2e1712 : 0x000000);
           m.emissiveIntensity = isNight ? 0.28 : 0;
-        } else if (mn === 'YiBronze' || mn === 'YiPatinaBronze' || mn === 'RoyalGold') {
+        } else if (mn === 'YiBronze' || mn === 'YiPatinaBronze') {
           m.emissiveIntensity = isNight ? 0.72 : 0.08;
         } else if (mn === 'HanjiWhite') {
           m.emissive.setHex(isNight ? 0xfbbf24 : 0x000000);
@@ -1188,6 +1220,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       nightSpot.intensity = 0;
       if (seoulMonumentLight1) seoulMonumentLight1.intensity = 0;
       if (seoulMonumentLight2) seoulMonumentLight2.intensity = 0;
+      if (seoulGateLightSouth) seoulGateLightSouth.intensity = 0;
+      if (seoulGateLightEast) seoulGateLightEast.intensity = 0;
       buildingDayMat.map = dayFacadeTex;
       buildingAltMat.map = dayFacadeTex;
       buildingGlassMat.map = dayFacadeTex;
@@ -1217,6 +1251,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       nightSpot.intensity = 3.8;
       if (seoulMonumentLight1) seoulMonumentLight1.intensity = currentLandmarkId === 'seoul-tower' ? 14.0 : 0;
       if (seoulMonumentLight2) seoulMonumentLight2.intensity = currentLandmarkId === 'seoul-tower' ? 14.0 : 0;
+      if (seoulGateLightSouth) seoulGateLightSouth.intensity = currentLandmarkId === 'seoul-tower' ? 16.0 : 0;
+      if (seoulGateLightEast) seoulGateLightEast.intensity = currentLandmarkId === 'seoul-tower' ? 16.0 : 0;
       buildingDayMat.map = nightFacadeTex;
       buildingAltMat.map = nightFacadeTex;
       buildingGlassMat.map = nightFacadeTex;
@@ -1240,7 +1276,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=115`,
+      `./src/assets/models/${id}.glb?v=116`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -1279,7 +1315,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=115`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=116`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -1390,7 +1426,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     );
 
     groundMesh.position.y = landmark.id === 'seoul-tower' ? -19.0 : -0.35;
-    sunLight.target.position.set(landmark.id === 'seoul-tower' ? -800 : 0, 0, landmark.id === 'seoul-tower' ? -1350 : 0);
+    sunLight.target.position.set(landmark.id === 'seoul-tower' ? 200 : 0, 0, landmark.id === 'seoul-tower' ? -1350 : 0);
     sunLight.shadow.camera.updateProjectionMatrix();
     buildLandmarkModel(landmark.id);
     landmarkGroup.scale.setScalar(currentLandmarkMeters / 10);
