@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=126';
-import { CONSTELLATIONS } from './data/constellations.js?v=126';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=126';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=126';
-import { createSpaceEventsController } from './events.js?v=126';
-import { createCityDioramaController } from './city.js?v=126';
+import { CELESTIAL_BODIES } from './data/planets.js?v=127';
+import { CONSTELLATIONS } from './data/constellations.js?v=127';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=127';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=127';
+import { createSpaceEventsController } from './events.js?v=127';
+import { createCityDioramaController } from './city.js?v=127';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -770,8 +770,14 @@ function setSkyPanelCollapsed(collapsed) {
   btnShowSkyPanel?.classList.toggle('hidden', !collapsed || !state.earthSkyMode);
 }
 
-btnCollapseGlobe?.addEventListener('click', () => setGlobePanelCollapsed(true));
-btnShowGlobePanel?.addEventListener('click', () => setGlobePanelCollapsed(false));
+btnCollapseGlobe?.addEventListener('click', () => {
+  setGlobePanelCollapsed(true);
+  syncShareUrlNow();
+});
+btnShowGlobePanel?.addEventListener('click', () => {
+  setGlobePanelCollapsed(false);
+  syncShareUrlNow();
+});
 btnCollapseSky?.addEventListener('click', () => setSkyPanelCollapsed(true));
 btnShowSkyPanel?.addEventListener('click', () => setSkyPanelCollapsed(false));
 const globeTyphoonsEl = document.getElementById('globe-typhoons');
@@ -3151,7 +3157,7 @@ function buildGlobeLandmarkMiniatures() {
       pinOrb.position.y = 0.18;
       holder.add(pinStem, pinOrb);
     } else {
-      globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=126`, (gltf) => {
+      globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=127`, (gltf) => {
         const model = gltf.scene;
         const baseHideRe = /^(NamsanHillBase.*|ParkBase|Park|HarborWater|Harbor|LibertyIsland|DesertBase|GardenBase|Piazza|ThamesRiver|Ground|ChampDeMarsPool)$/i;
         const toRemove = [];
@@ -3330,6 +3336,7 @@ function renderCityTimeButtons(landmark) {
       b.blur();
       cityController.setTimeOfDay(mode);
       renderCityTimeButtons(landmark);
+      syncShareUrlNow();
     });
     globeLandmarksBarEl.appendChild(b);
   }
@@ -3345,18 +3352,22 @@ function renderCityTimeButtons(landmark) {
     const nextSpd = curSpd === 1 ? 3 : curSpd === 3 ? 8 : 1;
     cityController.setDroneSpeedScale(nextSpd);
     renderCityTimeButtons(landmark);
+    syncShareUrlNow();
   });
   globeLandmarksBarEl.appendChild(spdBtn);
 
+  const curSpotId = cityController.getActiveSpotId?.();
   const fastSpots = cityController.getFastSpots();
   for (const spot of fastSpots) {
     const sBtn = document.createElement('button');
     sBtn.type = 'button';
-    sBtn.className = 'globe-city-btn';
+    sBtn.className = `globe-city-btn${curSpotId === spot.id ? ' active' : ''}`;
     sBtn.textContent = spot.label;
     sBtn.addEventListener('click', () => {
       sBtn.blur();
       cityController.teleportToSpot(spot);
+      renderCityTimeButtons(landmark);
+      syncShareUrlNow();
     });
     globeLandmarksBarEl.appendChild(sBtn);
   }
@@ -4194,6 +4205,11 @@ function buildShareUrl() {
     params.set('id', state.activeTouristId);
     const tod = cityController.getTimeOfDay();
     if (tod === 'night') params.set('tm', 'n');
+    const spd = cityController.getDroneSpeedScale();
+    if (spd > 1) params.set('ds', String(spd));
+    const fs = cityController.getActiveSpotId?.();
+    if (fs) params.set('fs', fs);
+    if (globePanel?.classList.contains('collapsed')) params.set('gp', '1');
     if (state.globeShowLandmarks) params.set('gl', '1');
     params.set('v', [r2(camera.position.x), r2(camera.position.y), r2(camera.position.z)].join('_'));
     params.set('t', [r2(controls.target.x), r2(controls.target.y), r2(controls.target.z)].join('_'));
@@ -4278,8 +4294,10 @@ function scheduleUrlSync() {
   urlSyncTimer = setTimeout(syncShareUrlNow, 220);
 }
 
-controls.addEventListener('end', scheduleUrlSync);
+controls.addEventListener('change', scheduleUrlSync);
+controls.addEventListener('end', syncShareUrlNow);
 window.addEventListener('solar:state-change', scheduleUrlSync);
+window.addEventListener('solar:state-flush', syncShareUrlNow);
 window.addEventListener('beforeunload', syncShareUrlNow);
 
 document.addEventListener('click', (e) => {
@@ -4355,11 +4373,21 @@ function applyShareParamsFromUrl() {
     }
     if (lm) {
       enterCityDiorama(lm);
-      const tmRaw = params.get('tm');
       const tod = params.get('tm') === 'n' ? 'night' : 'day';
       if (tod !== 'day') {
         cityController.setTimeOfDay(tod);
-        renderCityTimeButtons(lm);
+      }
+      const ds = Number(params.get('ds'));
+      if (ds === 3 || ds === 8) {
+        cityController.setDroneSpeedScale(ds);
+      }
+      const fs = params.get('fs');
+      if (fs) {
+        cityController.setActiveSpotId?.(fs);
+      }
+      renderCityTimeButtons(lm);
+      if (params.get('gp') === '1') {
+        setGlobePanelCollapsed(true);
       }
     }
   } else if (mode === 'inspect') {
@@ -4488,9 +4516,13 @@ function applyShareParamsFromUrl() {
       controls.update();
     } else if (mode === 'city') {
       if (params.get('dr') !== '1') {
+        const prevDamp = controls.enableDamping;
+        controls.enableDamping = false;
         camera.position.set(vArr[0], vArr[1], vArr[2]);
         if (tArr) controls.target.set(tArr[0], tArr[1], tArr[2]);
         controls.update();
+        controls.enableDamping = prevDamp;
+        cityController.syncCameraVisuals?.();
       }
     } else if (mode !== 'event' && mode !== 'sky') {
       camera.position.set(vArr[0], vArr[1], vArr[2]);

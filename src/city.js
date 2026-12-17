@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=126';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=127';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -184,8 +184,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let buildingColliders = [];
   let active = false;
   let currentTimeMode = 'day';
+  let activeSpotId = null;
   let droneSpeedScale = 1;
   let animTime = 0;
+  let lastMoveSyncTime = -10;
   let londonWheel = null;
   let torchFlame = null;
   let towerBeacon = null;
@@ -1552,7 +1554,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=126`,
+      `./src/assets/models/${id}.glb?v=127`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -1596,7 +1598,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=126`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=127`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -1655,9 +1657,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const d = isRealNamsan ? 480 : isKoreaArena ? 680 : currentLandmarkMeters;
     controls.target.set(0, isRealNamsan ? 190 : isKoreaArena ? 55 : d * 0.28, 0);
     camera.position.set(d * 0.85, isRealNamsan ? 330 : isKoreaArena ? 240 : d * 0.52, d * 1.05);
-    controls.minDistance = 8;
+    controls.minDistance = isRealNamsan || isKoreaArena ? 4 : 8;
     controls.maxDistance = Math.max(480, currentLandmarkMeters * 3.2);
-    controls.maxPolarAngle = Math.PI * 0.48;
+    controls.maxPolarAngle = isRealNamsan || isKoreaArena ? Math.PI * 0.58 : Math.PI * 0.48;
     controls.rotateSpeed = 0.75;
     controls.zoomSpeed = 1.0;
     controls.update();
@@ -1724,7 +1726,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=126`,
+        `./src/assets/models/${chunk.id}.glb?v=127`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;
@@ -1770,20 +1772,41 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     }
   }
 
+  function syncCameraVisuals() {
+    if (!active) return;
+    if (currentLandmarkId === 'seoul-tower' || currentLandmarkId.startsWith('kr-')) {
+      if (currentLandmarkId === 'seoul-tower') updateSeoulChunkStreaming(true);
+      if (skyMesh) skyMesh.position.set(controls.target.x, 0, controls.target.z);
+      if (groundMesh) groundMesh.position.set(controls.target.x, currentLandmarkId === 'seoul-tower' ? -48.0 : -0.35, controls.target.z);
+      if (sunLight) {
+        sunLight.target.position.set(controls.target.x, 0, controls.target.z);
+        if (currentTimeMode === 'day') {
+          sunLight.position.set(320 + controls.target.x, 780, 260 + controls.target.z);
+        } else {
+          sunLight.position.set(220 + controls.target.x, 540, -240 + controls.target.z);
+        }
+        sunLight.shadow.camera.updateProjectionMatrix();
+      }
+    }
+  }
+
   function teleportToSpot(spot) {
     if (!active || !spot) return;
+    activeSpotId = spot.id || null;
+    const prevDamp = controls.enableDamping;
+    controls.enableDamping = false;
     controls.target.set(spot.tx, spot.ty, spot.tz);
     camera.position.set(spot.ox, spot.oy, spot.oz);
     controls.update();
-    if (currentLandmarkId === 'seoul-tower') {
-      updateSeoulChunkStreaming(true);
-    }
-    window.dispatchEvent(new Event('solar:state-change'));
+    controls.enableDamping = prevDamp;
+    syncCameraVisuals();
+    window.dispatchEvent(new Event('solar:state-flush'));
   }
 
   function enter(landmark) {
     ensureInit();
     active = true;
+    activeSpotId = null;
     root.visible = true;
     currentLandmarkId = landmark.id;
     currentLandmarkMeters = LANDMARK_REAL_SIZE_M[landmark.id] || 110;
@@ -1918,6 +1941,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         controls.target.y += appliedDy;
       }
       controls.update();
+      if (animTime - lastMoveSyncTime > 0.16) {
+        lastMoveSyncTime = animTime;
+        window.dispatchEvent(new Event('solar:state-flush'));
+      }
     }
   }
 
@@ -1927,6 +1954,11 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     setTimeOfDay,
     update,
     teleportToSpot,
+    syncCameraVisuals,
+    getActiveSpotId: () => activeSpotId,
+    setActiveSpotId: (id) => {
+      activeSpotId = id || null;
+    },
     getFastSpots: () => CITY_FAST_SPOTS[currentLandmarkId] || [],
     setDroneSpeedScale: (s) => {
       droneSpeedScale = [1, 3, 8].includes(s) ? s : 1;
