@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=114" />
+  <link rel="stylesheet" href="styles.css?v=132" />
   <script type="importmap">
     {
       "imports": {
@@ -97,7 +97,7 @@
       <div id="event-countries-group" class="control-group hidden" role="group" aria-label="🌍 나라 선택">
         <div id="event-countries" class="country-buttons"></div>
       </div>
-      <div class="drawer-version">버전 v114 · <code id="app-build-sha">__BUILD_SHA__</code></div>
+      <div class="drawer-version">버전 v118 · <code id="app-build-sha">__BUILD_SHA__</code></div>
     </div>
   </header>
   <div id="mobile-menu-backdrop" class="mobile-menu-backdrop hidden"></div>
@@ -177,6 +177,7 @@
       <div class="sky-panel-actions">
         <button id="btn-collapse-globe" class="pill-btn" type="button">▾ 접기</button>
         <button id="btn-globe-prev" class="pill-btn hidden" type="button">← 이전으로</button>
+        <button id="btn-city-back-globe" class="pill-btn active hidden" type="button">🌍 지구로 돌아가기</button>
         <button id="btn-exit-globe" class="pill-btn active" type="button">🌌 태양계로 돌아가기</button>
       </div>
     </div>
@@ -187,7 +188,7 @@
     <div id="globe-currents" class="globe-cities hidden"></div>
     <div id="globe-weather" class="globe-cities hidden"></div>
     <div id="globe-landmarks-bar" class="globe-cities hidden"></div>
-    <div class="constellation-buttons">
+    <div id="globe-feature-buttons" class="constellation-buttons">
       <button id="btn-globe-spin" class="constellation-btn" type="button">🔄 자동 회전</button>
       <button id="btn-globe-clouds" class="constellation-btn active" type="button">☁️ 구름 보기</button>
       <button id="btn-globe-water" class="constellation-btn active" type="button">💧 물 보기</button>
@@ -275,6 +276,6 @@
     <div id="planet-buttons" class="planet-buttons"></div>
   </nav>
 
-  <script type="module" src="src/main.js?v=114"></script>
+  <script type="module" src="src/main.js?v=132"></script>
 </body>
 </html>

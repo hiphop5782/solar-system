@@ -712,5 +712,77 @@ export const TOURIST_LANDMARKS = [
     lon: 139.7454,
     ground: 'city',
     desc: '🗼 도쿄 타워 — 높이 333m의 빨간색과 하얀색 철탑으로, 도쿄 도심을 한눈에 내려다볼 수 있는 대표 랜드마크예요!'
+  },
+  {
+    id: 'kr-busan-haeundae',
+    countryId: 'kr',
+    city: '부산',
+    country: '대한민국',
+    name: '해운대 · 마린시티 · 광안대교',
+    emoji: '🌊',
+    lat: 35.156,
+    lon: 129.15,
+    ground: 'harbor',
+    desc: '🌊 부산 해운대 & 마린시티 — 에메랄드빛 바다와 초고층 마린시티 빌딩 숲, 동백섬 누리마루, 밤에 무지개 조명이 빛나는 광안대교가 한눈에 펼쳐져요!'
+  },
+  {
+    id: 'kr-incheon-songdo',
+    countryId: 'kr',
+    city: '인천',
+    country: '대한민국',
+    name: '송도 센트럴파크 · 포스코타워',
+    emoji: '🏙️',
+    lat: 37.3925,
+    lon: 126.64,
+    ground: 'harbor',
+    desc: '🏙️ 인천 송도국제도시 — 해수 수로가 흐르는 센트럴파크, 305m 포스코타워-송도와 미래형 트라이보울 야경을 감상할 수 있어요!'
+  },
+  {
+    id: 'kr-suwon-hwaseong',
+    countryId: 'kr',
+    city: '수원',
+    country: '대한민국',
+    name: '수원 화성 · 화성행궁',
+    emoji: '🏰',
+    lat: 37.284,
+    lon: 127.0155,
+    ground: 'city',
+    desc: '🏰 수원 화성 — 조선 정조 임금이 지은 유네스코 세계문화유산 성곽과 화성행궁을 실제 지형 위에 재현했어요!'
+  },
+  {
+    id: 'kr-gyeongju-historic',
+    countryId: 'kr',
+    city: '경주',
+    country: '대한민국',
+    name: '첨성대 · 대릉원 · 월정교',
+    emoji: '⛩️',
+    lat: 35.8347,
+    lon: 129.219,
+    ground: 'garden',
+    desc: '⛩️ 신라 천년고도 경주 — 동양에서 가장 오래된 천문대 첨성대, 웅장한 대릉원 왕릉 고분군, 물 위를 비추는 월정교를 둘러보세요!'
+  },
+  {
+    id: 'kr-jeju-seongsan',
+    countryId: 'kr',
+    city: '제주',
+    country: '대한민국',
+    name: '성산일출봉 · 제주 바다',
+    emoji: '🌋',
+    lat: 33.4585,
+    lon: 126.9425,
+    ground: 'harbor',
+    desc: '🌋 제주 성산일출봉 — 푸른 제주 바다 위로 솟아오른 웅장한 화산 분화구와 해안 절벽 지형을 3D로 체험해 보세요!'
+  },
+  {
+    id: 'kr-daejeon-expo',
+    countryId: 'kr',
+    city: '대전',
+    country: '대한민국',
+    name: '엑스포 한빛탑 · 엑스포다리',
+    emoji: '🚀',
+    lat: 36.3755,
+    lon: 127.388,
+    ground: 'city',
+    desc: '🚀 대전 엑스포 과학공원 — 우주를 향해 솟은 한빛탑과 갑천 위를 가로지르는 쌍둥이 아치 엑스포다리가 빛나는 과학 도시예요!'
   }
 ];
