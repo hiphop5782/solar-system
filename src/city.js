@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES } from './data/seoul-traffic.js?v=118';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=119';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -466,6 +466,113 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     if (busMesh.instanceColor) busMesh.instanceColor.needsUpdate = true;
 
     group.add(sedanMesh, sedanCabMesh, busMesh, hlMesh, tlMesh, beamMesh, tailGlowMesh);
+
+    // 3. Articulated Multi-Car Seoul Trains (KTX-1, KTX-Sancheon, ITX, Metro Line 1, Gyeongui, Mugunghwa, AREX)
+    const CAR_SPACING = 18.4;
+    const TRAIN_LIVERY = {
+      ktx1: { body: 0xeef2f7, stripe: 0x1d4ed8 },
+      ktx_sc: { body: 0xf1f5f9, stripe: 0x0284c7 },
+      itx: { body: 0xe2e8f0, stripe: 0xdc2626 },
+      metro1: { body: 0xdbeafe, stripe: 0x0369a1 },
+      gyeongui: { body: 0xe2e8f0, stripe: 0x0d9488 },
+      mugunghwa: { body: 0xf1f5f9, stripe: 0xb91c1c },
+      arex: { body: 0xf8fafc, stripe: 0xea580c }
+    };
+
+    const parsedTrains = (SEOUL_TRAIN_ROUTES || []).map((tr) => {
+      const cum = [0];
+      for (let i = 0; i < tr.pts.length - 1; i++) {
+        const dx = tr.pts[i + 1][0] - tr.pts[i][0];
+        const dy = tr.pts[i + 1][1] - tr.pts[i][1];
+        const dz = tr.pts[i + 1][2] - tr.pts[i][2];
+        cum.push(cum[i] + Math.hypot(dx, dy, dz));
+      }
+      const totalLen = Math.max(80, cum[cum.length - 1]);
+      const cars = Math.max(3, tr.cars || 5);
+      const trainSpan = (cars - 1) * CAR_SPACING;
+      const travelLen = Math.max(20, totalLen - trainSpan);
+      return {
+        route: { pts: tr.pts, cum, totalLen },
+        livery: TRAIN_LIVERY[tr.livery] || TRAIN_LIVERY.ktx1,
+        speed: tr.speed || 26,
+        cars,
+        travelLen,
+        initOffset: THREE.MathUtils.clamp(tr.initDist || 0, 0, travelLen)
+      };
+    });
+
+    const totalTrainCars = parsedTrains.reduce((acc, tr) => acc + tr.cars, 0);
+    const totalTrains = parsedTrains.length;
+
+    const trainBodyGeo = new THREE.BoxGeometry(3.04, 3.05, 17.4);
+    trainBodyGeo.translate(0, 1.88, 0);
+    const trainStripeGeo = new THREE.BoxGeometry(3.12, 0.72, 17.0);
+    trainStripeGeo.translate(0, 1.45, 0);
+    const trainWinGeo = new THREE.BoxGeometry(3.10, 0.88, 16.0);
+    trainWinGeo.translate(0, 2.52, 0);
+    const trainRoofGeo = new THREE.BoxGeometry(2.68, 0.42, 16.8);
+    trainRoofGeo.translate(0, 3.58, 0);
+    const trainBogieGeo = new THREE.BoxGeometry(2.75, 0.45, 15.8);
+    trainBogieGeo.translate(0, 0.28, 0);
+
+    const trainHlLeft = new THREE.BoxGeometry(0.55, 0.34, 0.35);
+    trainHlLeft.translate(-0.78, 1.42, 0);
+    const trainHlRight = new THREE.BoxGeometry(0.55, 0.34, 0.35);
+    trainHlRight.translate(0.78, 1.42, 0);
+    const trainHlGeo = mergeGeometriesSimple([trainHlLeft, trainHlRight]);
+
+    const trainBeamGeo = new THREE.PlaneGeometry(9.0, 26.0);
+    trainBeamGeo.rotateX(-Math.PI / 2);
+    trainBeamGeo.translate(0, 0.65, 13.0);
+
+    const trainBodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.30, metalness: 0.48 });
+    const trainStripeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.34, metalness: 0.28 });
+    const trainWinMat = new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      roughness: 0.16,
+      metalness: 0.80,
+      emissive: new THREE.Color(0xfef08a),
+      emissiveIntensity: 0.08
+    });
+    const trainRoofMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.45 });
+    const trainBogieMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85, metalness: 0.35 });
+    const trainHlMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
+    const trainTlMat = new THREE.MeshBasicMaterial({ color: 0xff2d2d });
+    const trainBeamMat = new THREE.MeshBasicMaterial({
+      map: beamTex,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide
+    });
+
+    const trBodyInst = new THREE.InstancedMesh(trainBodyGeo, trainBodyMat, Math.max(1, totalTrainCars));
+    const trStripeInst = new THREE.InstancedMesh(trainStripeGeo, trainStripeMat, Math.max(1, totalTrainCars));
+    const trWinInst = new THREE.InstancedMesh(trainWinGeo, trainWinMat, Math.max(1, totalTrainCars));
+    const trRoofInst = new THREE.InstancedMesh(trainRoofGeo, trainRoofMat, Math.max(1, totalTrainCars));
+    const trBogieInst = new THREE.InstancedMesh(trainBogieGeo, trainBogieMat, Math.max(1, totalTrainCars));
+    const trHlInst = new THREE.InstancedMesh(trainHlGeo, trainHlMat, Math.max(1, totalTrains));
+    const trTlInst = new THREE.InstancedMesh(trainHlGeo, trainTlMat, Math.max(1, totalTrains));
+    const trBeamInst = new THREE.InstancedMesh(trainBeamGeo, trainBeamMat, Math.max(1, totalTrains));
+
+    [trBodyInst, trStripeInst, trWinInst, trRoofInst, trBogieInst, trHlInst, trTlInst, trBeamInst].forEach((im) => {
+      im.frustumCulled = false;
+    });
+
+    let cInitIdx = 0;
+    for (const tr of parsedTrains) {
+      for (let k = 0; k < tr.cars; k++) {
+        trBodyInst.setColorAt(cInitIdx, tmpCol.setHex(tr.livery.body));
+        trStripeInst.setColorAt(cInitIdx, tmpCol.setHex(tr.livery.stripe));
+        cInitIdx++;
+      }
+    }
+    if (trBodyInst.instanceColor) trBodyInst.instanceColor.needsUpdate = true;
+    if (trStripeInst.instanceColor) trStripeInst.instanceColor.needsUpdate = true;
+
+    if (totalTrainCars > 0) {
+      group.add(trBodyInst, trStripeInst, trWinInst, trRoofInst, trBogieInst, trHlInst, trTlInst, trBeamInst);
+    }
     landmarkGroup.add(group);
 
     function sampleRouteAt(route, dist) {
@@ -535,6 +642,73 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       tlMesh.instanceMatrix.needsUpdate = true;
       beamMesh.instanceMatrix.needsUpdate = true;
       tailGlowMesh.instanceMatrix.needsUpdate = true;
+
+      // Update Articulated Multi-Car Trains (ping-pong with smooth station dwell at ends)
+      if (totalTrainCars > 0) {
+        let carOutIdx = 0;
+        const DWELL_SEC = 2.5;
+        for (let ti = 0; ti < parsedTrains.length; ti++) {
+          const tr = parsedTrains[ti];
+          const legTime = tr.travelLen / tr.speed;
+          const halfPeriod = legTime + DWELL_SEC;
+          const fullPeriod = halfPeriod * 2.0;
+          const initPhase = (tr.initOffset / tr.speed) % fullPeriod;
+          const cycle = (((t + initPhase) % fullPeriod) + fullPeriod) % fullPeriod;
+          const reverse = cycle >= halfPeriod;
+          const localT = reverse ? cycle - halfPeriod : cycle;
+          const rawMove = localT <= legTime ? localT * tr.speed : tr.travelLen;
+          const baseDist = reverse ? (tr.travelLen - rawMove) : rawMove;
+
+          let firstPose = null;
+          let lastPose = null;
+          for (let k = 0; k < tr.cars; k++) {
+            const cDist = baseDist + k * CAR_SPACING;
+            const pose = sampleRouteAt(tr.route, cDist);
+            if (k === 0) firstPose = pose;
+            if (k === tr.cars - 1) lastPose = pose;
+            dummy.position.set(pose.x, pose.y, pose.z);
+            dummy.rotation.set(0, pose.yaw, 0);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            trBodyInst.setMatrixAt(carOutIdx, dummy.matrix);
+            trStripeInst.setMatrixAt(carOutIdx, dummy.matrix);
+            trWinInst.setMatrixAt(carOutIdx, dummy.matrix);
+            trRoofInst.setMatrixAt(carOutIdx, dummy.matrix);
+            trBogieInst.setMatrixAt(carOutIdx, dummy.matrix);
+            carOutIdx++;
+          }
+
+          // Lead end gets headlights + forward beam; opposite end gets red taillights
+          const leadPose = reverse ? firstPose : lastPose;
+          const tailPose = reverse ? lastPose : firstPose;
+          const leadYaw = reverse ? leadPose.yaw + Math.PI : leadPose.yaw;
+          const tailYaw = reverse ? tailPose.yaw + Math.PI : tailPose.yaw;
+          const lfx = Math.sin(leadYaw);
+          const lfz = Math.cos(leadYaw);
+          const tfx = Math.sin(tailYaw);
+          const tfz = Math.cos(tailYaw);
+
+          dummy.position.set(leadPose.x + lfx * 8.75, leadPose.y, leadPose.z + lfz * 8.75);
+          dummy.rotation.set(0, leadYaw, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          trHlInst.setMatrixAt(ti, dummy.matrix);
+          trBeamInst.setMatrixAt(ti, dummy.matrix);
+
+          dummy.position.set(tailPose.x - tfx * 8.75, tailPose.y, tailPose.z - tfz * 8.75);
+          dummy.rotation.set(0, tailYaw, 0);
+          dummy.updateMatrix();
+          trTlInst.setMatrixAt(ti, dummy.matrix);
+        }
+        trBodyInst.instanceMatrix.needsUpdate = true;
+        trStripeInst.instanceMatrix.needsUpdate = true;
+        trWinInst.instanceMatrix.needsUpdate = true;
+        trRoofInst.instanceMatrix.needsUpdate = true;
+        trBogieInst.instanceMatrix.needsUpdate = true;
+        trHlInst.instanceMatrix.needsUpdate = true;
+        trTlInst.instanceMatrix.needsUpdate = true;
+        trBeamInst.instanceMatrix.needsUpdate = true;
+      }
     }
 
     function applyNightMode(isNight) {
@@ -545,6 +719,11 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       taillightMat.color.setHex(isNight ? 0xff2a2a : 0x7f1d1d);
       beamMesh.visible = isNight;
       tailGlowMesh.visible = isNight;
+      trainWinMat.emissiveIntensity = isNight ? 1.15 : 0.06;
+      trainWinMat.color.setHex(isNight ? 0xfef08a : 0x0f172a);
+      trainHlMat.color.setHex(isNight ? 0xffffff : 0xcbd5e1);
+      trainTlMat.color.setHex(isNight ? 0xff2a2a : 0x7f1d1d);
+      trBeamInst.visible = isNight;
     }
 
     updateVehicles(0);
@@ -1317,7 +1496,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=118`,
+      `./src/assets/models/${id}.glb?v=119`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -1361,7 +1540,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=118`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=119`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -1488,7 +1667,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=118`,
+        `./src/assets/models/${chunk.id}.glb?v=119`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;
