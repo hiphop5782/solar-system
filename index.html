@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=113" />
+  <link rel="stylesheet" href="styles.css?v=114" />
   <script type="importmap">
     {
       "imports": {
@@ -97,7 +97,7 @@
       <div id="event-countries-group" class="control-group hidden" role="group" aria-label="🌍 나라 선택">
         <div id="event-countries" class="country-buttons"></div>
       </div>
-      <div class="drawer-version">버전 v113 · <code id="app-build-sha">__BUILD_SHA__</code></div>
+      <div class="drawer-version">버전 v114 · <code id="app-build-sha">__BUILD_SHA__</code></div>
     </div>
   </header>
   <div id="mobile-menu-backdrop" class="mobile-menu-backdrop hidden"></div>
@@ -196,6 +196,7 @@
       <button id="btn-globe-currents" class="constellation-btn" type="button">🌊 해류 보기</button>
       <button id="btn-globe-weather" class="constellation-btn" type="button">🌦️ 실시간 날씨</button>
       <button id="btn-globe-landmarks" class="constellation-btn" type="button">🏛️ 명소 보기</button>
+      <button id="btn-globe-dive" class="constellation-btn" type="button">🤿 바닷속 탐험</button>
     </div>
   </aside>
   <button id="btn-show-globe-panel" class="bottom-peek-btn hidden" type="button">▲ 지구본 설명·도구</button>
@@ -231,11 +232,49 @@
     <button type="button" class="cam-arrow-btn cam-down" data-dir="down" title="아래쪽(지평선) 보기">▼</button>
   </div>
 
+  <!-- Ocean Dive HUD (다이버 1인칭) -->
+  <section id="ocean-hud" class="ocean-hud hidden" aria-label="바닷속 탐험">
+    <div class="ocean-mask" aria-hidden="true"></div>
+    <div class="ocean-readout">
+      <span id="ocean-site" class="ocean-site"></span>
+      <div class="ocean-depth-row">
+        <strong id="ocean-depth">0 m</strong>
+        <span id="ocean-zone"></span>
+      </div>
+      <span id="ocean-stats" class="ocean-stats"></span>
+      <span class="ocean-keys">⌨️ W·S 앞뒤 · A·D 옆 · E 올라가기 · Q 내려가기 · Shift 빠르게 · 드래그 둘러보기</span>
+    </div>
+    <div class="ocean-bottom">
+      <div class="ocean-pad" role="group" aria-label="헤엄치기">
+        <button type="button" data-move="forward" aria-label="앞으로" title="앞으로 (W/↑)">▲</button>
+        <button type="button" data-move="left" aria-label="왼쪽" title="왼쪽 (A/←)">◀</button>
+        <button type="button" data-move="backward" aria-label="뒤로" title="뒤로 (S/↓)">▼</button>
+        <button type="button" data-move="right" aria-label="오른쪽" title="오른쪽 (D/→)">▶</button>
+      </div>
+      <div class="ocean-pad vertical" role="group" aria-label="위아래 이동">
+        <button type="button" data-move="up" title="올라가기 (E)">⬆ 위로</button>
+        <button type="button" data-move="down" title="내려가기 (Q)">⬇ 아래로</button>
+      </div>
+      <div class="ocean-card">
+        <div aria-live="polite">
+          <strong id="ocean-info-title"></strong>
+          <p id="ocean-info-text"></p>
+        </div>
+        <div id="ocean-book" class="ocean-book" role="group" aria-label="바다 친구 도감"></div>
+        <div class="ocean-actions">
+          <button id="btn-ocean-auto" class="globe-city-btn" type="button">🏊 자동으로 헤엄치기</button>
+          <button id="btn-ocean-find" class="globe-city-btn" type="button">🧭 친구 찾기</button>
+          <button id="btn-ocean-exit" class="globe-city-btn" type="button">🌍 지구로 돌아가기</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- Bottom Planet Selector Dock -->
   <nav class="planet-dock" aria-label="행성 선택">
     <div id="planet-buttons" class="planet-buttons"></div>
   </nav>
 
-  <script type="module" src="src/main.js?v=113"></script>
+  <script type="module" src="src/main.js?v=114"></script>
 </body>
 </html>

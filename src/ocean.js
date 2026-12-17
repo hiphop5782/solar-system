@@ -1,0 +1,1045 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=114';
+import { CREATURE_BUILDERS, disposeObject, patchOceanMaterial } from './ocean-models.js?v=114';
+import * as DECOR from './ocean-decor.js?v=114';
+
+// 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
+// 카메라가 곧 다이버의 눈(1인칭)입니다.
+const AREA = { x: 0, z: -18, r: 62 };
+const TERRAIN_SIZE = 280;
+const FOUND_KEY = 'solar.ocean.found';
+const START = new THREE.Vector3(0, -3.5, 10);
+const SWIM_SPEED = 1.5;
+const HEAD_CLEAR = 0.7;
+const SURFACE_Y = -0.45;
+const SUN_DIR = new THREE.Vector3(0.35, 1, 0.22).normalize();
+
+function hash2(x, z) {
+  const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+function noise2(x, z) {
+  const xi = Math.floor(x);
+  const zi = Math.floor(z);
+  const fx = x - xi;
+  const fz = z - zi;
+  const u = fx * fx * (3 - 2 * fx);
+  const v = fz * fz * (3 - 2 * fz);
+  const a = THREE.MathUtils.lerp(hash2(xi, zi), hash2(xi + 1, zi), u);
+  const b = THREE.MathUtils.lerp(hash2(xi, zi + 1), hash2(xi + 1, zi + 1), u);
+  return THREE.MathUtils.lerp(a, b, v) * 2 - 1;
+}
+
+function fbm(x, z) {
+  return noise2(x, z) * 0.55 + noise2(x * 2.1 + 7, z * 2.1 - 3) * 0.28 + noise2(x * 4.3 - 5, z * 4.3 + 9) * 0.17;
+}
+
+const smooth = THREE.MathUtils.smoothstep;
+
+// 산호 언덕(봄미): x, z, 반지름, 높이
+const REEF_BOMMIES = [
+  [-7, -15, 4.5, 5.5], [12, -22, 5, 6.5], [-17, -30, 6, 8], [5, -38, 4.5, 7], [22, -7, 4, 4.5], [-24, -11, 5, 5],
+  [-2, -54, 7, 10], [-32, -42, 6, 7], [28, -34, 5, 7.5], [16, -50, 5, 6], [-12, 2, 3.5, 3], [-3, -27, 3, 3.5]
+];
+
+// 바닥(=장소 수심) 기준 높이(m)
+const TERRAIN = {
+  reef(x, z) {
+    let h = fbm(x * 0.06, z * 0.06) * 0.6 + Math.sin(x * 1.4 + fbm(x * 0.1, z * 0.1) * 4) * 0.05;
+    for (const [bx, bz, r, H] of REEF_BOMMIES) {
+      const d2 = ((x - bx) ** 2 + (z - bz) ** 2) / (r * r * 2.6);
+      // 꼭대기가 둥글넓적한 산호 언덕
+      if (d2 < 4) h += H * (1 - smooth(Math.sqrt(d2) + fbm(x * 0.2, z * 0.2) * 0.25, 0.3, 1.25)) * (0.85 + 0.3 * fbm(x * 0.35, z * 0.35));
+    }
+    // 북쪽 끝은 깊고 푸른 바다로 떨어지는 절벽
+    return h - smooth(-z, 66, 105) * 16;
+  },
+  jeju(x, z) {
+    // 동쪽(+x)은 문섬 바위 절벽, 나머지는 큰 바윗덩이 밭
+    const wall = smooth(x + Math.sin(z * 0.09) * 4 + fbm(x * 0.05, z * 0.05) * 5, 9, 22);
+    const h =
+      Math.pow(Math.abs(fbm(x * 0.07, z * 0.07)), 0.75) * 7 +
+      fbm(x * 0.03, z * 0.03) * 2.5 +
+      wall * 15 * (0.85 + 0.25 * fbm(x * 0.2, z * 0.2)) +
+      wall * Math.abs(noise2(x * 0.3, z * 0.3)) * 2.5 +
+      Math.abs(noise2(x * 0.5, z * 0.5)) * 0.5;
+    return h - smooth(-z, 60, 100) * 8;
+  },
+  kelp(x, z) {
+    return fbm(x * 0.045, z * 0.045) * 2.2 + Math.max(0, fbm(x * 0.12 + 5, z * 0.12)) * 3 + Math.abs(noise2(x * 0.6, z * 0.6)) * 0.25;
+  }
+};
+
+const moteVertex = `
+  uniform vec3 uCam; uniform float uBox; uniform float uTime; uniform float uSize; uniform float uPx;
+  attribute float aSeed; varying float vFade;
+  void main() {
+    vec3 p = position * uBox;
+    p.y += uTime * 0.05 * (aSeed - 0.4);
+    p.x += sin(uTime * 0.3 + aSeed * 40.0) * 0.4;
+    p.z += cos(uTime * 0.25 + aSeed * 30.0) * 0.4;
+    vec3 w = mod(p - uCam, uBox) - uBox * 0.5;
+    vec4 mv = viewMatrix * vec4(uCam + w, 1.0);
+    float d = length(w);
+    vFade = smoothstep(uBox * 0.5, uBox * 0.2, d) * smoothstep(0.3, 1.2, d);
+    gl_PointSize = clamp(uSize * (0.5 + aSeed) * uPx / max(0.1, -mv.z), 1.0, 12.0);
+    gl_Position = projectionMatrix * mv;
+  }`;
+const moteFragment = `
+  uniform vec3 uColor; uniform float uAlpha; varying float vFade;
+  void main() {
+    float r = length(gl_PointCoord - 0.5) * 2.0;
+    gl_FragColor = vec4(uColor, smoothstep(1.0, 0.1, r) * vFade * uAlpha);
+  }`;
+
+function createMotes(count) {
+  const pos = new Float32Array(count * 3);
+  const seed = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    pos.set([Math.random(), Math.random(), Math.random()], i * 3);
+    seed[i] = Math.random();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+  const pts = new THREE.Points(
+    geo,
+    new THREE.ShaderMaterial({
+      vertexShader: moteVertex,
+      fragmentShader: moteFragment,
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uCam: { value: new THREE.Vector3() },
+        uBox: { value: 24 },
+        uTime: { value: 0 },
+        uSize: { value: 0.035 },
+        uPx: { value: 400 },
+        uColor: { value: new THREE.Color('#f2fbff') },
+        uAlpha: { value: 0.45 }
+      }
+    })
+  );
+  pts.frustumCulled = false;
+  return pts;
+}
+
+// 날숨 거품: 입 아래에서 나와 마스크 옆을 스쳐 수면으로 올라감
+const BUBBLE_MAX = 64;
+function createBubbles() {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(BUBBLE_MAX * 3), 3));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(BUBBLE_MAX), 1));
+  const pts = new THREE.Points(
+    geo,
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { uPx: { value: 400 } },
+      vertexShader: `
+        uniform float uPx; attribute float aSize; varying float vOn;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vOn = step(0.001, aSize);
+          gl_PointSize = clamp(aSize * uPx / max(0.05, -mv.z), 0.0, 90.0);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        varying float vOn;
+        void main() {
+          vec2 q = gl_PointCoord - 0.5;
+          float r = length(q) * 2.0;
+          float rim = smoothstep(1.0, 0.82, r) * smoothstep(0.45, 0.92, r);
+          float shine = smoothstep(0.32, 0.0, length(q - vec2(-0.16, -0.18)));
+          float a = (rim * 0.75 + shine * 0.9 + 0.08 * step(r, 0.95)) * vOn;
+          gl_FragColor = vec4(mix(vec3(0.82, 0.96, 1.0), vec3(1.0), shine), a);
+        }`
+    })
+  );
+  pts.frustumCulled = false;
+  pts.renderOrder = 10;
+  const pool = Array.from({ length: BUBBLE_MAX }, () => ({ on: false, p: new THREE.Vector3(), v: 0, s: 0, ph: 0 }));
+  return { pts, pool };
+}
+
+export function createOceanController({ scene, camera, controls, ambientLight }) {
+  const canvas = controls.domElement;
+  const hud = document.getElementById('ocean-hud');
+  const $ = (id) => document.getElementById(id);
+  const el = {
+    title: $('ocean-site'),
+    depth: $('ocean-depth'),
+    zone: $('ocean-zone'),
+    stats: $('ocean-stats'),
+    infoTitle: $('ocean-info-title'),
+    infoText: $('ocean-info-text'),
+    book: $('ocean-book'),
+    auto: $('btn-ocean-auto'),
+    find: $('btn-ocean-find')
+  };
+
+  let active = false;
+  let site = null;
+  let root = null;
+  let parts = null;
+  let creatures = [];
+  let saved = null;
+  let time = 0;
+  let diveTime = 0;
+  let yaw = 0;
+  let pitch = -0.2;
+  let kick = 0;
+  let breath = 0;
+  let autoSwim = false;
+  let autoTarget = null;
+  let autoRetarget = 0;
+  let turnGoal = null;
+  let hudTimer = 0;
+  let pointer = null;
+  let found = loadFound();
+  let bubbles = null;
+
+  const shared = { uTime: { value: 0 }, uCaustic: { value: 1 } };
+  const pos = new THREE.Vector3();
+  const vel = new THREE.Vector3();
+  const wish = new THREE.Vector3();
+  const lookDir = new THREE.Vector3();
+  const right = new THREE.Vector3();
+  const tmp = new THREE.Vector3();
+  const keysHeld = new Set();
+  const touch = { forward: false, backward: false, left: false, right: false, up: false, down: false };
+  const colTop = new THREE.Color();
+  const colMid = new THREE.Color();
+  const colLow = new THREE.Color();
+  const waterTop = new THREE.Color();
+  const waterMid = new THREE.Color();
+  const waterLow = new THREE.Color();
+
+  function loadFound() {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(FOUND_KEY) || '[]').filter((id) => id in SEA_CREATURES));
+    } catch {
+      return new Set();
+    }
+  }
+
+  function saveFound() {
+    try {
+      localStorage.setItem(FOUND_KEY, JSON.stringify([...found]));
+    } catch {
+      // 저장이 막힌 브라우저에서는 이번 탐험 동안만 기억
+    }
+  }
+
+  const notifyChange = () => window.dispatchEvent(new Event('solar:state-change'));
+  const floorY = (x, z) => TERRAIN[site.terrain](x, z) - site.depth;
+  const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+  function slopeAt(x, z) {
+    const e = 0.6;
+    const dx = floorY(x + e, z) - floorY(x - e, z);
+    const dz = floorY(x, z + e) - floorY(x, z - e);
+    return Math.hypot(dx, dz) / (2 * e);
+  }
+
+  function oceanMat(opts = {}, fx = {}) {
+    return patchOceanMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, ...opts }), shared, fx);
+  }
+
+  // ---------- 장면 만들기 ----------
+  function buildTerrain() {
+    const seg = 230;
+    const geo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, seg, seg);
+    geo.rotateX(-Math.PI / 2);
+    const p = geo.attributes.position;
+    const half = TERRAIN_SIZE / 2;
+    for (let i = 0; i < p.count; i++) {
+      // 가운데(탐험 구역)로 갈수록 촘촘하게
+      const x = AREA.x + p.getX(i) * (0.32 + 0.68 * Math.abs(p.getX(i) / half));
+      const z = AREA.z + p.getZ(i) * (0.32 + 0.68 * Math.abs(p.getZ(i) / half));
+      p.setXYZ(i, x, floorY(x, z), z);
+    }
+    geo.computeVertexNormals();
+    const n = geo.attributes.normal;
+    const colors = new Float32Array(p.count * 3);
+    const [sandA, sandB] = site.sand.map((c) => new THREE.Color(c));
+    const rock = new THREE.Color(site.terrain === 'reef' ? '#8a7656' : site.terrain === 'jeju' ? '#625c51' : '#57503f');
+    // 산호초 바위는 살아 있는 산호와 해조류로 얼룩덜룩
+    const mottle = (site.terrain === 'jeju'
+      ? ['#9a5470', '#b0646a', '#7a5f94', '#a87a4c', '#5e6f6a', '#c06a86']
+      : ['#7d7a4f', '#7b5d6b', '#a0644a', '#5f7d78', '#8f8a5a', '#6e5a7e']
+    ).map((h) => new THREE.Color(h));
+    const c = new THREE.Color();
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i);
+      const z = p.getZ(i);
+      const steep = 1 - smooth(n.getY(i), 0.6, 0.97);
+      const rel = p.getY(i) + site.depth;
+      const speck = noise2(x * 0.7, z * 0.7) * 0.18 + 0.12;
+      c.lerpColors(sandA, sandB, THREE.MathUtils.clamp(speck + steep * 0.4, 0, 1));
+      const rocky = site.terrain === 'reef' ? smooth(rel, 1.2, 3) : site.terrain === 'jeju' ? Math.max(steep * 1.4, smooth(rel, 2, 5)) : steep * 1.3 + smooth(rel, 2.2, 4);
+      c.lerp(rock, THREE.MathUtils.clamp(rocky, 0, 0.9));
+      if (site.terrain !== 'kelp' && rocky > 0.05) {
+        const m = mottle[Math.floor(hash2(Math.floor(x * 0.9), Math.floor(z * 0.9)) * mottle.length)];
+        c.lerp(m, THREE.MathUtils.clamp(rocky, 0, 1) * (0.55 + 0.4 * noise2(x * 1.3, z * 1.3)));
+      }
+      c.toArray(colors, i * 3);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    root.add(new THREE.Mesh(geo, oceanMat({ roughness: 0.95 }, { caustic: 0.85 })));
+  }
+
+  // 바닥에 장식 흩뿌리기. where(x, z, info) → 0~1 확률
+  function scatter(geo, mat, count, { where, scale = [0.7, 1.4], colors, sink = 0.05, stretch = null, tilt = 0.12, avoidStart = 0 }) {
+    const mesh = new THREE.InstancedMesh(geo, mat, count);
+    const d = new THREE.Object3D();
+    const c = new THREE.Color();
+    let placed = 0;
+    for (let tries = 0; tries < count * 14 && placed < count; tries++) {
+      const a = Math.random() * Math.PI * 2;
+      // 탐험 구역 가운데에 더 촘촘하게
+      const r = Math.pow(Math.random(), 0.8) * (AREA.r + 30);
+      const x = AREA.x + Math.cos(a) * r;
+      const z = AREA.z + Math.sin(a) * r;
+      if (avoidStart && Math.hypot(x - START.x, z - START.z) < avoidStart) continue;
+      const y = floorY(x, z);
+      const info = { rel: y + site.depth, slope: slopeAt(x, z) };
+      if (Math.random() > where(x, z, info)) continue;
+      const s = THREE.MathUtils.lerp(scale[0], scale[1], Math.pow(Math.random(), 1.6));
+      d.position.set(x, y - s * sink, z);
+      d.rotation.set((Math.random() - 0.5) * tilt, Math.random() * Math.PI * 2, (Math.random() - 0.5) * tilt);
+      if (stretch) d.scale.set(s, stretch(x, z, y), s);
+      else d.scale.set(s, s * (0.8 + Math.random() * 0.4), s);
+      d.updateMatrix();
+      mesh.setMatrixAt(placed, d.matrix);
+      mesh.setColorAt(placed, c.set(colors[Math.floor(Math.random() * colors.length)]).offsetHSL(0, 0, (Math.random() - 0.5) * 0.08));
+      placed++;
+    }
+    mesh.count = placed;
+    mesh.frustumCulled = false;
+    root.add(mesh);
+    return mesh;
+  }
+
+  function buildDecor() {
+    const t = site.terrain;
+    const rigid = () => oceanMat({ roughness: 0.75 });
+    const swaying = (sway, swayH) => oceanMat({ roughness: 0.7, side: THREE.DoubleSide }, { sway, swayH });
+    const fanMat = (tex) =>
+      patchOceanMaterial(new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 }), shared, { sway: 0.05, swayH: 1.5 });
+    const rocks = (count, colors, scale, sink = 0.35) =>
+      scatter(DECOR.rockGeo(), oceanMat({ roughness: 0.95 }), count, { where: () => 1, scale, colors, sink, tilt: 0.6 });
+
+    if (t === 'reef') {
+      const onBommy = (lo, hi = 1) => (x, z, i) => (i.rel > lo ? hi : 0.04);
+      scatter(DECOR.clumpGeo(), rigid(), 900, { where: onBommy(0.9, 1), scale: [0.35, 1.1], colors: ['#e2725b', '#c084fc', '#60a5fa', '#fbbf24', '#f472b6', '#34d399', '#a3a35c', '#fb923c'], sink: 0.2, tilt: 0.5 });
+      scatter(DECOR.staghornGeo(), oceanMat({ roughness: 0.75, side: THREE.DoubleSide }), 400, { where: onBommy(1.0, 0.95), scale: [0.6, 1.5], colors: ['#f08a6c', '#b794f4', '#6ea8fe', '#f2c879', '#f472b6', '#7dd3c0'] });
+      scatter(DECOR.brainGeo(), rigid(), 160, { where: onBommy(0.7, 0.8), scale: [0.5, 1.5], colors: ['#d4b36a', '#9bc27a', '#e8a87c', '#c9d66b'], sink: 0.15 });
+      scatter(DECOR.tableGeo(), rigid(), 80, { where: (x, z, i) => (i.rel > 2 && i.slope < 0.8 ? 0.9 : 0), scale: [0.9, 1.9], colors: ['#a7c4a0', '#d1b48c', '#8fb8c9', '#c4a7d8'] });
+      const fanTex = DECOR.fanTexture();
+      scatter(DECOR.fanGeo(), fanMat(fanTex), 110, {
+        where: (x, z, i) => (i.rel > 1 && i.slope > 0.3 ? 0.9 : 0.02),
+        scale: [0.7, 1.5],
+        colors: ['#c026d3', '#e11d48', '#f97316', '#a855f7'],
+        tilt: 0.25
+      });
+      scatter(DECOR.spongeGeo(), oceanMat({ roughness: 0.8, side: THREE.DoubleSide }), 60, { where: onBommy(0.6, 0.7), scale: [0.6, 1.3], colors: ['#a855f7', '#f59e0b', '#ef4444', '#eab308'] });
+      scatter(DECOR.anemoneGeo('#ffffff', '#ffffff', 0.5, 50), swaying(0.12, 0.6), 16, { where: onBommy(0.5, 0.6), scale: [0.6, 1.1], colors: ['#a3e635', '#f0abfc', '#fda4af', '#fcd34d'] });
+      scatter(DECOR.grassGeo(), swaying(0.1, 0.9), 1100, { where: (x, z, i) => (i.rel < 0.6 && i.slope < 0.25 && fbm(x * 0.08, z * 0.08) > -0.05 ? 1 : 0), scale: [0.8, 1.4], colors: ['#5b8a3a', '#6e9a46', '#4f7a32'], tilt: 0.3, avoidStart: 2 });
+      scatter(DECOR.starGeo(), rigid(), 30, { where: (x, z, i) => (i.rel < 0.8 ? 1 : 0), scale: [0.8, 1.3], colors: ['#2563eb', '#3b82f6', '#f97316'], sink: 0, tilt: 0.1 });
+      rocks(45, ['#cdbb94', '#b9a77f'], [0.2, 0.7]);
+    } else if (t === 'jeju') {
+      rocks(170, ['#8a8577', '#6f6a5e', '#9a9384', '#7a6f62'], [0.8, 2.8]);
+      scatter(DECOR.clumpGeo(), rigid(), 600, { where: (x, z, i) => (i.slope > 0.3 || i.rel > 3 ? 1 : 0.05), scale: [0.5, 1.4], colors: ['#ff6f91', '#ff9671', '#c77dff', '#ffc75f', '#f9f871', '#ff5e78'], sink: 0.2, tilt: 0.6 });
+      scatter(DECOR.softCoralGeo(), swaying(0.05, 0.8), 650, {
+        where: (x, z, i) => (i.slope > 0.2 || i.rel > 1.8 ? 0.95 : 0.1),
+        scale: [0.6, 1.8],
+        colors: ['#ff5c8a', '#ff3d5a', '#ff8a3d', '#c77dff', '#ffd23f', '#ff9ecf'],
+        tilt: 0.3
+      });
+      const fanTex = DECOR.fanTexture();
+      scatter(DECOR.fanGeo(), fanMat(fanTex), 45, {
+        where: (x, z, i) => (i.slope > 0.4 ? 0.9 : 0.02),
+        scale: [0.7, 1.6],
+        colors: ['#ef4444', '#f97316', '#fb7185'],
+        tilt: 0.3
+      });
+      scatter(DECOR.grassGeo(), swaying(0.1, 0.9), 750, { where: (x, z, i) => (i.rel < 3 ? 0.9 : 0.2), scale: [0.8, 1.5], colors: ['#8a6d1f', '#9c7d2a', '#6f5a18'], tilt: 0.3, avoidStart: 2 });
+      scatter(DECOR.spongeGeo(), oceanMat({ roughness: 0.8, side: THREE.DoubleSide }), 30, { where: () => 0.5, scale: [0.5, 1], colors: ['#f59e0b', '#fb923c'] });
+      scatter(DECOR.urchinGeo('#ffffff'), rigid(), 50, { where: (x, z, i) => (i.slope > 0.15 ? 0.8 : 0.2), scale: [1, 1.6], colors: ['#3b1f4a', '#1f1f2e'], sink: 0 });
+    } else {
+      // 다시마 숲: 바닥에서 수면까지 닿는 줄기
+      scatter(DECOR.kelpGeo(), swaying(0.9, 1), 460, {
+        where: (x, z) => 0.2 + 0.8 * smooth(fbm(x * 0.06 + 3, z * 0.06), -0.3, 0.15),
+        scale: [1.2, 1.7],
+        colors: ['#c9a640', '#b8962e', '#d6b24e'],
+        stretch: (x, z, y) => -y - 0.12,
+        tilt: 0.05,
+        sink: 0,
+        avoidStart: 4
+      });
+      rocks(130, ['#6b6457', '#5a5449', '#7a7265'], [0.6, 2]);
+      scatter(DECOR.grassGeo(), swaying(0.12, 0.9), 550, { where: () => 0.8, scale: [0.8, 1.5], colors: ['#9b3b4a', '#7a2e3a', '#b5584f'], tilt: 0.3 });
+      scatter(DECOR.urchinGeo('#ffffff'), rigid(), 60, { where: (x, z, i) => (i.rel > 0.5 ? 0.9 : 0.3), scale: [1, 1.5], colors: ['#6d28d9', '#5b21b6'], sink: 0 });
+      scatter(DECOR.starGeo(), rigid(), 45, { where: () => 1, scale: [0.8, 1.4], colors: ['#f97316', '#ef4444', '#fb923c', '#facc15'], sink: 0, tilt: 0.2 });
+      scatter(DECOR.anemoneGeo('#ffffff', '#ffffff', 0.4, 40), swaying(0.1, 0.5), 30, { where: (x, z, i) => (i.rel > 0.8 ? 0.9 : 0.1), scale: [0.4, 0.8], colors: ['#f472b6', '#34d399', '#fde68a'] });
+    }
+  }
+
+  function buildWater() {
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: { uTop: { value: colTop }, uMid: { value: colMid }, uLow: { value: colLow }, uSun: { value: SUN_DIR } },
+      vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `
+        uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uLow; uniform vec3 uSun; varying vec3 vDir;
+        void main() {
+          vec3 d = normalize(vDir);
+          float t = d.y;
+          vec3 c = t > 0.0 ? mix(uMid, uTop, smoothstep(0.0, 0.85, t)) : mix(uMid, uLow, smoothstep(0.0, 0.6, -t));
+          c += vec3(0.9, 1.0, 0.95) * pow(max(dot(d, uSun), 0.0), 12.0) * 0.35;
+          gl_FragColor = vec4(c, 1.0);
+          #include <colorspace_fragment>
+        }`
+    });
+    parts.sky = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 20), skyMat);
+    parts.sky.frustumCulled = false;
+    parts.sky.renderOrder = -10;
+    root.add(parts.sky);
+
+    // 아래에서 올려다본 수면: 머리 위 둥근 창(스넬의 창)으로 하늘이 보이고 바깥은 물속이 비침
+    parts.surfaceMat = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: { value: 0 },
+        uCam: { value: new THREE.Vector3() },
+        uMid: { value: colMid },
+        uTop: { value: colTop },
+        uFog: { value: 0.02 }
+      },
+      vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `
+        uniform float uTime; uniform vec3 uCam; uniform vec3 uMid; uniform vec3 uTop; uniform float uFog; varying vec3 vW;
+        void main() {
+          vec2 p = vW.xz * 0.45;
+          float v = 0.0;
+          for (int i = 0; i < 4; i++) {
+            p += vec2(sin(p.y * 1.3 + uTime * 0.9), cos(p.x * 1.1 - uTime * 0.8)) * 0.6;
+            p = mat2(0.8, 0.6, -0.6, 0.8) * p * 1.12;
+            v += 1.0 - abs(sin(p.x + uTime * 0.35));
+          }
+          v = pow(v / 4.0, 2.2);
+          float h = distance(uCam.xz, vW.xz);
+          float up = max(0.05, -uCam.y);
+          float win = smoothstep(1.2, 0.95, h / up + (v - 0.5) * 0.25);
+          vec3 sky = mix(vec3(0.78, 0.96, 1.0), vec3(1.0), v * 0.8);
+          vec3 sunPos = uCam + vec3(0.35, 1.0, 0.22) / 1.0 * up;
+          float sun = exp(-dot(vW.xz - sunPos.xz, vW.xz - sunPos.xz) / (0.08 + up * up * 0.06));
+          vec3 under = mix(uMid * 1.2, uTop * 1.1, v * 0.75);
+          vec3 c = mix(under, sky, win) + vec3(1.0, 0.98, 0.9) * sun * 1.4;
+          c = mix(uMid, c, exp(-h * uFog * 0.55));
+          gl_FragColor = vec4(c, 1.0);
+          #include <colorspace_fragment>
+        }`
+    });
+    parts.surface = new THREE.Mesh(new THREE.PlaneGeometry(500, 500).rotateX(-Math.PI / 2), parts.surfaceMat);
+    parts.surface.renderOrder = -5;
+    root.add(parts.surface);
+
+    // 햇살 기둥
+    parts.rayMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: { uTime: { value: 0 }, uStrength: { value: 1 }, uCam: { value: new THREE.Vector3() } },
+      vertexShader: `
+        attribute float aSeed; varying vec2 vUv2; varying float vS; varying float vNear;
+        uniform vec3 uCam;
+        void main(){
+          vUv2 = uv; vS = aSeed;
+          vec4 w = modelMatrix * vec4(position, 1.0);
+          float d = distance(w.xyz, uCam);
+          vNear = smoothstep(1.0, 4.0, d) * exp(-d * 0.045);
+          gl_Position = projectionMatrix * viewMatrix * w;
+        }`,
+      fragmentShader: `
+        uniform float uTime; uniform float uStrength; varying vec2 vUv2; varying float vS; varying float vNear;
+        void main() {
+          float edge = sin(vUv2.x * 3.14159);
+          float pulse = 0.4 + 0.6 * sin(uTime * (0.35 + vS * 0.3) + vS * 30.0);
+          float a = edge * edge * pow(vUv2.y, 1.3) * max(0.0, pulse) * 0.16 * uStrength * vNear;
+          gl_FragColor = vec4(0.85, 0.98, 1.0, a);
+        }`
+    });
+    const rayGeos = [];
+    const lean = Math.atan2(Math.hypot(SUN_DIR.x, SUN_DIR.z), SUN_DIR.y);
+    for (let i = 0; i < 150; i++) {
+      const g = new THREE.PlaneGeometry(0.6 + Math.random() * 2.2, 34);
+      g.translate(0, -17, 0);
+      g.rotateY(Math.random() * Math.PI);
+      g.rotateZ(-lean);
+      g.rotateY(-Math.atan2(SUN_DIR.z, SUN_DIR.x));
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.sqrt(Math.random()) * (AREA.r + 25);
+      g.translate(AREA.x + Math.cos(a) * r, 0, AREA.z + Math.sin(a) * r);
+      g.setAttribute('aSeed', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(Math.random()), 1));
+      rayGeos.push(g);
+    }
+    parts.rays = new THREE.Mesh(mergeGeometries(rayGeos), parts.rayMat);
+    rayGeos.forEach((g) => g.dispose());
+    parts.rays.frustumCulled = false;
+    root.add(parts.rays);
+
+    parts.sun = new THREE.DirectionalLight(0xfff4dc, 2.4);
+    parts.sun.position.copy(SUN_DIR).multiplyScalar(50);
+    parts.hemi = new THREE.HemisphereLight(0xc6f6ff, new THREE.Color(site.sand[0]), 1.1);
+    root.add(parts.sun, parts.hemi);
+
+    parts.motes = createMotes(700);
+    bubbles = createBubbles();
+    root.add(parts.motes, bubbles.pts);
+  }
+
+  function buildCreatures() {
+    creatures = site.creatures.map((place, i) => {
+      const model = CREATURE_BUILDERS[place.id]();
+      model.group.traverse((o) => {
+        if (!o.isMesh) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.forEach((m) => {
+          if (m.isMeshStandardMaterial) patchOceanMaterial(m, shared, o.userData.fx || {});
+        });
+      });
+      model.group.rotation.order = 'YXZ';
+      root.add(model.group);
+      const c = {
+        id: place.id,
+        data: SEA_CREATURES[place.id],
+        place,
+        model,
+        angle: (i * 2.39) % (Math.PI * 2),
+        dir: i % 2 ? 1 : -1,
+        seed: i * 2.7,
+        seen: 0,
+        y: null,
+        center: new THREE.Vector3(place.x, 0, place.z)
+      };
+      if (place.r === 0) {
+        model.group.position.set(place.x, floorY(place.x, place.z) + place.h, place.z);
+        model.group.rotation.y = c.seed;
+      }
+      return c;
+    });
+  }
+
+  function buildScene() {
+    root = new THREE.Group();
+    scene.add(root);
+    parts = {};
+    waterTop.set(site.water.top);
+    waterMid.set(site.water.mid);
+    waterLow.set(site.water.low);
+    buildWater();
+    buildTerrain();
+    buildDecor();
+    buildCreatures();
+  }
+
+  // ---------- HUD ----------
+  function showInfo(title, text) {
+    el.infoTitle.textContent = title;
+    el.infoText.textContent = text;
+  }
+
+  function showCreature(id, isNew = false) {
+    const d = SEA_CREATURES[id];
+    showInfo(`${d.emoji} ${isNew ? '새 친구 발견! ' : ''}${d.name}`, d.desc);
+  }
+
+  function renderBook() {
+    el.book.replaceChildren(
+      ...site.creatures.map(({ id }) => {
+        const d = SEA_CREATURES[id];
+        const ok = found.has(id);
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `ocean-book-item${ok ? ' found' : ''}`;
+        b.textContent = ok ? d.emoji : '?';
+        b.title = ok ? d.name : '아직 못 만난 친구';
+        b.setAttribute('aria-label', b.title);
+        b.addEventListener('click', () => {
+          b.blur();
+          if (found.has(id)) showCreature(id);
+          else showInfo('🔍 아직 못 만난 친구', '🧭 친구 찾기를 누르면 어느 쪽에 있는지 알려줘요!');
+        });
+        return b;
+      })
+    );
+  }
+
+  function updateHud(dt) {
+    hudTimer -= dt;
+    if (hudTimer > 0) return;
+    hudTimer = 0.15;
+    const depth = Math.max(0, -pos.y);
+    el.depth.textContent = `${depth.toFixed(1)} m`;
+    const floorDepth = -floorY(pos.x, pos.z);
+    el.zone.textContent = floorDepth - depth < 2.5 ? '🐚 바닥 근처' : depth < 1.5 ? '🌤️ 수면 바로 아래' : `바닥까지 ${Math.round(floorDepth - depth)}m`;
+    const s = Math.floor(diveTime);
+    const temp = site.temp - depth * 0.06;
+    el.stats.textContent = `🌡️ ${Math.round(temp)}℃ · 👁️ 시야 약 ${site.visibility}m · ⏱️ ${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  function nearestUnfound() {
+    let best = null;
+    let bestD = Infinity;
+    for (const c of creatures) {
+      if (found.has(c.id)) continue;
+      const d = c.model.group.position.distanceTo(pos);
+      if (d < bestD) {
+        bestD = d;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  function aimAt(target) {
+    tmp.copy(target).sub(pos);
+    const horiz = Math.hypot(tmp.x, tmp.z);
+    return { yaw: Math.atan2(-tmp.x, -tmp.z), pitch: THREE.MathUtils.clamp(Math.atan2(tmp.y, horiz), -0.9, 0.9), dist: tmp.length() };
+  }
+
+  function setAutoSwim(on) {
+    autoSwim = on;
+    autoTarget = null;
+    autoRetarget = 0;
+    el.auto.classList.toggle('active', on);
+    el.auto.textContent = on ? '⏸️ 그만 헤엄치기' : '🏊 자동으로 헤엄치기';
+    if (on) showInfo('🏊 자동으로 헤엄쳐요', '아직 못 만난 친구에게 천천히 헤엄쳐 가요. 움직이면 직접 조종으로 바뀌어요.');
+  }
+
+  function findFriend() {
+    const c = nearestUnfound();
+    if (!c) {
+      showInfo('🎉 모두 만났어요!', `${site.shortName}의 친구를 모두 찾았어요! 지구본으로 나가서 다른 바다에도 가 봐요.`);
+      return;
+    }
+    const goal = aimAt(c.model.group.position);
+    turnGoal = { yaw: goal.yaw, pitch: goal.pitch, left: 1.6 };
+    const hint = c.place.y !== undefined && c.place.y > -1 ? ' 위쪽 수면을 봐요!' : '';
+    showInfo('🧭 저쪽에 친구가 있어요', `앞쪽 약 ${Math.max(1, Math.round(goal.dist))}m에 아직 못 만난 친구가 있어요. 천천히 다가가 봐요!${hint}`);
+  }
+
+  el.auto.addEventListener('click', () => {
+    el.auto.blur();
+    if (active) setAutoSwim(!autoSwim);
+  });
+  el.find.addEventListener('click', () => {
+    el.find.blur();
+    if (active) findFriend();
+  });
+
+  // ---------- 들어가기 / 나가기 ----------
+  function enter(siteId) {
+    const next = DIVE_SITES.find((s) => s.id === siteId);
+    if (!next) return false;
+    if (active) exit();
+    site = next;
+    active = true;
+    time = 0;
+    diveTime = 0;
+    breath = 2.5;
+    pos.copy(START);
+    vel.set(0, 0, 0);
+    yaw = site.terrain === 'jeju' ? -0.55 : 0;
+    pitch = -0.22;
+    kick = 0;
+    turnGoal = null;
+    hudTimer = 0;
+    releaseInput();
+    saved = {
+      ambientColor: ambientLight.color.getHex(),
+      ambientIntensity: ambientLight.intensity,
+      fog: scene.fog,
+      rotationOrder: camera.rotation.order,
+      controlsEnabled: controls.enabled,
+      fov: camera.fov,
+      far: camera.far
+    };
+    controls.enabled = false;
+    camera.rotation.order = 'YXZ';
+    camera.fov = 72;
+    camera.far = 600;
+    camera.updateProjectionMatrix();
+    scene.fog = new THREE.FogExp2(site.water.mid, site.water.fog);
+    buildScene();
+    setAutoSwim(false);
+    el.title.textContent = `${site.emoji} ${site.name}`;
+    hud.classList.remove('hidden');
+    renderBook();
+    showInfo(`${site.emoji} ${site.shortName}에 풍덩!`, site.intro);
+    updateCamera(0);
+    updateEnvironment();
+    return true;
+  }
+
+  function exit() {
+    if (!active) return;
+    active = false;
+    releaseInput();
+    scene.remove(root);
+    disposeObject(root);
+    root = null;
+    parts = null;
+    bubbles = null;
+    creatures = [];
+    ambientLight.color.setHex(saved.ambientColor);
+    ambientLight.intensity = saved.ambientIntensity;
+    scene.fog = saved.fog;
+    camera.rotation.order = saved.rotationOrder;
+    camera.fov = saved.fov;
+    camera.far = saved.far;
+    camera.updateProjectionMatrix();
+    controls.enabled = saved.controlsEnabled;
+    hud.classList.add('hidden');
+  }
+
+  function releaseInput() {
+    keysHeld.clear();
+    for (const k of Object.keys(touch)) touch[k] = false;
+    pointer = null;
+  }
+
+  // ---------- 매 프레임 ----------
+  function updateEnvironment() {
+    const depth = Math.max(0, -camera.position.y);
+    const deep = depth / (depth + 22);
+    colTop.copy(waterTop).lerp(waterMid, deep * 0.35);
+    colMid.copy(waterMid).lerp(waterLow, deep * 0.45);
+    colLow.copy(waterLow).multiplyScalar(1 - deep * 0.35);
+    scene.fog.color.copy(colMid);
+    scene.fog.density = site.water.fog * (1 + deep * 0.25);
+    ambientLight.color.copy(colMid);
+    ambientLight.intensity = 0.35;
+    const light = Math.exp(-depth / 24);
+    parts.sun.intensity = 2.1 * light;
+    parts.hemi.intensity = 0.5 + 0.45 * light;
+    shared.uCaustic.value = 0.9;
+    shared.uTime.value = time;
+
+    parts.sky.position.copy(camera.position);
+    parts.surface.position.set(camera.position.x, 0, camera.position.z);
+    parts.surfaceMat.uniforms.uCam.value.copy(camera.position);
+    parts.surfaceMat.uniforms.uTime.value = time;
+    parts.surfaceMat.uniforms.uFog.value = scene.fog.density;
+    parts.rayMat.uniforms.uTime.value = time;
+    parts.rayMat.uniforms.uCam.value.copy(camera.position);
+    parts.rayMat.uniforms.uStrength.value = 0.6 + 0.4 * light;
+
+    const px = canvas.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    const mu = parts.motes.material.uniforms;
+    mu.uCam.value.copy(camera.position);
+    mu.uTime.value = time;
+    mu.uPx.value = px;
+    bubbles.pts.material.uniforms.uPx.value = px;
+  }
+
+  function updateCamera(speedK) {
+    lookDir.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+    right.set(Math.cos(yaw), 0, -Math.sin(yaw));
+    // 오리발 차기에 맞춰 살짝 출렁이고, 물결에 몸이 조금씩 흔들림
+    const bob = Math.sin(kick) * 0.035 * speedK;
+    const surge = Math.sin(time * 0.31) * 0.05;
+    camera.position.copy(pos).addScaledVector(right, surge);
+    camera.position.y += bob + Math.sin(time * 0.5) * 0.03;
+    camera.rotation.set(
+      pitch + Math.sin(kick * 2) * 0.006 * speedK,
+      yaw + Math.sin(time * 0.23) * 0.008,
+      Math.sin(kick) * 0.018 * speedK + Math.sin(time * 0.37) * 0.012
+    );
+    camera.updateMatrixWorld();
+  }
+
+  function updateBubbles(dt) {
+    const { pool, pts } = bubbles;
+    breath -= dt;
+    const exhaling = breath < 0 && breath > -0.75 && pos.y < -1;
+    if (breath < -4.2) breath = 0.4 + Math.random() * 0.4;
+    if (exhaling) {
+      let emit = Math.random() < dt * 30 ? 1 : 0;
+      for (const b of pool) {
+        if (!emit) break;
+        if (b.on) continue;
+        emit--;
+        b.on = true;
+        const side = Math.random() < 0.5 ? -1 : 1;
+        // 레귤레이터 배출구(입 양옆 아래)
+        b.p.copy(pos).addScaledVector(lookDir, 0.12).addScaledVector(right, side * (0.12 + Math.random() * 0.08));
+        b.p.y -= 0.22;
+        b.v = 0.3 + Math.random() * 0.3;
+        b.s = 0.012 + Math.random() * 0.03;
+        b.ph = Math.random() * 6.28;
+        b.side = side;
+      }
+    }
+    const posAttr = pts.geometry.attributes.position;
+    const sizeAttr = pts.geometry.attributes.aSize;
+    pool.forEach((b, i) => {
+      if (b.on) {
+        b.v = Math.min(1.1, b.v + dt * 0.9);
+        b.p.y += b.v * dt;
+        b.p.x += Math.sin(time * 6 + b.ph) * 0.12 * dt + right.x * b.side * 0.08 * dt;
+        b.p.z += Math.cos(time * 5 + b.ph) * 0.12 * dt + right.z * b.side * 0.08 * dt;
+        b.s = Math.min(0.08, b.s + dt * 0.004);
+        if (b.p.y > -0.03) b.on = false;
+      }
+      posAttr.setXYZ(i, b.p.x, b.p.y, b.p.z);
+      sizeAttr.setX(i, b.on ? b.s : 0);
+    });
+    posAttr.needsUpdate = true;
+    sizeAttr.needsUpdate = true;
+  }
+
+  function updateCreatures(dt) {
+    for (const c of creatures) {
+      const g = c.model.group;
+      const pl = c.place;
+      if (pl.r > 0) {
+        if (pl.follow) {
+          c.center.x = THREE.MathUtils.damp(c.center.x, pos.x, 0.6, dt);
+          c.center.z = THREE.MathUtils.damp(c.center.z, pos.z, 0.6, dt);
+        }
+        c.angle += (c.dir * pl.speed * dt) / pl.r;
+        const rr = pl.r * (1 + 0.15 * Math.sin(time * 0.13 + c.seed));
+        const x = c.center.x + Math.cos(c.angle) * rr;
+        const z = c.center.z + Math.sin(c.angle) * rr;
+        const ground = floorY(x, z);
+        const clear = pl.id === 'manta' || pl.id === 'dolphin' ? 1.6 : 0.5;
+        let want;
+        if (pl.follow) want = pos.y + Math.sin(time * 0.6 + c.seed) * 1.5;
+        else if (pl.y !== undefined) want = pl.y + (pl.id === 'otter' ? 0 : Math.sin(time * 0.3 + c.seed) * 0.5);
+        else want = ground + pl.h + Math.sin(time * 0.3 + c.seed) * 0.4;
+        want = THREE.MathUtils.clamp(want, ground + clear, pl.id === 'otter' ? -0.12 : -0.8);
+        c.y = c.y === null ? want : Math.max(ground + clear, THREE.MathUtils.damp(c.y, want, 1.2, dt));
+        g.position.set(x, c.y, z);
+        g.rotation.y = Math.atan2(c.dir * Math.sin(c.angle), -c.dir * Math.cos(c.angle));
+      }
+      c.model.animate(time + c.seed);
+
+      if (!found.has(c.id)) {
+        tmp.copy(g.position).project(camera);
+        const onScreen = tmp.z < 1 && Math.abs(tmp.x) < 0.9 && Math.abs(tmp.y) < 0.9;
+        c.seen = onScreen && g.position.distanceTo(pos) < c.data.see ? c.seen + dt : 0;
+        if (c.seen > 0.6) {
+          found.add(c.id);
+          saveFound();
+          renderBook();
+          showCreature(c.id, true);
+          if (autoSwim) autoTarget = null;
+        }
+      }
+    }
+  }
+
+  function steer(goalYaw, goalPitch, rate, dt) {
+    const k = 1 - Math.exp(-rate * dt);
+    yaw += wrapAngle(goalYaw - yaw) * k;
+    pitch += (goalPitch - pitch) * k;
+  }
+
+  function update(dt) {
+    if (!active) return;
+    time += dt;
+    diveTime += dt;
+    const held = (...codes) => codes.some((c) => keysHeld.has(c));
+    const axis = (a, b) => (a ? 1 : 0) - (b ? 1 : 0);
+    const fwd = axis(held('KeyW', 'ArrowUp') || touch.forward, held('KeyS', 'ArrowDown') || touch.backward);
+    const strafe = axis(held('KeyD', 'ArrowRight') || touch.right, held('KeyA', 'ArrowLeft') || touch.left);
+    const vert = axis(held('Space', 'KeyE') || touch.up, held('KeyC', 'KeyQ') || touch.down);
+    const fast = held('ShiftLeft', 'ShiftRight') ? 2 : 1;
+    const manual = fwd || strafe || vert;
+    if (manual && autoSwim) setAutoSwim(false);
+    if (manual || pointer) turnGoal = null;
+
+    lookDir.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+    right.set(Math.cos(yaw), 0, -Math.sin(yaw));
+    wish.set(0, 0, 0);
+
+    if (autoSwim) {
+      autoRetarget -= dt;
+      if (!autoTarget || autoRetarget < 0) {
+        autoTarget = nearestUnfound();
+        autoRetarget = 2;
+      }
+      let goal;
+      let stop = 2.5;
+      if (autoTarget) {
+        goal = autoTarget.model.group.position;
+        stop = Math.max(2.5, autoTarget.data.see * 0.35);
+      } else {
+        // 모두 만났으면 산호 사이를 천천히 한 바퀴
+        tmp.set(AREA.x + Math.cos(time * 0.03) * 25, 0, AREA.z + Math.sin(time * 0.03) * 25);
+        tmp.y = Math.min(-2, floorY(tmp.x, tmp.z) + 4);
+        goal = tmp.clone();
+        stop = 0;
+      }
+      const aim = aimAt(goal);
+      if (!pointer) steer(aim.yaw, aim.pitch * 0.8, 1.4, dt);
+      const facing = Math.max(0, Math.cos(wrapAngle(aim.yaw - yaw)));
+      if (pointer) wish.set(0, 0, 0);
+      else wish.copy(lookDir).multiplyScalar(THREE.MathUtils.clamp((aim.dist - stop) * 0.5, 0, 1.2) * facing);
+    } else {
+      if (turnGoal) {
+        steer(turnGoal.yaw, turnGoal.pitch, 3, dt);
+        turnGoal.left -= dt;
+        if (turnGoal.left < 0) turnGoal = null;
+      }
+      // 앞뒤·옆은 수평으로만, 위아래는 Q·E 로만 움직임
+      wish.set(-Math.sin(yaw) * fwd + right.x * strafe, 0, -Math.cos(yaw) * fwd + right.z * strafe);
+      if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(SWIM_SPEED * fast);
+      // Q·E(위아래)는 앞뒤 이동과 따로 더해서 함께 눌러도 제 속도로 오르내림
+      wish.y += vert * SWIM_SPEED * fast;
+    }
+
+    // 물속이라 천천히 속도가 붙고 천천히 멈춤
+    const drag = wish.lengthSq() > 0 ? 1.6 : 0.9;
+    vel.x = THREE.MathUtils.damp(vel.x, wish.x, drag, dt);
+    vel.y = THREE.MathUtils.damp(vel.y, wish.y, drag, dt);
+    vel.z = THREE.MathUtils.damp(vel.z, wish.z, drag, dt);
+    pos.addScaledVector(vel, dt);
+
+    const dx = pos.x - AREA.x;
+    const dz = pos.z - AREA.z;
+    const r = Math.hypot(dx, dz);
+    if (r > AREA.r) {
+      pos.x = AREA.x + (dx * AREA.r) / r;
+      pos.z = AREA.z + (dz * AREA.r) / r;
+    }
+    const ground = floorY(pos.x, pos.z) + HEAD_CLEAR;
+    if (pos.y < ground) {
+      pos.y = THREE.MathUtils.damp(pos.y, ground, 10, dt);
+      vel.y = Math.max(0, vel.y);
+    }
+    if (pos.y > SURFACE_Y) {
+      pos.y = SURFACE_Y;
+      vel.y = Math.min(0, vel.y);
+    }
+
+    const speedK = Math.min(1, vel.length() / SWIM_SPEED);
+    kick += dt * (1.2 + speedK * 3.4);
+    updateCamera(speedK);
+    updateEnvironment();
+    updateBubbles(dt);
+    updateCreatures(dt);
+    updateHud(dt);
+  }
+
+  // ---------- 입력 ----------
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!active || pointer) return;
+    pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 };
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!active || !pointer || e.pointerId !== pointer.id) return;
+    const dx = e.clientX - pointer.x;
+    const dy = e.clientY - pointer.y;
+    pointer.x = e.clientX;
+    pointer.y = e.clientY;
+    pointer.moved += Math.abs(dx) + Math.abs(dy);
+    yaw -= dx * 0.004;
+    pitch = THREE.MathUtils.clamp(pitch - dy * 0.004, -1.45, 1.45);
+  });
+  const endPointer = (e) => {
+    if (!pointer || e.pointerId !== pointer.id) return;
+    const tapped = pointer.moved < 8 && e.type === 'pointerup';
+    pointer = null;
+    if (!active) return;
+    if (tapped) pickCreature(e.clientX, e.clientY);
+    else notifyChange();
+  };
+  window.addEventListener('pointerup', endPointer);
+  window.addEventListener('pointercancel', endPointer);
+
+  function pickCreature(x, y) {
+    let best = null;
+    let bestDist = 90;
+    for (const c of creatures) {
+      const p = c.model.group.position;
+      if (p.distanceTo(pos) > 45) continue;
+      tmp.copy(p).project(camera);
+      if (tmp.z > 1) continue;
+      const d = Math.hypot(((tmp.x + 1) / 2) * window.innerWidth - x, ((1 - tmp.y) / 2) * window.innerHeight - y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = c;
+      }
+    }
+    if (!best) return;
+    const isNew = !found.has(best.id);
+    if (isNew) {
+      found.add(best.id);
+      saveFound();
+      renderBook();
+    }
+    showCreature(best.id, isNew);
+  }
+
+  const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyC', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight'];
+  window.addEventListener('keydown', (e) => {
+    if (!active || e.ctrlKey || e.metaKey || e.altKey || !MOVE_KEYS.includes(e.code)) return;
+    if (e.target?.closest?.('input, textarea, select')) return;
+    // 버튼에 초점이 있을 때 스페이스는 버튼을 누르는 키로 남겨 둠
+    if (e.code === 'Space' && e.target?.closest?.('button')) return;
+    e.preventDefault();
+    keysHeld.add(e.code);
+  });
+  window.addEventListener('keyup', (e) => {
+    if (keysHeld.delete(e.code) && active) notifyChange();
+  });
+  window.addEventListener('blur', releaseInput);
+
+  hud.querySelectorAll('[data-move]').forEach((btn) => {
+    const dir = btn.dataset.move;
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (active) touch[dir] = true;
+    });
+    const release = () => {
+      touch[dir] = false;
+    };
+    for (const type of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(type, release);
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
+  });
+
+  function getShareState() {
+    const r = (v, n) => Math.round(v * n) / n;
+    return { id: site.id, pose: [r(pos.x, 10), r(pos.y, 10), r(pos.z, 10), r(wrapAngle(yaw), 1000), r(pitch, 1000)] };
+  }
+
+  function restorePose([x, y, z, ry, rp]) {
+    if (!active) return;
+    const dx = x - AREA.x;
+    const dz = z - AREA.z;
+    const k = Math.min(1, AREA.r / Math.max(1, Math.hypot(dx, dz)));
+    pos.set(AREA.x + dx * k, 0, AREA.z + dz * k);
+    pos.y = THREE.MathUtils.clamp(y, floorY(pos.x, pos.z) + HEAD_CLEAR, SURFACE_Y);
+    yaw = ry;
+    pitch = THREE.MathUtils.clamp(rp, -1.45, 1.45);
+    updateCamera(0);
+    updateEnvironment();
+  }
+
+  return {
+    enter,
+    exit,
+    update,
+    getShareState,
+    restorePose,
+    isActive: () => active
+  };
+}

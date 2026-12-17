@@ -8,6 +8,8 @@ import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERI
 import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=113';
 import { createSpaceEventsController } from './events.js?v=113';
 import { createCityDioramaController } from './city.js?v=113';
+import { createOceanController } from './ocean.js?v=114';
+import { DIVE_SITES } from './data/ocean.js?v=114';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -49,6 +51,8 @@ const state = {
   globeShowWeather: false,
   globeShowLandmarks: false,
   cityMode: false,
+  oceanMode: false,
+  diveMenu: false,
   activeTouristId: null,
   selectedId: null,
   selectedConstellationId: null
@@ -788,6 +792,7 @@ const btnGlobeTyphoon = document.getElementById('btn-globe-typhoon');
 const btnGlobeCurrents = document.getElementById('btn-globe-currents');
 const btnGlobeWeather = document.getElementById('btn-globe-weather');
 const btnGlobeLandmarks = document.getElementById('btn-globe-landmarks');
+const btnGlobeDive = document.getElementById('btn-globe-dive');
 
 const GLOBE_RADIUS = 3.0;
 const GLOBE_TEX_BASE = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/planets/';
@@ -849,6 +854,7 @@ const globeLandmarkEntries = new Map();
 let globeLandmarksBuilt = false;
 const globeLandmarkLoader = new GLTFLoader();
 const cityController = createCityDioramaController({ scene, camera, controls, ambientLight });
+const oceanController = createOceanController({ scene, camera, controls, ambientLight });
 let moonGlobeMat = null;
 let sunGlobeMat = null;
 let planetGlobeMat = null;
@@ -1446,6 +1452,7 @@ function highlightCountryTerritory(countryId) {
 }
 
 function enterEarthGlobeMode(bodyId = 'earth') {
+  closeDiveMenu(false);
   initStandaloneGlobe();
   if (state.earthSkyMode) exitEarthSkyView();
   if (typeof eventsController !== 'undefined' && eventsController.isActive()) {
@@ -1565,6 +1572,7 @@ function enterEarthGlobeMode(bodyId = 'earth') {
     globeRing.visible = false;
   }
 
+  btnGlobeDive?.classList.toggle('hidden', !isEarth);
   if (globeAxisGroup) globeAxisGroup.visible = state.globeShowAxis;
 
   if (isEarth) {
@@ -1618,6 +1626,7 @@ function enterEarthGlobeMode(bodyId = 'earth') {
 function exitEarthGlobeMode() {
   if (!state.earthGlobeMode) return;
   state.earthGlobeMode = false;
+  closeDiveMenu(false);
 
   if (standaloneGlobeRoot) standaloneGlobeRoot.visible = false;
   if (globeCityMarker) globeCityMarker.visible = false;
@@ -1653,6 +1662,9 @@ function exitEarthGlobeMode() {
   }
   if (state.cityMode) {
     exitCityDiorama(false);
+  }
+  if (state.oceanMode) {
+    exitOceanDive(false);
   }
   if (satTileGroup) {
     satTileGroup.visible = false;
@@ -1698,6 +1710,8 @@ function syncPrevButtons() {
   const canPrev =
     state.earthGlobeMode &&
     (state.cityMode ||
+      state.oceanMode ||
+      state.diveMenu ||
       !!state.inspectCountryId ||
       state.globeShowTyphoons ||
       state.globeShowCurrents ||
@@ -1712,6 +1726,15 @@ function syncPrevButtons() {
 
 function goBackOneStep() {
   if (!state.earthGlobeMode) return;
+  if (state.oceanMode) {
+    exitOceanDive(true);
+    scheduleUrlSync();
+    return;
+  }
+  if (state.diveMenu) {
+    closeDiveMenu();
+    return;
+  }
   if (state.cityMode) {
     exitCityDiorama(true);
     return;
@@ -3311,6 +3334,115 @@ function renderCityTimeButtons(landmark) {
   globeLandmarksBarEl.classList.remove('hidden');
 }
 
+// --- 바닷속 탐험 (ocean.js) ---
+// 바닷속 탐험 메뉴: 다른 지구본 도구는 숨기고 바다 고르기와 "지구로 돌아가기"만 남김
+const EARTH_DEFAULT_DESC = () => BODY_LANDMARKS.earth?.intro || '손가락이나 마우스로 지구를 빙글빙글 돌려보고, 나라 핀을 눌러보세요!';
+
+function renderDiveButtons(sites) {
+  if (!globeCitiesEl) return;
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'globe-city-btn ocean-dive-back';
+  back.textContent = '🌍 지구로 돌아가기';
+  back.addEventListener('click', () => closeDiveMenu());
+  globeCitiesEl.replaceChildren(
+    ...sites.map((lm) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'globe-city-btn ocean-dive-btn';
+      b.textContent = `${lm.emoji} ${lm.shortName}`;
+      b.title = lm.name;
+      b.addEventListener('click', () => enterOceanDive(lm.id));
+      return b;
+    }),
+    back
+  );
+  globeCitiesEl.classList.remove('hidden');
+}
+
+// 켜져 있던 태풍·해류·날씨·명소 보기를 끔
+function closeGlobeOverlays() {
+  if (state.globeShowTyphoons) {
+    state.globeShowTyphoons = false;
+    typhoonPaused = false;
+    btnGlobeTyphoon?.classList.remove('active');
+    applyTyphoonState(false);
+  }
+  if (state.globeShowCurrents) {
+    state.globeShowCurrents = false;
+    state.activeCurrentId = null;
+    btnGlobeCurrents?.classList.remove('active');
+    applyOceanCurrentState(false);
+  }
+  if (state.globeShowWeather) {
+    state.globeShowWeather = false;
+    btnGlobeWeather?.classList.remove('active');
+    applyWeatherState(false);
+  }
+  if (state.globeShowLandmarks) {
+    state.globeShowLandmarks = false;
+    btnGlobeLandmarks?.classList.remove('active');
+    applyGlobeLandmarksState(false);
+  }
+}
+
+function openDiveMenu() {
+  closeGlobeOverlays();
+  state.inspectCountryId = null;
+  state.inspectCityName = null;
+  if (globeCityMarker) globeCityMarker.visible = false;
+  clearCountryTerritory();
+  state.diveMenu = true;
+  globePanel?.classList.add('dive-menu');
+  if (globeTitleEl) globeTitleEl.textContent = '🤿 바닷속 탐험';
+  if (globeDescEl) globeDescEl.textContent = '스쿠버 다이버가 되어 햇살 가득한 바닷속을 헤엄쳐 봐요! 어느 바다로 갈까요?';
+  renderDiveButtons(DIVE_SITES);
+  scheduleUrlSync();
+}
+
+function closeDiveMenu(resetText = true) {
+  if (!state.diveMenu) return;
+  state.diveMenu = false;
+  globePanel?.classList.remove('dive-menu');
+  if (globeCitiesEl) {
+    globeCitiesEl.replaceChildren();
+    globeCitiesEl.classList.add('hidden');
+  }
+  if (resetText) {
+    if (globeTitleEl) globeTitleEl.textContent = '🌍 지구 자세히 보기';
+    if (globeDescEl) globeDescEl.textContent = EARTH_DEFAULT_DESC();
+  }
+}
+
+btnGlobeDive?.addEventListener('click', openDiveMenu);
+
+function enterOceanDive(siteId) {
+  if (state.cityMode) exitCityDiorama(false);
+  if (!oceanController.enter(siteId)) return;
+  state.oceanMode = true;
+  if (standaloneGlobeRoot) standaloneGlobeRoot.visible = false;
+  globePanel?.classList.add('hidden');
+  btnShowGlobePanel?.classList.add('hidden');
+}
+
+function exitOceanDive(restoreGlobe = true) {
+  if (!state.oceanMode) return;
+  state.oceanMode = false;
+  const { id } = oceanController.getShareState();
+  oceanController.exit();
+  if (!restoreGlobe || !state.earthGlobeMode) return;
+  closeDiveMenu();
+  if (standaloneGlobeRoot) standaloneGlobeRoot.visible = true;
+  globePanel?.classList.remove('hidden');
+  setGlobePanelCollapsed(false);
+  controls.target.set(0, 0, 0);
+  camera.position.setLength(GLOBE_RADIUS * 2.9);
+  const lm = DIVE_SITES.find((item) => item.id === id);
+  if (lm) focusGlobeLatLon(lm.lat, lm.lon);
+}
+
+document.getElementById('btn-ocean-exit')?.addEventListener('click', goBackOneStep);
+
 function enterCityDiorama(landmark) {
   if (!landmark) return;
   state.cityMode = true;
@@ -4105,7 +4237,12 @@ function buildShareUrl() {
     return Object.is(n, -0) ? 0 : n;
   };
 
-  if (state.cityMode && cityController.isActive() && state.activeTouristId) {
+  if (state.oceanMode && oceanController.isActive()) {
+    const d = oceanController.getShareState();
+    params.set('m', 'o');
+    params.set('id', d.id);
+    params.set('v', d.pose.join('_'));
+  } else if (state.cityMode && cityController.isActive() && state.activeTouristId) {
     params.set('m', 'c');
     params.set('id', state.activeTouristId);
     const tod = cityController.getTimeOfDay();
@@ -4258,10 +4395,17 @@ function applyShareParamsFromUrl() {
 
   const modeRaw = params.get('m') || params.get('mode');
   const mode =
-    modeRaw === 'i' ? 'inspect' : modeRaw === 's' ? 'sky' : modeRaw === 'e' ? 'event' : modeRaw === 'c' ? 'city' : modeRaw;
+    modeRaw === 'i' ? 'inspect' : modeRaw === 's' ? 'sky' : modeRaw === 'e' ? 'event' : modeRaw === 'c' ? 'city' : modeRaw === 'o' ? 'ocean' : modeRaw;
   const selId = params.get('sl') || params.get('sel');
 
-  if (mode === 'city') {
+  if (mode === 'ocean') {
+    enterEarthGlobeMode('earth');
+    enterOceanDive(params.get('id'));
+    const pose = (params.get('v') || '').split('_').map(Number);
+    if (state.oceanMode && pose.length === 5 && pose.every(Number.isFinite)) {
+      oceanController.restorePose(pose);
+    }
+  } else if (mode === 'city') {
     const lmId = params.get('id');
     const lm = TOURIST_LANDMARKS.find((item) => item.id === lmId);
     enterEarthGlobeMode('earth');
@@ -4574,7 +4718,10 @@ function animate() {
   updateAsteroids(dt);
   eventsController.update(dt);
 
-  if (state.cityMode) {
+  if (state.oceanMode) {
+    syncPrevButtons();
+    oceanController.update(dt);
+  } else if (state.cityMode) {
     syncPrevButtons();
     cityController.update(dt);
   } else if (state.earthGlobeMode) {
@@ -4657,7 +4804,8 @@ function animate() {
     hasPrevTarget = true;
   }
 
-  controls.update();
+  // 다이버 시점은 카메라를 직접 움직이므로 OrbitControls 가 덮어쓰지 않게 함
+  if (!state.oceanMode) controls.update();
   renderer.render(scene, camera);
   labelRenderer.render(scene, camera);
 }
