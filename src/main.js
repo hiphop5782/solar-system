@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=124';
-import { CONSTELLATIONS } from './data/constellations.js?v=124';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=124';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=124';
-import { createSpaceEventsController } from './events.js?v=124';
-import { createCityDioramaController } from './city.js?v=124';
+import { CELESTIAL_BODIES } from './data/planets.js?v=125';
+import { CONSTELLATIONS } from './data/constellations.js?v=125';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=125';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=125';
+import { createSpaceEventsController } from './events.js?v=125';
+import { createCityDioramaController } from './city.js?v=125';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -1124,7 +1124,9 @@ function initStandaloneGlobe() {
       if (globeCityMarker) globeCityMarker.visible = false;
       highlightCountryTerritory(c.id);
 
-      if (globeCitiesEl) {
+      const renderCountryInitialView = () => {
+        if (!globeCitiesEl) return;
+        globeDescEl.textContent = `${c.emoji} ${c.name} — ${details ? details.desc : getCountrySkyHint(c)}`;
         globeCitiesEl.innerHTML = '';
         if (details && details.cities && details.cities.length > 0) {
           for (const city of details.cities) {
@@ -1159,23 +1161,69 @@ function initStandaloneGlobe() {
           }
         }
         const countryLandmarks = TOURIST_LANDMARKS.filter((lm) => lm.countryId === c.id);
-        for (const lm of countryLandmarks) {
-          const lBtn = document.createElement('button');
-          lBtn.type = 'button';
-          lBtn.className = 'globe-city-btn';
-          lBtn.style.borderColor = 'rgba(251, 191, 36, 0.72)';
-          lBtn.style.background = 'rgba(251, 191, 36, 0.16)';
-          lBtn.style.color = '#fef3c7';
-          lBtn.textContent = `${lm.emoji} ${lm.name} (3D)`;
-          lBtn.addEventListener('click', () => enterCityDiorama(lm));
-          globeCitiesEl.appendChild(lBtn);
+        if (c.id === 'kr' && countryLandmarks.length > 0) {
+          const lmMenuBtn = document.createElement('button');
+          lmMenuBtn.type = 'button';
+          lmMenuBtn.className = 'globe-city-btn';
+          lmMenuBtn.style.borderColor = 'rgba(251, 191, 36, 0.72)';
+          lmMenuBtn.style.background = 'rgba(251, 191, 36, 0.16)';
+          lmMenuBtn.style.color = '#fef3c7';
+          lmMenuBtn.textContent = '🏛️ 명소 보기';
+          lmMenuBtn.addEventListener('click', () => {
+            globeDescEl.textContent = '🏛️ 대한민국 주요 명소 3D 투어 — 원하는 지역을 누르면 실제 지형·건물 3D 시뮬레이션으로 이동해요!';
+            globeCitiesEl.innerHTML = '';
+            for (const lm of countryLandmarks) {
+              const lBtn = document.createElement('button');
+              lBtn.type = 'button';
+              lBtn.className = 'globe-city-btn';
+              lBtn.style.borderColor = 'rgba(251, 191, 36, 0.72)';
+              lBtn.style.background = 'rgba(251, 191, 36, 0.16)';
+              lBtn.style.color = '#fef3c7';
+              const labelName = lm.id === 'seoul-tower' ? '서울 전역 (남산·광화문·강남·한강)' : lm.name;
+              lBtn.textContent = `${lm.emoji} ${labelName} (3D)`;
+              lBtn.addEventListener('click', () => enterCityDiorama(lm));
+              globeCitiesEl.appendChild(lBtn);
+            }
+            const globeLmBtn = document.createElement('button');
+            globeLmBtn.type = 'button';
+            globeLmBtn.className = 'globe-city-btn';
+            globeLmBtn.textContent = '🌐 세계 명소 핀 보기';
+            globeLmBtn.addEventListener('click', () => {
+              state.globeShowLandmarks = true;
+              btnGlobeLandmarks?.classList.add('active');
+              applyGlobeLandmarksState(true);
+              scheduleUrlSync();
+            });
+            globeCitiesEl.appendChild(globeLmBtn);
+
+            const backCountryBtn = document.createElement('button');
+            backCountryBtn.type = 'button';
+            backCountryBtn.className = 'globe-city-btn';
+            backCountryBtn.textContent = '← 돌아가기';
+            backCountryBtn.addEventListener('click', renderCountryInitialView);
+            globeCitiesEl.appendChild(backCountryBtn);
+          });
+          globeCitiesEl.appendChild(lmMenuBtn);
+        } else {
+          for (const lm of countryLandmarks) {
+            const lBtn = document.createElement('button');
+            lBtn.type = 'button';
+            lBtn.className = 'globe-city-btn';
+            lBtn.style.borderColor = 'rgba(251, 191, 36, 0.72)';
+            lBtn.style.background = 'rgba(251, 191, 36, 0.16)';
+            lBtn.style.color = '#fef3c7';
+            lBtn.textContent = `${lm.emoji} ${lm.name} (3D)`;
+            lBtn.addEventListener('click', () => enterCityDiorama(lm));
+            globeCitiesEl.appendChild(lBtn);
+          }
         }
         if (globeCitiesEl.childElementCount > 0) {
           globeCitiesEl.classList.remove('hidden');
         } else {
           globeCitiesEl.classList.add('hidden');
         }
-      }
+      };
+      renderCountryInitialView();
 
       const pinWorld = new THREE.Vector3();
       dot.getWorldPosition(pinWorld);
@@ -3103,7 +3151,7 @@ function buildGlobeLandmarkMiniatures() {
       pinOrb.position.y = 0.18;
       holder.add(pinStem, pinOrb);
     } else {
-      globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=124`, (gltf) => {
+      globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=125`, (gltf) => {
         const model = gltf.scene;
         const baseHideRe = /^(NamsanHillBase.*|ParkBase|Park|HarborWater|Harbor|LibertyIsland|DesertBase|GardenBase|Piazza|ThamesRiver|Ground|ChampDeMarsPool)$/i;
         const toRemove = [];
@@ -3770,26 +3818,6 @@ function updateSelectedUI(id) {
   } else if (data.parentId && bodyEntries.has(data.parentId)) {
     const parent = bodyEntries.get(data.parentId).data;
     moonsTitle.textContent = `🪐 ${parent.name} 주위를 돌고 있어요`;
-    if (landmark.countryId === 'kr') {
-    const krCities = TOURIST_LANDMARKS.filter((item) => item.countryId === 'kr');
-    for (const krLm of krCities) {
-      const kBtn = document.createElement('button');
-      kBtn.type = 'button';
-      kBtn.className = `globe-city-btn${krLm.id === landmark.id ? ' active' : ''}`;
-      kBtn.style.borderColor = 'rgba(56, 189, 248, 0.55)';
-      kBtn.style.background = krLm.id === landmark.id ? 'rgba(56, 189, 248, 0.30)' : 'rgba(56, 189, 248, 0.12)';
-      kBtn.textContent = `${krLm.emoji} ${krLm.city}`;
-      kBtn.title = krLm.name;
-      kBtn.addEventListener('click', () => {
-        kBtn.blur();
-        if (krLm.id !== landmark.id) {
-          enterCityDiorama(krLm);
-          scheduleUrlSync();
-        }
-      });
-      globeLandmarksBarEl.appendChild(kBtn);
-    }
-  }
 
   const backBtn = document.createElement('button');
     backBtn.className = 'card-moon-btn';
