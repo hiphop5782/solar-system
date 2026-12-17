@@ -568,6 +568,10 @@ body:-webkit-full-screen {
   flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 10px;
+  max-height: 74px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding-right: 4px;
 }
 
 .globe-cities.hidden {
