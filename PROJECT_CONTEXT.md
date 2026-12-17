@@ -60,6 +60,11 @@
    - 잠수 중에는 `animate()`가 `controls.update()`를 건너뜁니다(카메라를 `ocean.js`가 직접 움직임). 나갈 때 장면 전체를 메모리에서 해제합니다. 공유 링크는 `m=o&id=<장소>&v=x_y_z_yaw_pitch` 입니다.
    - 깜깜한 심해(잠수정)는 사용자가 원하는 느낌이 아니라서 뺐습니다. 지형은 실제 측량 자료가 아니라 장소 특징을 흉내 낸 것입니다.
 
+9. **`🏙️ 서울·대한민국 3D 도시 시뮬레이션`** (`src/city.js` & `tools/seoul/`)
+   - N서울타워(`37.55117, 126.98823`, 기준 표고 `37.0m`, 한강 수면 `-26.0m`)를 원점으로 1 unit = 1m 실측 스케일로 구축한 3D 도시 메타버스입니다.
+   - 현재 남산·도심·용산·여의도·홍대·성수·반포·강남·COEX·잠실·상암·서초·광진 등 **서울 34개 스트리밍 청크**(`city-*.glb`, `namsan-*.glb`, `seoul-tower.glb`) + **전국 6대 거점 도시**(`kr-*.glb`) + **이순신/세종대왕 동상 GLB**가 구현되어 있으며, 한국형 13종 512×512 PBR 파사드(1층 상가·한옥·아파트·커튼월 등) 및 야경 점등 매핑이 적용되어 있습니다.
+   - **Claude × Gemini 협업 키트**: 새 서울 구역(노원·도봉·강북·성북·은평·강서 마곡·구로·관악·강동 등)이나 랜드마크 정밀화 작업 시 [tools/seoul/SEOUL_COLLAB.md](tools/seoul/SEOUL_COLLAB.md), [tools/seoul/seoul_coords.json](tools/seoul/seoul_coords.json), [tools/seoul/seoul_arch_lib.py](tools/seoul/seoul_arch_lib.py), [tools/seoul/fix_all_buried_roads.py](tools/seoul/fix_all_buried_roads.py) 를 반드시 기준으로 사용하세요. (`.github/workflows/deploy.yml`은 `index.html`, `styles.css`, `favicon.svg`, `CNAME`, `src/`만 배포하므로 `tools/`는 라이브 배포 용량에 포함되지 않습니다.)
+
 ---
 
 ## 4. 메인 PC에서 이어서 작업하기
