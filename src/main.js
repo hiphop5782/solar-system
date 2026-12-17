@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=122';
-import { CONSTELLATIONS } from './data/constellations.js?v=122';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=122';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=122';
-import { createSpaceEventsController } from './events.js?v=122';
-import { createCityDioramaController } from './city.js?v=122';
+import { CELESTIAL_BODIES } from './data/planets.js?v=124';
+import { CONSTELLATIONS } from './data/constellations.js?v=124';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=124';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=124';
+import { createSpaceEventsController } from './events.js?v=124';
+import { createCityDioramaController } from './city.js?v=124';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -3090,27 +3090,41 @@ function buildGlobeLandmarkMiniatures() {
     labelObj.visible = false;
     holder.add(labelObj);
 
-    globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=122`, (gltf) => {
-      const model = gltf.scene;
-      const baseHideRe = /^(NamsanHillBase.*|ParkBase|Park|HarborWater|Harbor|LibertyIsland|DesertBase|GardenBase|Piazza|ThamesRiver|Ground|ChampDeMarsPool)$/i;
-      const toRemove = [];
-      model.traverse((obj) => {
-        if (baseHideRe.test(obj.name || '')) toRemove.push(obj);
-      });
-      toRemove.forEach((obj) => obj.parent?.remove(obj));
+    if (lm.id.startsWith('kr-')) {
+      const pinStem = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.012, 0.02, 0.16, 8),
+        new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+      );
+      pinStem.position.y = 0.08;
+      const pinOrb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.045, 10, 8),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      pinOrb.position.y = 0.18;
+      holder.add(pinStem, pinOrb);
+    } else {
+      globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=124`, (gltf) => {
+        const model = gltf.scene;
+        const baseHideRe = /^(NamsanHillBase.*|ParkBase|Park|HarborWater|Harbor|LibertyIsland|DesertBase|GardenBase|Piazza|ThamesRiver|Ground|ChampDeMarsPool)$/i;
+        const toRemove = [];
+        model.traverse((obj) => {
+          if (baseHideRe.test(obj.name || '')) toRemove.push(obj);
+        });
+        toRemove.forEach((obj) => obj.parent?.remove(obj));
 
-      const box = new THREE.Box3().setFromObject(model);
-      const size = new THREE.Vector3();
-      box.getSize(size);
-      const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-      const scale = 0.42 / maxDim;
-      model.scale.setScalar(scale);
-      box.setFromObject(model);
-      const center = new THREE.Vector3();
-      box.getCenter(center);
-      model.position.set(-center.x, -box.min.y, -center.z);
-      holder.add(model);
-    });
+        const box = new THREE.Box3().setFromObject(model);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+        const scale = 0.42 / maxDim;
+        model.scale.setScalar(scale);
+        box.setFromObject(model);
+        const center = new THREE.Vector3();
+        box.getCenter(center);
+        model.position.set(-center.x, -box.min.y, -center.z);
+        holder.add(model);
+      });
+    }
 
     globeLandmarkEntries.set(lm.id, { data: lm, holder, labelEl, labelObj });
   }
@@ -3297,6 +3311,27 @@ function renderCityTimeButtons(landmark) {
       cityController.teleportToSpot(spot);
     });
     globeLandmarksBarEl.appendChild(sBtn);
+  }
+
+  if (landmark.countryId === 'kr') {
+    const krCities = TOURIST_LANDMARKS.filter((item) => item.countryId === 'kr');
+    for (const krLm of krCities) {
+      const kBtn = document.createElement('button');
+      kBtn.type = 'button';
+      kBtn.className = `globe-city-btn${krLm.id === landmark.id ? ' active' : ''}`;
+      kBtn.style.borderColor = 'rgba(56, 189, 248, 0.55)';
+      kBtn.style.background = krLm.id === landmark.id ? 'rgba(56, 189, 248, 0.30)' : 'rgba(56, 189, 248, 0.12)';
+      kBtn.textContent = `${krLm.emoji} ${krLm.city}`;
+      kBtn.title = krLm.name;
+      kBtn.addEventListener('click', () => {
+        kBtn.blur();
+        if (krLm.id !== landmark.id) {
+          enterCityDiorama(krLm);
+          scheduleUrlSync();
+        }
+      });
+      globeLandmarksBarEl.appendChild(kBtn);
+    }
   }
 
   const backBtn = document.createElement('button');
@@ -3735,7 +3770,28 @@ function updateSelectedUI(id) {
   } else if (data.parentId && bodyEntries.has(data.parentId)) {
     const parent = bodyEntries.get(data.parentId).data;
     moonsTitle.textContent = `🪐 ${parent.name} 주위를 돌고 있어요`;
-    const backBtn = document.createElement('button');
+    if (landmark.countryId === 'kr') {
+    const krCities = TOURIST_LANDMARKS.filter((item) => item.countryId === 'kr');
+    for (const krLm of krCities) {
+      const kBtn = document.createElement('button');
+      kBtn.type = 'button';
+      kBtn.className = `globe-city-btn${krLm.id === landmark.id ? ' active' : ''}`;
+      kBtn.style.borderColor = 'rgba(56, 189, 248, 0.55)';
+      kBtn.style.background = krLm.id === landmark.id ? 'rgba(56, 189, 248, 0.30)' : 'rgba(56, 189, 248, 0.12)';
+      kBtn.textContent = `${krLm.emoji} ${krLm.city}`;
+      kBtn.title = krLm.name;
+      kBtn.addEventListener('click', () => {
+        kBtn.blur();
+        if (krLm.id !== landmark.id) {
+          enterCityDiorama(krLm);
+          scheduleUrlSync();
+        }
+      });
+      globeLandmarksBarEl.appendChild(kBtn);
+    }
+  }
+
+  const backBtn = document.createElement('button');
     backBtn.className = 'card-moon-btn';
     backBtn.textContent = `↩️ ${parent.emoji} ${parent.name}으로 돌아가기`;
     backBtn.addEventListener('click', () => selectBody(parent.id));

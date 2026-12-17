@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=122';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=124';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -17,7 +17,13 @@ const LANDMARK_REAL_SIZE_M = {
   'london-bigben': 135,
   'peru-machupicchu': 180,
   'rio-christ': 60,
-  'dubai-burj': 828
+  'dubai-burj': 828,
+  'kr-busan-haeundae': 2120,
+  'kr-incheon-songdo': 2120,
+  'kr-suwon-hwaseong': 2120,
+  'kr-gyeongju-historic': 2120,
+  'kr-jeju-seongsan': 2120,
+  'kr-daejeon-expo': 2120
 };
 
 const SEOUL_STREAM_CHUNKS = [
@@ -49,7 +55,14 @@ const SEOUL_STREAM_CHUNKS = [
   { id: 'city-sinsa-apgujeong', cx: 2730, cz: 3050, loadR: 3600 },
   { id: 'city-gangnam-yeoksam', cx: 3400, cz: 5100, loadR: 3400 },
   { id: 'city-coex-samsung', cx: 6100, cz: 3750, loadR: 4000 },
-  { id: 'city-jamsil-lotte', cx: 9550, cz: 3650, loadR: 4300 }
+  { id: 'city-jamsil-lotte', cx: 9550, cz: 3650, loadR: 4300 },
+  // Phase 3 Completion: Changdeokgung·Hyehwa·SangamDMC·Seonyudo·Yeongdeungpo·SeochoArts·Gwangjin
+  { id: 'city-changdeokgung-hyehwa', cx: 1030, cz: -3300, loadR: 3200 },
+  { id: 'city-sangam-dmc', cx: -7900, cz: -450, loadR: 4200 },
+  { id: 'city-mapo-hapjeong-west', cx: -7900, cz: 2850, loadR: 3700 },
+  { id: 'city-yeongdeungpo-guro', cx: -5240, cz: 4900, loadR: 3500 },
+  { id: 'city-seocho-arts', cx: 2200, cz: 7200, loadR: 4200 },
+  { id: 'city-gwangjin-walkerhill', cx: 7100, cz: 100, loadR: 3800 }
 ];
 
 const LANDMARK_EXTRA_CHUNKS = {};
@@ -82,7 +95,31 @@ const CITY_FAST_SPOTS = {
     { id: 'banpo-sevit', label: '🌈 반포 세빛섬·무지개분수', ox: 420, oy: 55, oz: 4340, tx: 650, ty: -12, tz: 4110 },
     { id: 'gangnam', label: '🏙️ 강남역·테헤란로', ox: 3180, oy: 155, oz: 5650, tx: 3475, ty: 45, tz: 5919 },
     { id: 'coex', label: '🌐 삼성·COEX·잠실운동장', ox: 5960, oy: 170, oz: 4120, tx: 6290, ty: 55, tz: 4405 },
-    { id: 'lotte-tower', label: '🗼 잠실 롯데월드타워(555m)', ox: 9320, oy: 340, oz: 5250, tx: 10085, ty: 215, tz: 4305 }
+    { id: 'lotte-tower', label: '🗼 잠실 롯데월드타워(555m)', ox: 9320, oy: 340, oz: 5250, tx: 10085, ty: 215, tz: 4305 },
+    { id: 'changdeok', label: '🏯 창덕궁·종묘·낙산', ox: 80, oy: 85, oz: -2920, tx: 245, ty: 15, tz: -3140 },
+    { id: 'sangam-dmc', label: '⚽ 상암 월드컵·DMC', ox: -7680, oy: 145, oz: -1620, tx: -8030, ty: 25, tz: -1907 },
+    { id: 'times-square', label: '🛍️ 영등포 타임스퀘어', ox: -7250, oy: 115, oz: 3520, tx: -7515, ty: 25, tz: 3793 },
+    { id: 'seocho-arts', label: '🎭 서초 예술의전당', ox: 1760, oy: 95, oz: 7820, tx: 2072, ty: 20, tz: 8090 },
+    { id: 'gwangjin-konkuk', label: '🎡 건대·어린이대공원', ox: 7020, oy: 130, oz: 940, tx: 7270, ty: 35, tz: 1210 }
+  ],
+  'kr-busan-haeundae': [
+    { id: 'marine-city', label: '🏙️ 마린시티·동백섬', ox: -160, oy: 185, oz: 450, tx: -480, ty: 70, tz: -120 },
+    { id: 'gwangan-view', label: '🌉 광안대교 방면', ox: -420, oy: 115, oz: 480, tx: -840, ty: 28, tz: 940 }
+  ],
+  'kr-incheon-songdo': [
+    { id: 'songdo-center', label: '🏙️ 포스코타워·센트럴파크', ox: 80, oy: 190, oz: 440, tx: -420, ty: 75, tz: -120 }
+  ],
+  'kr-suwon-hwaseong': [
+    { id: 'hwaseong-main', label: '🏰 화성행궁·성곽', ox: 260, oy: 90, oz: 280, tx: 0, ty: 10, tz: 0 }
+  ],
+  'kr-gyeongju-historic': [
+    { id: 'cheomseongdae', label: '⛩️ 첨성대·대릉원·월정교', ox: 240, oy: 95, oz: 320, tx: -120, ty: 10, tz: -100 }
+  ],
+  'kr-jeju-seongsan': [
+    { id: 'seongsan-crater', label: '🌋 성산일출봉 분화구', ox: -540, oy: 210, oz: 460, tx: 0, ty: 65, tz: 0 }
+  ],
+  'kr-daejeon-expo': [
+    { id: 'hanbit-expo', label: '🚀 한빛탑·엑스포다리', ox: 280, oy: 115, oz: 360, tx: 0, ty: 35, tz: -120 }
   ]
 };
 
@@ -1515,7 +1552,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=122`,
+      `./src/assets/models/${id}.glb?v=124`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -1559,7 +1596,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=122`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=124`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -1614,11 +1651,12 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     controls.enabled = true;
     camera.rotation.order = 'XYZ';
     const isRealNamsan = currentLandmarkId === 'seoul-tower';
-    const d = isRealNamsan ? 480 : currentLandmarkMeters;
-    controls.target.set(0, isRealNamsan ? 190 : d * 0.28, 0);
-    camera.position.set(d * 0.85, isRealNamsan ? 330 : d * 0.52, d * 1.05);
+    const isKoreaArena = currentLandmarkId.startsWith('kr-');
+    const d = isRealNamsan ? 480 : isKoreaArena ? 680 : currentLandmarkMeters;
+    controls.target.set(0, isRealNamsan ? 190 : isKoreaArena ? 55 : d * 0.28, 0);
+    camera.position.set(d * 0.85, isRealNamsan ? 330 : isKoreaArena ? 240 : d * 0.52, d * 1.05);
     controls.minDistance = 8;
-    controls.maxDistance = Math.max(480, d * 3.2);
+    controls.maxDistance = Math.max(480, currentLandmarkMeters * 3.2);
     controls.maxPolarAngle = Math.PI * 0.48;
     controls.rotateSpeed = 0.75;
     controls.zoomSpeed = 1.0;
@@ -1686,7 +1724,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=122`,
+        `./src/assets/models/${chunk.id}.glb?v=124`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;
@@ -1752,9 +1790,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const seq = ++loadSeq;
 
     const gType = landmark.ground || 'city';
+    const isOceanArena = landmark.id === 'kr-busan-haeundae' || landmark.id === 'kr-jeju-seongsan';
     waterMesh.visible = false;
     groundMesh.material.color.setHex(
-      gType === 'desert' ? 0xd97706 : gType === 'garden' ? 0x15803d : gType === 'mountain' ? 0x166534 : 0x334155
+      isOceanArena ? 0x0c4a6e : gType === 'desert' ? 0xd97706 : gType === 'garden' ? 0x15803d : gType === 'mountain' ? 0x166534 : 0x334155
     );
 
     groundMesh.position.y = landmark.id === 'seoul-tower' ? -48.0 : -0.35;
@@ -1763,7 +1802,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     buildLandmarkModel(landmark.id);
     landmarkGroup.scale.setScalar(currentLandmarkMeters / 10);
     tryLoadGlbLandmark(landmark.id, seq);
-    if (landmark.id === 'seoul-tower') {
+    if (landmark.id === 'seoul-tower' || landmark.id.startsWith('kr-')) {
       clearGroup(buildingsGroup);
       clearGroup(roadsGroup);
       clearGroup(parksGroup);
@@ -1823,11 +1862,11 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     if (seoulTraffic) {
       seoulTraffic.updateVehicles(animTime);
     }
-    if (currentLandmarkId === 'seoul-tower') {
-      updateSeoulChunkStreaming(false);
+    if (currentLandmarkId === 'seoul-tower' || currentLandmarkId.startsWith('kr-')) {
+      if (currentLandmarkId === 'seoul-tower') updateSeoulChunkStreaming(false);
       // Dynamically center sky dome & shadow frustum on camera target across Korea!
       if (skyMesh) skyMesh.position.set(controls.target.x, 0, controls.target.z);
-      if (groundMesh) groundMesh.position.set(controls.target.x, -48.0, controls.target.z);
+      if (groundMesh) groundMesh.position.set(controls.target.x, currentLandmarkId === 'seoul-tower' ? -48.0 : -0.35, controls.target.z);
       if (sunLight && Math.hypot(controls.target.x - sunLight.target.position.x, controls.target.z - sunLight.target.position.z) > 180) {
         sunLight.target.position.set(controls.target.x, 0, controls.target.z);
         if (currentTimeMode === 'day') {
