@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=121';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=122';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -38,7 +38,18 @@ const SEOUL_STREAM_CHUNKS = [
   { id: 'city-hyochang-mapo', cx: -2740, cz: 1390, loadR: 2900 },
   { id: 'city-yongsan-nodeul-hangang', cx: -2740, cz: 3050, loadR: 3000 },
   { id: 'city-yeouido-63-mapo', cx: -4325, cz: 2850, loadR: 3100 },
-  { id: 'city-yeouido-west-assembly', cx: -5975, cz: 2850, loadR: 3100 }
+  { id: 'city-yeouido-west-assembly', cx: -5975, cz: 2850, loadR: 3100 },
+  // Phase 2 Expansion: Gyeongbokgung·Cheongwadae·Hongdae·Seongsu·Banpo·Gangnam·COEX·Jamsil Lotte Tower
+  { id: 'city-gyeongbokgung-bukchon', cx: -1040, cz: -3520, loadR: 3100 },
+  { id: 'city-sinchon-mapo', cx: -2990, cz: -560, loadR: 3300 },
+  { id: 'city-hongdae-yeonnam', cx: -5200, cz: -560, loadR: 3300 },
+  { id: 'city-wangsimni-oksu', cx: 1560, cz: 710, loadR: 3100 },
+  { id: 'city-seongsu-forest', cx: 3730, cz: 710, loadR: 3500 },
+  { id: 'city-banpo-sevit', cx: 1000, cz: 5100, loadR: 3300 },
+  { id: 'city-sinsa-apgujeong', cx: 2730, cz: 3050, loadR: 3600 },
+  { id: 'city-gangnam-yeoksam', cx: 3400, cz: 5100, loadR: 3400 },
+  { id: 'city-coex-samsung', cx: 6100, cz: 3750, loadR: 4000 },
+  { id: 'city-jamsil-lotte', cx: 9550, cz: 3650, loadR: 4300 }
 ];
 
 const LANDMARK_EXTRA_CHUNKS = {};
@@ -63,7 +74,15 @@ const CITY_FAST_SPOTS = {
     { id: 'nodeul', label: '🌉 한강·노들섬', ox: -2320, oy: 65, oz: 3320, tx: -2630, ty: -4, tz: 3720 },
     { id: 'yeouido-63', label: '🏙️ 여의도·63빌딩', ox: -3860, oy: 135, oz: 3160, tx: -4237, ty: 52, tz: 3490 },
     { id: 'yeouido-parc1', label: '🏬 여의도·더현대·파크원', ox: -4800, oy: 205, oz: 2340, tx: -5350, ty: 88, tz: 2770 },
-    { id: 'assembly', label: '🏛️ 국회의사당·서강대교', ox: -6200, oy: 80, oz: 1860, tx: -6523, ty: 10, tz: 2155 }
+    { id: 'assembly', label: '🏛️ 국회의사당·서강대교', ox: -6200, oy: 80, oz: 1860, tx: -6523, ty: 10, tz: 2155 },
+    { id: 'gyeongbokgung', label: '🏯 경복궁·경회루', ox: -845, oy: 75, oz: -2920, tx: -1025, ty: 10, tz: -3070 },
+    { id: 'cheongwadae', label: '🏛️ 청와대·북촌', ox: -1010, oy: 120, oz: -3780, tx: -1185, ty: 45, tz: -3944 },
+    { id: 'hongdae', label: '🎸 홍대·연남·경의선숲', ox: -5450, oy: 85, oz: -520, tx: -5625, ty: 6, tz: -705 },
+    { id: 'seongsu', label: '🌲 성수·서울숲', ox: 3920, oy: 130, oz: 540, tx: 4180, ty: 40, tz: 780 },
+    { id: 'banpo-sevit', label: '🌈 반포 세빛섬·무지개분수', ox: 420, oy: 55, oz: 4340, tx: 650, ty: -12, tz: 4110 },
+    { id: 'gangnam', label: '🏙️ 강남역·테헤란로', ox: 3180, oy: 155, oz: 5650, tx: 3475, ty: 45, tz: 5919 },
+    { id: 'coex', label: '🌐 삼성·COEX·잠실운동장', ox: 5960, oy: 170, oz: 4120, tx: 6290, ty: 55, tz: 4405 },
+    { id: 'lotte-tower', label: '🗼 잠실 롯데월드타워(555m)', ox: 9320, oy: 340, oz: 5250, tx: 10085, ty: 215, tz: 4305 }
   ]
 };
 
@@ -1496,7 +1515,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=121`,
+      `./src/assets/models/${id}.glb?v=122`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -1540,7 +1559,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=121`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=122`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -1667,7 +1686,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=121`,
+        `./src/assets/models/${chunk.id}.glb?v=122`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;
@@ -1697,13 +1716,13 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       );
     }
 
-    // 2. LRU Evict distant chunks (> 4600m) when > 12 extra chunks are loaded to keep memory light across Korea
+    // 2. LRU Evict distant chunks (> 5800m) when > 14 extra chunks are loaded
     const loadedEntries = [...seoulStreamMap.entries()].filter(([, v]) => v.status === 'loaded');
-    if (loadedEntries.length > 12) {
+    if (loadedEntries.length > 14) {
       loadedEntries.sort((a, b) => b[1].dist - a[1].dist);
       for (const [cid, entry] of loadedEntries) {
-        if (loadedEntries.length <= 11) break;
-        if (entry.dist > 4500) {
+        if (loadedEntries.length <= 12) break;
+        if (entry.dist > 5800) {
           landmarkGroup.remove(entry.group);
           disposeObjTree(entry.group);
           seoulStreamMap.delete(cid);
