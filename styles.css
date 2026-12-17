@@ -1394,3 +1394,253 @@ body:-webkit-full-screen {
     transform: translateY(calc(100% + 120px));
   }
 }
+
+/* 바닷속 탐험 메뉴: 다른 지구본 도구 숨김 */
+#globe-panel.dive-menu .constellation-buttons,
+#globe-panel.dive-menu #globe-typhoons,
+#globe-panel.dive-menu #globe-typhoon-stages,
+#globe-panel.dive-menu #globe-currents,
+#globe-panel.dive-menu #globe-weather,
+#globe-panel.dive-menu #globe-landmarks-bar,
+#globe-panel.dive-menu #btn-globe-prev,
+#globe-panel.dive-menu #btn-exit-globe {
+  display: none;
+}
+
+.globe-city-btn.ocean-dive-back {
+  border-color: rgba(165, 243, 252, 0.6);
+  background: rgba(14, 116, 144, 0.35);
+}
+
+/* Ocean Dive HUD (다이버 1인칭) */
+.ocean-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 28;
+  pointer-events: none;
+}
+
+/* 다이빙 마스크 테두리 */
+.ocean-mask {
+  position: absolute;
+  inset: -2px;
+  border-radius: 9% / 14%;
+  box-shadow:
+    inset 0 0 0 3px rgba(2, 18, 28, 0.55),
+    inset 0 0 90px 30px rgba(1, 20, 32, 0.55),
+    inset 0 -40px 120px -20px rgba(1, 14, 24, 0.5);
+  background: radial-gradient(ellipse at 50% 18%, rgba(255, 255, 255, 0.06), transparent 45%);
+}
+
+.ocean-hud.hidden {
+  display: none;
+}
+
+.ocean-readout {
+  position: absolute;
+}
+
+.ocean-readout,
+.ocean-card {
+  background: rgba(3, 40, 60, 0.6);
+  border: 1px solid rgba(165, 243, 252, 0.3);
+  border-radius: 18px;
+  backdrop-filter: blur(10px);
+  color: var(--text-main);
+}
+
+.ocean-readout {
+  top: calc(var(--hud-bottom, 84px) + 8px);
+  left: 16px;
+  padding: 10px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ocean-site,
+.ocean-stats {
+  font-size: 13px;
+  color: #bfe6fb;
+}
+
+.ocean-keys {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #a5f3fc;
+  opacity: 0.85;
+}
+
+/* 키보드가 없는 터치 기기에서는 숨김 */
+@media (hover: none) {
+  .ocean-keys {
+    display: none;
+  }
+}
+
+.ocean-depth-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-family: 'Jua', sans-serif;
+  font-size: 16px;
+}
+
+#ocean-depth {
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1.1;
+  min-width: 4.2em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ocean-bottom {
+  position: absolute;
+  inset: auto 16px 16px;
+  display: grid;
+  grid-template: 'move card dive' auto / 1fr minmax(0, 540px) 1fr;
+  gap: 12px;
+  align-items: end;
+}
+
+.ocean-card {
+  grid-area: card;
+  box-sizing: border-box;
+  padding: 12px 16px;
+  pointer-events: auto;
+}
+
+#ocean-info-title {
+  font-family: 'Jua', sans-serif;
+  font-weight: 400;
+  font-size: 18px;
+  color: var(--accent);
+}
+
+#ocean-info-text {
+  margin: 2px 0 10px;
+  font-size: 15px;
+  line-height: 1.5;
+  min-height: 3em;
+  word-break: keep-all;
+}
+
+.ocean-book,
+.ocean-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ocean-book {
+  margin-bottom: 10px;
+}
+
+.ocean-book-item {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px dashed rgba(191, 230, 251, 0.5);
+  background: rgba(255, 255, 255, 0.05);
+  color: #bfe6fb;
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.ocean-book-item.found {
+  border: 1px solid var(--accent);
+  background: rgba(255, 209, 102, 0.18);
+  font-size: 20px;
+}
+
+.ocean-hud button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ocean-pad {
+  grid-area: move;
+  justify-self: start;
+  display: grid;
+  grid-template-columns: repeat(3, 48px);
+  grid-auto-rows: 48px;
+  gap: 4px;
+  pointer-events: auto;
+}
+
+.ocean-pad.vertical {
+  grid-area: dive;
+  justify-self: end;
+  grid-template-columns: auto;
+}
+
+.ocean-pad button {
+  border: 1px solid rgba(125, 211, 252, 0.45);
+  border-radius: 14px;
+  background: rgba(4, 22, 44, 0.66);
+  color: var(--text-main);
+  font-family: 'Jua', sans-serif;
+  font-size: 16px;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+}
+
+.ocean-pad.vertical button {
+  padding: 0 16px;
+}
+
+.ocean-pad button:active {
+  background: rgba(56, 189, 248, 0.45);
+}
+
+.ocean-pad [data-move='forward'] { grid-column: 2; }
+.ocean-pad [data-move='left'] { grid-column: 1; grid-row: 2; }
+.ocean-pad [data-move='backward'] { grid-column: 2; grid-row: 2; }
+.ocean-pad [data-move='right'] { grid-column: 3; grid-row: 2; }
+
+@media (max-width: 920px) {
+  .ocean-bottom {
+    grid-template: 'move dive' auto 'card card' auto / 1fr 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  /* 좁은 화면에서는 제목이 눌리므로 잠수 중에 숨김 */
+  body:has(.ocean-hud:not(.hidden)) .brand {
+    display: none;
+  }
+
+  .ocean-readout {
+    left: 8px;
+    padding: 8px 12px;
+    max-width: 190px;
+  }
+
+  #ocean-depth {
+    font-size: 26px;
+  }
+
+  .ocean-depth-row {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .ocean-bottom {
+    inset: auto 8px 8px;
+  }
+
+  .ocean-card {
+    padding: 10px 12px;
+  }
+
+  .ocean-book {
+    gap: 4px;
+  }
+
+  .ocean-book-item {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+  }
+}
