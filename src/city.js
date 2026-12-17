@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=131';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=132';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -206,15 +206,11 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function createNightWindowEmissiveMap(matName, templateMap) {
     const flipY = templateMap ? !!templateMap.flipY : false;
-    const cacheKey = `${matName}:${flipY ? 1 : 0}`;
+    const cacheKey = `${matName}:v2:${flipY ? 1 : 0}`;
     if (nightWindowMapCache.has(cacheKey)) return nightWindowMapCache.get(cacheKey);
 
-    const w = 256;
-    const h = 256;
-    const cols = 4;
-    const rows = 4;
-    const cellW = w / cols;
-    const cellH = h / rows;
+    const w = 512;
+    const h = 512;
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
@@ -222,71 +218,112 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, w, h);
 
-    // Deterministic seed per material type so tower facades look varied & authentic
-    const seed =
-      matName === 'CityBuildingCyan' ? 11
-        : matName === 'CityBuildingObsidian' ? 23
-          : matName === 'CityBuildingCopper' ? 37
-            : matName === 'CityBuildingStone' ? 53
-              : matName === 'CityBuildingApt' ? 71
-                : 89;
+    if (matName === 'CityBuildingRetailGround') {
+      // Glowing 1st-floor retail shop windows & Korean store signboard strips
+      const cols = 4;
+      const cellW = w / cols;
+      for (let col = 0; col < cols; col++) {
+        const g = ctx.createLinearGradient(0, 170, 0, 480);
+        g.addColorStop(0, '#fff7ed');
+        g.addColorStop(1, '#fbbf24');
+        ctx.fillStyle = g;
+        ctx.fillRect(col * cellW + 10, 175, cellW - 20, 300);
+        ctx.fillStyle = '#000000';
+        for (let mx = col * cellW + 38; mx < (col + 1) * cellW - 12; mx += 38) {
+          ctx.fillRect(mx, 175, 4, 300);
+        }
+        // Bright colored upper signboard light
+        ctx.fillStyle = col % 2 === 0 ? '#bae6fd' : '#fde68a';
+        ctx.fillRect(col * cellW + 16, 72, cellW - 32, 74);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = templateMap ? templateMap.wrapS : THREE.RepeatWrapping;
+      tex.wrapT = templateMap ? templateMap.wrapT : THREE.RepeatWrapping;
+      tex.flipY = flipY;
+      tex.needsUpdate = true;
+      nightWindowMapCache.set(cacheKey, tex);
+      return tex;
+    }
 
-    const isOffice =
-      matName === 'CityBuildingCyan' || matName === 'CityBuildingObsidian' || matName === 'CityBuildingCopper';
+    if (matName === 'CityBuildingHanok') {
+      const cols = 4;
+      const rows = 2;
+      const cw = w / cols;
+      const ch = h / rows;
+      for (let r = 0; r < rows; r++) {
+        for (let col = 0; col < cols; col++) {
+          if ((r + col) % 2 === 0) {
+            ctx.fillStyle = '#fed7aa';
+            ctx.fillRect(col * cw + 28, r * ch + 46, cw - 56, ch - 92);
+          }
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = templateMap ? templateMap.wrapS : THREE.RepeatWrapping;
+      tex.wrapT = templateMap ? templateMap.wrapT : THREE.RepeatWrapping;
+      tex.flipY = flipY;
+      tex.needsUpdate = true;
+      nightWindowMapCache.set(cacheKey, tex);
+      return tex;
+    }
+
     const isApt = matName === 'CityBuildingApt';
+    const isBrick = matName === 'CityBuildingBrick';
+    const isStone = matName === 'CityBuildingStone';
+    const isSandstone = matName === 'CityBuildingSandstone';
+    const cols = isApt ? 4 : isBrick ? 6 : isSandstone ? 6 : 8;
+    const rows = isBrick ? 4 : isStone ? 6 : 8;
+    const cellW = w / cols;
+    const cellH = h / rows;
 
+    let seed = 11;
+    for (let i = 0; i < matName.length; i++) seed = (seed * 31 + matName.charCodeAt(i)) % 997;
+
+    const isOffice = !isApt && !isBrick;
     for (let row = 0; row < rows; row++) {
-      // Whole-floor office band modulation for realistic skyscraper silhouettes
-      const floorLitRatio = isOffice ? ((row + seed) % 3 === 0 ? 0.85 : 0.56) : 0.52;
+      const floorLitRatio = isOffice ? ((row + seed) % 3 === 0 ? 0.72 : 0.42) : 0.38;
       for (let col = 0; col < cols; col++) {
         const hash = Math.abs(Math.sin((row + 1) * 19.31 + (col + 1) * 47.17 + seed * 13.7)) % 1.0;
         if (hash > floorLitRatio) continue;
 
         const toneHash = Math.abs(Math.cos((row + 3) * 31.7 + (col + 2) * 17.3 + seed)) % 1.0;
-        let topCol;
-        let botCol;
-        if (isApt) {
-          // Warm residential apartment window glow
-          if (toneHash < 0.45) {
-            topCol = '#fde047';
-            botCol = '#f59e0b';
-          } else if (toneHash < 0.8) {
-            topCol = '#fef08a';
-            botCol = '#fde68a';
-          } else {
-            topCol = '#fed7aa';
-            botCol = '#fb923c';
-          }
-        } else if (isOffice) {
-          // Crisp commercial skyscraper blend of warm gold, bright office white & cool cyan LEDs
-          if (toneHash < 0.36) {
+        let topCol = '#fef3c7';
+        let botCol = '#fde047';
+        if (isApt || isBrick) {
+          topCol = toneHash < 0.5 ? '#fde68a' : '#fed7aa';
+          botCol = toneHash < 0.5 ? '#f59e0b' : '#fb923c';
+        } else {
+          if (toneHash < 0.42) {
+            topCol = '#f8fafc';
+            botCol = '#e2e8f0';
+          } else if (toneHash < 0.72) {
             topCol = '#fef3c7';
-            botCol = '#fde047';
-          } else if (toneHash < 0.68) {
-            topCol = '#fffbeb';
             botCol = '#fde68a';
           } else {
             topCol = '#e0f2fe';
             botCol = '#7dd3fc';
           }
-        } else {
-          topCol = toneHash < 0.6 ? '#fde68a' : '#fef3c7';
-          botCol = toneHash < 0.6 ? '#f59e0b' : '#fde047';
         }
 
-        const x0 = col * cellW + 6;
-        const y0 = row * cellH + 8;
-        const winW = cellW - 12;
-        const winH = cellH - 16;
+        const padX = isApt ? 16 : isBrick ? 18 : isStone ? 10 : 5;
+        const padTop = isApt ? 8 : isBrick ? 26 : 14;
+        const padBot = isApt ? 24 : isBrick ? 26 : 8;
+        const x0 = col * cellW + padX;
+        const y0 = row * cellH + padTop;
+        const winW = cellW - padX * 2;
+        const winH = Math.max(8, cellH - padTop - padBot);
+
         const grad = ctx.createLinearGradient(0, y0, 0, y0 + winH);
         grad.addColorStop(0, topCol);
         grad.addColorStop(1, botCol);
         ctx.fillStyle = grad;
         ctx.fillRect(x0, y0, winW, winH);
-
-        // Preserve dark center window mullion matching seoul_arch_lib.py
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(col * cellW + cellW * 0.5 - 1.5, y0, 3, winH);
+        if (cellW >= 48) {
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(col * cellW + cellW * 0.5 - 1.2, y0, 2.4, winH);
+        }
       }
     }
 
@@ -1467,11 +1504,15 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         } else if (mn === 'HanjiWhite') {
           m.emissive.setHex(isNight ? 0xfbbf24 : 0x000000);
           m.emissiveIntensity = isNight ? 0.42 : 0;
-        } else if (mn.startsWith('CityBuilding') && mn !== 'CityBuildingRoof') {
+        } else if (mn.startsWith('CityBuilding') && mn !== 'CityBuildingRoof' && mn !== 'CityBuildingHanokRoof') {
           if (isNight) {
             m.emissive.setHex(0xffffff);
             m.emissiveMap = createNightWindowEmissiveMap(mn, m.map);
-            m.emissiveIntensity = mn === 'CityBuildingObsidian' ? 2.1 : mn === 'CityBuildingCyan' ? 1.85 : 1.65;
+            m.emissiveIntensity =
+              mn === 'CityBuildingObsidian' ? 1.85
+                : mn === 'CityBuildingRetailGround' ? 1.95
+                  : mn === 'CityBuildingHanok' ? 1.05
+                    : 1.55;
           } else {
             m.emissive.setHex(0x000000);
             m.emissiveMap = null;
@@ -1556,7 +1597,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=131`,
+      `./src/assets/models/${id}.glb?v=132`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -1600,7 +1641,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=131`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=132`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -1728,7 +1769,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=131`,
+        `./src/assets/models/${chunk.id}.glb?v=132`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;
