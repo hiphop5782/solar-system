@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=127';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=128';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -30,9 +30,11 @@ const SEOUL_STREAM_CHUNKS = [
   // Core Downtown & Namsan (cx, cz in Blender (x, -y) coords, loadR in meters)
   { id: 'namsan-west-baekbeom', cx: -1260, cz: 0, loadR: 2900 },
   { id: 'namsan-seoul-station', cx: -1260, cz: 0, loadR: 2900 },
+  { id: 'namsan-east-jangchung', cx: 750, cz: 0, loadR: 2900 },
   { id: 'city-sungnyemun-seosomun', cx: -1260, cz: -980, loadR: 2900 },
   { id: 'city-seoul-cityhall', cx: -1260, cz: -1580, loadR: 2900 },
   { id: 'city-gwanghwamun', cx: -1260, cz: -2400, loadR: 2900 },
+  { id: 'city-anguk-bukchon', cx: -420, cz: -2760, loadR: 2900 },
   { id: 'city-chungmuro-myeongdong', cx: 110, cz: -1330, loadR: 2900 },
   { id: 'city-euljiro-jongno', cx: 110, cz: -2290, loadR: 2900 },
   { id: 'city-dongdaemun', cx: 1560, cz: -1580, loadR: 2900 },
@@ -1554,7 +1556,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=127`,
+      `./src/assets/models/${id}.glb?v=128`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -1598,7 +1600,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=127`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=128`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -1726,7 +1728,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=127`,
+        `./src/assets/models/${chunk.id}.glb?v=128`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;
