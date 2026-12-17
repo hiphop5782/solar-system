@@ -186,6 +186,10 @@ body:-webkit-full-screen {
   color: #161822;
 }
 
+.pill-btn.hidden {
+  display: none;
+}
+
 /* Events Dropdown */
 .dropdown-wrap {
   position: relative;
@@ -842,6 +846,10 @@ body:-webkit-full-screen {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.constellation-buttons.hidden {
+  display: none;
 }
 
 .constellation-btn {
