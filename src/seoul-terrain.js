@@ -315,12 +315,17 @@ export function createSeoulBackdrop() {
     },
     // 청크의 지형(이름에 Terrain) 직사각형을 받아 그 자리는 숨김
     addChunk(id, model) {
+      model.updateMatrixWorld(true);
+      const modelInv = model.matrixWorld.clone().invert();
       let found = false;
       const box = new THREE.Box3();
       model.traverse((o) => {
         if (!o.isMesh || !/Terrain/.test(o.name)) return;
         o.geometry.computeBoundingBox();
-        const bb = o.geometry.boundingBox;
+        // geometry-local → model-local 좌표계로 변환 (청크에 회전·스케일 있어도 정확)
+        const relMat = modelInv.clone().multiply(o.matrixWorld);
+        const bb = o.geometry.boundingBox.clone();
+        bb.applyMatrix4(relMat);
         if (!found) box.copy(bb);
         else box.union(bb);
         found = true;
