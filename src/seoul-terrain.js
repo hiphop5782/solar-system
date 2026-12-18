@@ -1,6 +1,8 @@
 // 서울 바탕 지형: 실제 고도(30m)와 OSM 물·숲·큰길로 서울 분지 42×34km 를 한 장으로 깖.
 // 청크(GLB)가 올라온 자리는 아래로 숨기고, 그 밖의 산·한강·시가지를 채워 어디서 봐도 지평선이 이어지게 함.
 // 좌표는 청크와 같음: 모델 로컬 x=동쪽, y=해발-37m, z=-북쪽.
+// 조명·안개·톤매핑은 청크와 같은 MeshStandardMaterial 을 그대로 써서 경계에서 밝기가 튀지 않게 함.
+// 청크 가장자리 450m 안쪽은 높이와 땅색을 청크 땅에 맞춰 서서히 이어 붙임(이음새 다듬기).
 import * as THREE from 'three';
 
 const BASE = './src/assets/terrain/';
@@ -8,6 +10,9 @@ const VERTEX_STEP = 3; // 높이 격자 3칸(90m)마다 꼭짓점
 const MAX_RECTS = 48;
 const HIDE_DEPTH = 45; // 청크 안쪽 꼭짓점을 이만큼 내림
 const DISCARD_INSET = 110; // 청크 가장자리에서 이만큼 안쪽부터는 아예 안 그림
+const SEAM_EDGE = 150; // 청크 땅에서 가장자리 이만큼 안쪽 꼭짓점을 이음새 기준으로 씀
+const SEAM_BAND = 450; // 바탕 지형이 청크 땅에 맞춰지는 폭
+const SEAM_BUCKET = 150;
 
 async function loadBitmap(url) {
   const res = await fetch(url);
@@ -25,46 +30,44 @@ function bitmapPixels(bmp) {
   return ctx.getImageData(0, 0, bmp.width, bmp.height).data;
 }
 
-const vertexShader = /* glsl */ `
+const smooth = (a, b, x) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+const VERT_HEAD = /* glsl */ `
   uniform vec4 uRects[${MAX_RECTS}];
   uniform int uRectCount;
   uniform float uHide;
   varying vec3 vLocal;
-  varying vec3 vWorld;
-  void main() {
-    vec3 p = position;
-    for (int i = 0; i < ${MAX_RECTS}; i++) {
-      if (i >= uRectCount) break;
-      vec4 r = uRects[i];
-      if (p.x > r.x && p.x < r.z && p.z > r.y && p.z < r.w) { p.y -= uHide; break; }
-    }
-    vLocal = p;
-    vec4 w = modelMatrix * vec4(p, 1.0);
-    vWorld = w.xyz;
-    gl_Position = projectionMatrix * viewMatrix * w;
-  }
+  varying vec3 vWorldPos;
 `;
 
-const fragmentShader = /* glsl */ `
-  precision highp float;
+const VERT_BODY = /* glsl */ `
+  #include <begin_vertex>
+  for (int i = 0; i < ${MAX_RECTS}; i++) {
+    if (i >= uRectCount) break;
+    vec4 r = uRects[i];
+    if (transformed.x > r.x && transformed.x < r.z && transformed.z > r.y && transformed.z < r.w) { transformed.y -= uHide; break; }
+  }
+  vLocal = transformed;
+  vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+`;
+
+const FRAG_HEAD = /* glsl */ `
   uniform sampler2D uHeight;
   uniform sampler2D uCover;
+  uniform sampler2D uSeam;
+  uniform vec4 uSeamGrid;    // 격자 간격(m), 가로 수, 세로 수
   uniform vec4 uBounds;      // xMin, yMin(북쪽 좌표 최소), xMax, yMax
   uniform vec2 uHeightTexel;
   uniform float uCell;
-  uniform float uBaseElev;
   uniform vec4 uRects[${MAX_RECTS}];
   uniform int uRectCount;
   uniform float uInset;
-  uniform vec3 uSunDir;
-  uniform vec3 uSunColor;
-  uniform vec3 uSkyColor;
-  uniform vec3 uGroundColor;
-  uniform vec3 uHazeColor;
-  uniform float uHazeDensity;
   uniform float uNight;
   varying vec3 vLocal;
-  varying vec3 vWorld;
+  varying vec3 vWorldPos;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float noise(vec2 p) {
@@ -73,13 +76,21 @@ const fragmentShader = /* glsl */ `
     return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
   }
   float H(vec2 uv) { return texture2D(uHeight, uv).r; }
+`;
 
-  void main() {
-    for (int i = 0; i < ${MAX_RECTS}; i++) {
-      if (i >= uRectCount) break;
-      vec4 r = uRects[i];
-      if (vLocal.x > r.x + uInset && vLocal.x < r.z - uInset && vLocal.z > r.y + uInset && vLocal.z < r.w - uInset) discard;
-    }
+// main 맨 앞에서 땅 표면 값(sAlbedo, sNormalW, sRough, sGlow)을 계산
+const FRAG_SURFACE = /* glsl */ `
+  for (int i = 0; i < ${MAX_RECTS}; i++) {
+    if (i >= uRectCount) break;
+    vec4 r = uRects[i];
+    if (vLocal.x > r.x + uInset && vLocal.x < r.z - uInset && vLocal.z > r.y + uInset && vLocal.z < r.w - uInset) discard;
+  }
+  vec3 sAlbedo;
+  vec3 sNormalW;
+  float sRough;
+  float sMetal;
+  vec3 sGlow;
+  {
     float bx = vLocal.x;
     float by = -vLocal.z;
     vec2 uv = vec2((bx - uBounds.x) / (uBounds.z - uBounds.x), (uBounds.w - by) / (uBounds.w - uBounds.y));
@@ -89,10 +100,10 @@ const fragmentShader = /* glsl */ `
     float hl = H(uv - vec2(uHeightTexel.x, 0.0));
     float hr = H(uv + vec2(uHeightTexel.x, 0.0));
     float hu = H(uv - vec2(0.0, uHeightTexel.y));
-    float hd = H(uv + vec2(0.0, uHeightTexel.y));
-    vec3 n = normalize(vec3(-(hr - hl) / (2.0 * uCell), 1.0, -(hd - hu) / (2.0 * uCell)));
+    float hdn = H(uv + vec2(0.0, uHeightTexel.y));
+    sNormalW = normalize(vec3(-(hr - hl) / (2.0 * uCell), 1.0, -(hdn - hu) / (2.0 * uCell)));
     float asl = H(uv);
-    float slope = 1.0 - n.y;
+    float slope = 1.0 - sNormalW.y;
 
     vec3 cover = texture2D(uCover, uv).rgb;
     float water = smoothstep(0.35, 0.65, cover.g);
@@ -104,7 +115,7 @@ const fragmentShader = /* glsl */ `
     float rock = smoothstep(280.0, 420.0, asl) * smoothstep(0.35, 0.6, slope);
     float road = smoothstep(0.25, 0.7, cover.b) * (1.0 - water);
 
-    float dist = length(vWorld - cameraPosition);
+    float dist = length(vWorldPos - cameraPosition);
     float detail = 1.0 - smoothstep(1500.0, 6000.0, dist);
 
     // 시가지: 휘어진 큰 블록(골목) 안에 크기 다른 필지·지붕 (멀어지면 평균색으로)
@@ -119,93 +130,109 @@ const fragmentShader = /* glsl */ `
     vec2 lf = fract(lot);
     float lotId = hash(floor(lot) + floor(sb) * 7.0);
     float alley = 1.0 - step(0.1, lf.x) * step(0.1, lf.y);
-    vec3 roof = mix(vec3(0.42, 0.42, 0.42), vec3(0.58, 0.56, 0.52), lotId);
-    roof = mix(roof, vec3(0.70, 0.69, 0.66), step(0.9, lotId));            // 흰 아파트 지붕
-    roof = mix(roof, vec3(0.42, 0.50, 0.48), step(0.93, lotId));            // 초록 방수 옥상
-    roof = mix(roof, vec3(0.56, 0.40, 0.34), step(0.97, lotId) * step(sbId, 0.5)); // 붉은 기와
+    vec3 roof = mix(vec3(0.36, 0.36, 0.37), vec3(0.50, 0.49, 0.46), lotId);
+    roof = mix(roof, vec3(0.62, 0.61, 0.58), step(0.9, lotId));            // 흰 아파트 지붕
+    roof = mix(roof, vec3(0.36, 0.44, 0.42), step(0.93, lotId));            // 초록 방수 옥상
+    roof = mix(roof, vec3(0.50, 0.36, 0.30), step(0.97, lotId) * step(sbId, 0.5)); // 붉은 기와
     // 해 반대편이 어두운 듯 건물 그늘
-    float shade = smoothstep(0.55, 0.95, lf.x) * 0.18 + smoothstep(0.55, 0.95, 1.0 - lf.y) * 0.12;
+    float shade = smoothstep(0.55, 0.95, lf.x) * 0.22 + smoothstep(0.55, 0.95, 1.0 - lf.y) * 0.15;
     vec3 urban = roof * (1.0 - shade);
-    urban = mix(urban, vec3(0.30, 0.30, 0.31), alley * 0.8);
-    urban = mix(urban, vec3(0.27, 0.27, 0.28), avenue);
-    urban = mix(vec3(0.45, 0.45, 0.44), urban, detail);
+    urban = mix(urban, vec3(0.24, 0.25, 0.27), alley * 0.8);
+    urban = mix(urban, vec3(0.21, 0.22, 0.24), avenue);
+    urban = mix(vec3(0.36, 0.36, 0.36), urban, detail);
 
     float fn = noise(vec2(bx, by) / 60.0) * 0.6 + noise(vec2(bx, by) / 17.0) * 0.4;
-    vec3 forestCol = mix(vec3(0.13, 0.25, 0.11), vec3(0.22, 0.35, 0.15), fn);
-    vec3 parkCol = mix(vec3(0.33, 0.47, 0.22), vec3(0.42, 0.55, 0.28), fn);
-    vec3 rockCol = mix(vec3(0.58, 0.56, 0.52), vec3(0.72, 0.70, 0.66), fn);
-    vec3 roadCol = vec3(0.30, 0.30, 0.32);
+    vec3 forestCol = mix(vec3(0.12, 0.25, 0.10), vec3(0.20, 0.34, 0.14), fn);
+    vec3 parkCol = mix(vec3(0.28, 0.42, 0.18), vec3(0.36, 0.50, 0.24), fn);
+    vec3 rockCol = mix(vec3(0.52, 0.50, 0.46), vec3(0.64, 0.62, 0.58), fn);
+    vec3 roadCol = vec3(0.25, 0.26, 0.29);
 
     vec3 col = urban;
     col = mix(col, parkCol, park);
     col = mix(col, forestCol, forest);
     col = mix(col, rockCol, rock);
     col = mix(col, roadCol, road * (1.0 - forest * 0.7));
-
     col = pow(col, vec3(2.2)); // 위 색은 화면색 기준 → 선형으로
-    float diff = max(dot(n, uSunDir), 0.0);
-    vec3 hemi = mix(uGroundColor, uSkyColor, n.y * 0.5 + 0.5);
-    vec3 lit = col * (diff * uSunColor + hemi);
 
-    // 물: 하늘 반사 + 해 반짝임
-    vec3 V = normalize(cameraPosition - vWorld);
-    float fres = pow(1.0 - max(V.y, 0.0), 4.0);
-    vec3 R = reflect(-V, vec3(0.0, 1.0, 0.0));
-    float spec = pow(max(dot(R, uSunDir), 0.0), 220.0);
-    vec3 waterCol = mix(vec3(0.03, 0.16, 0.32), uSkyColor * 0.8, 0.08 + 0.4 * fres) + uSunColor * spec * 1.4;
-    lit = mix(lit, waterCol, water);
+    // 청크 가장자리 근처는 청크 땅색으로 서서히
+    vec2 suv = vec2(((bx - uBounds.x) / uSeamGrid.x + 0.5) / uSeamGrid.y, ((uBounds.w - by) / uSeamGrid.x + 0.5) / uSeamGrid.z);
+    vec4 seam = texture2D(uSeam, suv);
+    col = mix(col, seam.rgb, seam.a * 0.85);
+    water *= 1.0 - seam.a * 0.85;
 
-    // 밤: 시가지 불빛 점점이, 큰길은 주황 띠
+    // 물: 청크 한강(HanRiverWater)과 같은 색·금속감·매끈함, 밤엔 같은 남색 발광
+    col = mix(col, vec3(0.05, 0.26, 0.48), water);
+    sGlow = vec3(0.0027, 0.028, 0.067) * 0.55 * uNight * water;
+
+    // 밤: 시가지 불빛 점점이, 큰길은 주황 띠 (청크 가까이는 줄임)
     if (uNight > 0.5) {
-      float urbanAmt = (1.0 - forest) * (1.0 - water) * (1.0 - park * 0.8);
+      float urbanAmt = (1.0 - forest) * (1.0 - water) * (1.0 - park * 0.8) * (1.0 - seam.a);
       float lights = step(0.86, hash(floor(vec2(bx, by) / 14.0))) * (0.6 + 0.4 * hash(floor(vec2(bx, by) / 14.0) + 7.0));
       lights = mix(0.16, lights, detail);
-      vec3 glow = vec3(1.0, 0.78, 0.45) * lights * urbanAmt * 0.9 + vec3(1.0, 0.6, 0.25) * road * 0.8;
-      lit += glow;
+      sGlow += vec3(1.0, 0.70, 0.36) * lights * urbanAmt * 0.55 + vec3(1.0, 0.5, 0.18) * road * (1.0 - seam.a) * 0.45;
     }
 
-    float fogD = dist * uHazeDensity;
-    float haze = 1.0 - exp(-fogD * fogD);
-    gl_FragColor = vec4(mix(lit, uHazeColor, haze), 1.0);
-    #include <colorspace_fragment>
+    sAlbedo = col;
+    sRough = mix(0.94, 0.12, water);
+    sMetal = 0.35 * water;
   }
 `;
+
+function patchShader(shader, uniforms) {
+  Object.assign(shader.uniforms, uniforms);
+  shader.vertexShader = VERT_HEAD + shader.vertexShader.replace('#include <begin_vertex>', VERT_BODY);
+  shader.fragmentShader = FRAG_HEAD + shader.fragmentShader
+    .replace('void main() {', `void main() {\n${FRAG_SURFACE}`)
+    .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = sAlbedo;')
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = sRough;')
+    .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor = sMetal;')
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize((viewMatrix * vec4(sNormalW, 0.0)).xyz);')
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += sGlow;');
+}
 
 export function createSeoulBackdrop() {
   const group = new THREE.Group();
   group.name = 'SeoulBackdropTerrain';
   group.visible = false;
   const rects = new Map(); // id -> [minX, minZ, maxX, maxZ]
+  const seamSamples = new Map(); // id -> Float32Array [x, z, dy, r, g, b, hasColor] * n
+  const pendingModels = new Map(); // 지형 자료보다 먼저 올라온 청크
   const rectArray = Array.from({ length: MAX_RECTS }, () => new THREE.Vector4(1e9, 1e9, -1e9, -1e9));
 
   const uniforms = {
     uHeight: { value: null },
     uCover: { value: null },
+    uSeam: { value: null },
+    uSeamGrid: { value: new THREE.Vector4(90, 1, 1, 0) },
     uBounds: { value: new THREE.Vector4() },
     uHeightTexel: { value: new THREE.Vector2() },
     uCell: { value: 30 },
-    uBaseElev: { value: 37 },
     uRects: { value: rectArray },
     uRectCount: { value: 0 },
     uHide: { value: HIDE_DEPTH },
     uInset: { value: DISCARD_INSET },
-    uSunDir: { value: new THREE.Vector3(0.36, 0.86, 0.29).normalize() },
-    uSunColor: { value: new THREE.Color(1.0, 0.96, 0.88) },
-    uSkyColor: { value: new THREE.Color(0.55, 0.72, 0.9) },
-    uGroundColor: { value: new THREE.Color(0.3, 0.28, 0.24) },
-    uHazeColor: { value: new THREE.Color(0x9fc9e6) },
-    uHazeDensity: { value: 0.00011 },
     uNight: { value: 0 }
   };
-  const material = new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader });
+  // 청크 땅(NamsanTerrainMat)과 같은 거칠기 → 같은 조명·안개·톤매핑을 받음
+  const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, metalness: 0 });
+  material.onBeforeCompile = (shader) => patchShader(shader, uniforms);
+  material.customProgramCacheKey = () => 'seoul-backdrop-v3';
 
   let mesh = null;
   let meta = null;
   let loading = null;
+  let dem = null; // Float32Array 해발(m), nx*ny
+  let grid = null; // { gx, gy, step, baseY, seamData, seamTex }
+  let seamTimer = 0;
 
-  function heightAt(data, nx, i, j) {
-    const k = (j * nx + i) * 4;
-    return ((data[k] << 8) | data[k + 1]) / meta.heightScale - meta.heightOffset;
+  function demAt(x, yn) {
+    const [nx, ny] = meta.heightSize;
+    const fi = Math.min(nx - 1.001, Math.max(0, (x - meta.xMin) / meta.heightCell));
+    const fj = Math.min(ny - 1.001, Math.max(0, (meta.yMax - yn) / meta.heightCell));
+    const i0 = Math.floor(fi), j0 = Math.floor(fj);
+    const tx = fi - i0, ty = fj - j0;
+    const k = j0 * nx + i0;
+    return (dem[k] * (1 - tx) + dem[k + 1] * tx) * (1 - ty) + (dem[k + nx] * (1 - tx) + dem[k + nx + 1] * tx) * ty;
   }
 
   async function load() {
@@ -219,9 +246,12 @@ export function createSeoulBackdrop() {
     hBmp.close?.();
 
     // 높이 텍스처(반정밀 부동소수, 선형 보간) — 해발 그대로
+    dem = new Float32Array(nx * ny);
     const half = new Uint16Array(nx * ny);
-    for (let j = 0; j < ny; j++) {
-      for (let i = 0; i < nx; i++) half[j * nx + i] = THREE.DataUtils.toHalfFloat(heightAt(px, nx, i, j));
+    for (let k = 0; k < nx * ny; k++) {
+      const h = ((px[k * 4] << 8) | px[k * 4 + 1]) / meta.heightScale - meta.heightOffset;
+      dem[k] = h;
+      half[k] = THREE.DataUtils.toHalfFloat(h);
     }
     const hTex = new THREE.DataTexture(half, nx, ny, THREE.RedFormat, THREE.HalfFloatType);
     hTex.magFilter = THREE.LinearFilter;
@@ -243,19 +273,22 @@ export function createSeoulBackdrop() {
     uniforms.uBounds.value.set(meta.xMin, meta.yMin, meta.xMax, meta.yMax);
     uniforms.uHeightTexel.value.set(1 / (nx - 1), 1 / (ny - 1));
     uniforms.uCell.value = meta.heightCell;
-    uniforms.uBaseElev.value = meta.baseElev;
 
     // 꼭짓점 격자 (90m)
+    const step = VERTEX_STEP * meta.heightCell;
     const gx = Math.floor((nx - 1) / VERTEX_STEP) + 1;
     const gy = Math.floor((ny - 1) / VERTEX_STEP) + 1;
     const pos = new Float32Array(gx * gy * 3);
+    const baseY = new Float32Array(gx * gy);
     let p = 0;
     for (let j = 0; j < gy; j++) {
       for (let i = 0; i < gx; i++) {
         const si = Math.min(nx - 1, i * VERTEX_STEP);
         const sj = Math.min(ny - 1, j * VERTEX_STEP);
+        const y = dem[sj * nx + si] - meta.baseElev;
+        baseY[j * gx + i] = y;
         pos[p++] = meta.xMin + si * meta.heightCell;
-        pos[p++] = heightAt(px, nx, si, sj) - meta.baseElev;
+        pos[p++] = y;
         pos[p++] = -(meta.yMax - sj * meta.heightCell);
       }
     }
@@ -273,21 +306,151 @@ export function createSeoulBackdrop() {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    // 법선은 조각 셰이더에서 높이 텍스처로 다시 계산하므로 위쪽 고정값만 둠
+    const nrm = new Float32Array(gx * gy * 3);
+    for (let k = 1; k < nrm.length; k += 3) nrm[k] = 1;
+    geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
     geo.computeBoundingSphere();
+
+    // 이음새 텍스처: 꼭짓점 격자마다 청크 땅색(선형 RGB)과 섞는 비율
+    const seamData = new Uint16Array(gx * gy * 4);
+    const seamTex = new THREE.DataTexture(seamData, gx, gy, THREE.RGBAFormat, THREE.HalfFloatType);
+    seamTex.magFilter = THREE.LinearFilter;
+    seamTex.minFilter = THREE.LinearFilter;
+    seamTex.wrapS = seamTex.wrapT = THREE.ClampToEdgeWrapping;
+    seamTex.needsUpdate = true;
+    uniforms.uSeam.value = seamTex;
+    uniforms.uSeamGrid.value.set(step, gx, gy, 0);
+    grid = { gx, gy, step, baseY, seamData, seamTex };
+
     mesh = new THREE.Mesh(geo, material);
     mesh.name = 'SeoulBackdropTerrainMesh';
     mesh.frustumCulled = false;
     mesh.renderOrder = -1;
-    // 도시 장면의 안개 색·짙기를 그대로 따라감 (청크와 같은 공기)
-    mesh.onBeforeRender = (renderer, scene) => {
-      const fog = scene.fog;
-      if (fog && fog.isFogExp2) {
-        uniforms.uHazeColor.value.copy(fog.color);
-        uniforms.uHazeDensity.value = fog.density;
-      }
-    };
     group.add(mesh);
+
+    for (const [id, model] of pendingModels) collectSeam(id, model);
+    pendingModels.clear();
+    scheduleSeam();
+  }
+
+  // 청크 땅에서 가장자리 근처 꼭짓점의 (높이 차, 땅색) 수집
+  function collectSeam(id, model) {
+    const r = rects.get(id);
+    if (!r) return;
+    const out = [];
+    model.updateMatrixWorld(true);
+    const modelInv = model.matrixWorld.clone().invert();
+    const v = new THREE.Vector3();
+    model.traverse((o) => {
+      if (!o.isMesh || !/Terrain/.test(o.name)) return;
+      const relMat = modelInv.clone().multiply(o.matrixWorld);
+      const pa = o.geometry.getAttribute('position');
+      const ca = o.geometry.getAttribute('color');
+      for (let k = 0; k < pa.count; k++) {
+        v.fromBufferAttribute(pa, k).applyMatrix4(relMat);
+        const x = v.x;
+        const z = v.z;
+        const edge = Math.min(x - r[0], r[2] - x, z - r[1], r[3] - z);
+        if (edge > SEAM_EDGE) continue;
+        const dy = v.y - (demAt(x, -z) - meta.baseElev);
+        if (ca) out.push(x, z, dy, ca.getX(k), ca.getY(k), ca.getZ(k), 1);
+        else out.push(x, z, dy, 0, 0, 0, 0);
+      }
+    });
+    seamSamples.set(id, new Float32Array(out));
+  }
+
+  function scheduleSeam() {
+    clearTimeout(seamTimer);
+    seamTimer = setTimeout(rebuildSeam, 120);
+  }
+
+  // 청크 가장자리 근처 꼭짓점 높이와 땅색을 청크 땅에 맞춤
+  function rebuildSeam() {
+    if (!mesh) return;
+    const { gx, gy, step, baseY, seamData, seamTex } = grid;
+    const pos = mesh.geometry.getAttribute('position');
+    const arr = pos.array;
+    for (let k = 0; k < gx * gy; k++) arr[k * 3 + 1] = baseY[k];
+    seamData.fill(0);
+
+    const KEY = 100003;
+    const buckets = new Map();
+    let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+    for (const [id, s] of seamSamples) {
+      if (!rects.has(id)) continue;
+      for (let o = 0; o < s.length; o += 7) {
+        const key = Math.floor(s[o] / SEAM_BUCKET) * KEY + Math.floor(s[o + 1] / SEAM_BUCKET);
+        let b = buckets.get(key);
+        if (!b) buckets.set(key, (b = []));
+        b.push(s, o);
+        if (s[o] < minX) minX = s[o];
+        if (s[o] > maxX) maxX = s[o];
+        if (s[o + 1] < minZ) minZ = s[o + 1];
+        if (s[o + 1] > maxZ) maxZ = s[o + 1];
+      }
+    }
+    if (buckets.size) {
+      const tf = THREE.DataUtils.toHalfFloat;
+      const i0 = Math.max(0, Math.floor((minX - SEAM_BAND - meta.xMin) / step));
+      const i1 = Math.min(gx - 1, Math.ceil((maxX + SEAM_BAND - meta.xMin) / step));
+      const j0 = Math.max(0, Math.floor((meta.yMax + minZ - SEAM_BAND) / step));
+      const j1 = Math.min(gy - 1, Math.ceil((meta.yMax + maxZ + SEAM_BAND) / step));
+      const reach = Math.ceil(SEAM_BAND / SEAM_BUCKET);
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          const k = j * gx + i;
+          const x = arr[k * 3];
+          const z = arr[k * 3 + 2];
+          const bi = Math.floor(x / SEAM_BUCKET);
+          const bj = Math.floor(z / SEAM_BUCKET);
+          let dmin2 = Infinity;
+          for (let a = -reach; a <= reach; a++) {
+            for (let c = -reach; c <= reach; c++) {
+              const b = buckets.get((bi + a) * KEY + (bj + c));
+              if (!b) continue;
+              for (let t = 0; t < b.length; t += 2) {
+                const s = b[t], o = b[t + 1];
+                const d2 = (s[o] - x) ** 2 + (s[o + 1] - z) ** 2;
+                if (d2 < dmin2) dmin2 = d2;
+              }
+            }
+          }
+          const dmin = Math.sqrt(dmin2);
+          if (dmin > SEAM_BAND) continue;
+          // 가까운 가장자리 꼭짓점들(최단거리+150m 이내)의 가중 평균
+          const lim2 = (dmin + 150) ** 2;
+          let wS = 0, dyS = 0, cw = 0, rS = 0, gS = 0, bS = 0;
+          for (let a = -reach; a <= reach; a++) {
+            for (let c = -reach; c <= reach; c++) {
+              const b = buckets.get((bi + a) * KEY + (bj + c));
+              if (!b) continue;
+              for (let t = 0; t < b.length; t += 2) {
+                const s = b[t], o = b[t + 1];
+                const d2 = (s[o] - x) ** 2 + (s[o + 1] - z) ** 2;
+                if (d2 > lim2) continue;
+                const w = 1 / (d2 + 3600);
+                wS += w;
+                dyS += s[o + 2] * w;
+                if (s[o + 6]) { cw += w; rS += s[o + 3] * w; gS += s[o + 4] * w; bS += s[o + 5] * w; }
+              }
+            }
+          }
+          const fall = 1 - smooth(40, SEAM_BAND, dmin);
+          arr[k * 3 + 1] = baseY[k] + (dyS / wS) * fall;
+          if (cw > 0) {
+            seamData[k * 4] = tf(rS / cw);
+            seamData[k * 4 + 1] = tf(gS / cw);
+            seamData[k * 4 + 2] = tf(bS / cw);
+            seamData[k * 4 + 3] = tf(fall * (cw / wS));
+          }
+        }
+      }
+    }
+    pos.needsUpdate = true;
+    seamTex.needsUpdate = true;
   }
 
   function syncRects() {
@@ -311,9 +474,12 @@ export function createSeoulBackdrop() {
     hide() {
       group.visible = false;
       rects.clear();
+      seamSamples.clear();
+      pendingModels.clear();
       syncRects();
+      scheduleSeam();
     },
-    // 청크의 지형(이름에 Terrain) 직사각형을 받아 그 자리는 숨김
+    // 청크의 지형(이름에 Terrain) 직사각형을 받아 그 자리는 숨기고, 가장자리는 이어 붙임
     addChunk(id, model) {
       model.updateMatrixWorld(true);
       const modelInv = model.matrixWorld.clone().invert();
@@ -333,24 +499,24 @@ export function createSeoulBackdrop() {
       if (!found) return;
       rects.set(id, [box.min.x, box.min.z, box.max.x, box.max.z]);
       syncRects();
+      if (dem) {
+        collectSeam(id, model);
+        scheduleSeam();
+      } else {
+        pendingModels.set(id, model);
+      }
     },
     removeChunk(id) {
-      if (rects.delete(id)) syncRects();
+      pendingModels.delete(id);
+      seamSamples.delete(id);
+      if (rects.delete(id)) {
+        syncRects();
+        scheduleSeam();
+      }
     },
     setTime(mode) {
       const night = mode === 'night';
       uniforms.uNight.value = night ? 1 : 0;
-      if (night) {
-        uniforms.uSunDir.value.set(-0.3, 0.6, 0.35).normalize();
-        uniforms.uSunColor.value.setRGB(0.05, 0.065, 0.12);
-        uniforms.uSkyColor.value.setRGB(0.02, 0.03, 0.06);
-        uniforms.uGroundColor.value.setRGB(0.03, 0.03, 0.05);
-      } else {
-        uniforms.uSunDir.value.set(0.36, 0.86, 0.29).normalize();
-        uniforms.uSunColor.value.setRGB(1.0, 0.96, 0.88);
-        uniforms.uSkyColor.value.setRGB(0.55, 0.72, 0.9);
-        uniforms.uGroundColor.value.setRGB(0.3, 0.28, 0.24);
-      }
     },
     isReady: () => !!mesh
   };
