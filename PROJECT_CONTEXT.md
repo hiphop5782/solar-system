@@ -56,9 +56,23 @@
    - 스쿠버 다이버 1인칭으로 햇빛이 드는 얕은 바다(15~20m)를 헤엄칩니다. 1 단위 = 실제 1m, 수면은 `y = 0` 입니다.
    - 장소 3곳: 그레이트배리어리프 산호초, 제주 서귀포 문섬 연산호, 캘리포니아 다시마 숲. 생물 20종(장소마다 6~8종)과 도감이 있습니다.
    - [src/data/ocean.js](src/data/ocean.js): 장소·물빛·생물 배치·설명 / [src/ocean-models.js](src/ocean-models.js): 생물 모델과 공용 셰이더(물결 빛·해초 흔들림·물고기 몸 흔들기) / [src/ocean-decor.js](src/ocean-decor.js): 산호·해초·다시마·바위 모양 / [src/ocean.js](src/ocean.js): 지형·빛·조종·HUD.
-   - 조종: WASD(바라보는 방향으로 헤엄), Space·C(위아래), Shift(빠르게), 드래그(둘러보기). `🏊 자동으로 헤엄치기`는 아직 못 만난 생물에게 헤엄쳐 가고, `🧭 친구 찾기`는 그쪽으로 고개를 돌려 줍니다.
+   - 조종: W·S·A·D(수평으로만 앞뒤·옆), E·Q(올라가기·내려가기, Space·C도 됨), Shift(빠르게), 드래그(둘러보기). `🏊 자동으로 헤엄치기`는 아직 못 만난 생물에게 헤엄쳐 가고, `🧭 친구 찾기`는 그쪽으로 고개를 돌려 줍니다.
    - 잠수 중에는 `animate()`가 `controls.update()`를 건너뜁니다(카메라를 `ocean.js`가 직접 움직임). 나갈 때 장면 전체를 메모리에서 해제합니다. 공유 링크는 `m=o&id=<장소>&v=x_y_z_yaw_pitch` 입니다.
    - 깜깜한 심해(잠수정)는 사용자가 원하는 느낌이 아니라서 뺐습니다. 지형은 실제 측량 자료가 아니라 장소 특징을 흉내 낸 것입니다.
+
+9. **`🏙️ 서울·대한민국 3D 도시 시뮬레이션`** (`src/city.js` & `tools/seoul/`)
+   - N서울타워(`37.55117, 126.98823`, 기준 표고 `37.0m`, 한강 수면 `-26.0m`)를 원점으로 1 unit = 1m 실측 스케일로 구축한 3D 도시 메타버스입니다.
+   - 현재 남산·도심·용산·여의도·홍대·성수·반포·강남·COEX·잠실·상암·서초·광진 등 **서울 34개 스트리밍 청크**(`city-*.glb`, `namsan-*.glb`, `seoul-tower.glb`) + **전국 6대 거점 도시**(`kr-*.glb`) + **이순신/세종대왕 동상 GLB**가 구현되어 있으며, 한국형 13종 512×512 PBR 파사드(1층 상가·한옥·아파트·커튼월 등) 및 야경 점등 매핑이 적용되어 있습니다.
+   - **Claude × Gemini 협업 키트**: 새 서울 구역(노원·도봉·강북·성북·은평·강서 마곡·구로·관악·강동 등)이나 랜드마크 정밀화 작업 시 [tools/seoul/SEOUL_COLLAB.md](tools/seoul/SEOUL_COLLAB.md), [tools/seoul/seoul_coords.json](tools/seoul/seoul_coords.json), [tools/seoul/seoul_arch_lib.py](tools/seoul/seoul_arch_lib.py), [tools/seoul/fix_all_buried_roads.py](tools/seoul/fix_all_buried_roads.py) 를 반드시 기준으로 사용하세요. (`.github/workflows/deploy.yml`은 `index.html`, `styles.css`, `favicon.svg`, `CNAME`, `src/`만 배포하므로 `tools/`는 라이브 배포 용량에 포함되지 않습니다.)
+
+10. **서울 바탕 지형** (도시 모드 `seoul-tower`, 클로드 담당)
+   - 실제 고도(30m)와 OSM 물·숲·큰길로 서울 분지 42×34km(북한산~관악산, 김포공항~하남)를 한 장으로 깔아, 청크(GLB) 밖에도 산·한강·시가지가 이어지게 합니다.
+   - [src/seoul-terrain.js](src/seoul-terrain.js): 90m 꼭짓점 격자 + 30m 높이 텍스처로 산결 그늘, 땅 덮개 텍스처로 숲·공원·물·큰길, 밤엔 시가지 불빛. 안개는 `scene.fog`를 그대로 따릅니다.
+   - 자료: [src/assets/terrain/](src/assets/terrain/) (`seoul-height.png` R·G=(해발+50)×10, `seoul-cover.png` R=숲·공원 G=물 B=큰길). 다시 만들기: [tools/seoul-terrain/](tools/seoul-terrain/) 의 `fetch_sources.py` → `build_backdrop.py`.
+   - 좌표는 청크 스크립트와 같습니다(남산 기준 LAT0/LON0, 높이 = 해발 − 37m, 한강 수면 해발 11m).
+   - **청크와 맞물리는 규칙:** 청크가 올라오면 그 안에서 이름에 `Terrain` 이 들어간 메시(`tools/seoul/SEOUL_COLLAB.md` 의 지형 이름 규칙과 같음)의 직사각형 자리는 바탕 지형이 아래로 숨습니다. 새 청크 땅 메시도 이 이름 규칙을 지켜 주세요.
+   - 서울 모드 안개는 북한산까지 보이게 옅게(낮 0.0001, 밤 0.00011) 바꿨고, 청크 불러오기는 보는 곳과 카메라 자리 중 가까운 쪽 기준입니다.
+   - 고도: AWS Terrain Tiles(SRTM 등) / 물·숲·길: © OpenStreetMap contributors (ODbL).
 
 ---
 

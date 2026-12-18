@@ -1,0 +1,648 @@
+import bpy
+import bmesh
+import math
+import numpy as np
+
+
+def make_mat(name, base_color, metallic=0.0, roughness=0.5, emission=None, emission_strength=1.0):
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = (*base_color, 1.0)
+    bsdf.inputs["Metallic"].default_value = metallic
+    bsdf.inputs["Roughness"].default_value = roughness
+    if emission is not None and "Emission Color" in bsdf.inputs:
+        bsdf.inputs["Emission Color"].default_value = (*emission, 1.0)
+        bsdf.inputs["Emission Strength"].default_value = emission_strength
+    return mat
+
+
+def _img_to_mat(name, arr_rgb, metallic=0.15, roughness=0.5, coat=0.0):
+    """Packs a (H, W, 3) float32 [0..1] NumPy array into a Blender GLTF Principled BSDF image material."""
+    h, w, _ = arr_rgb.shape
+    rgba = np.ones((h, w, 4), dtype=np.float32)
+    rgba[:, :, :3] = np.clip(arr_rgb, 0.0, 1.0)
+    img = bpy.data.images.new(name + "_Tex", width=w, height=h)
+    img.pixels.foreach_set(rgba.ravel())
+    img.pack()
+
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    bsdf.inputs["Metallic"].default_value = metallic
+    bsdf.inputs["Roughness"].default_value = roughness
+    if coat > 0.0 and "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = coat
+    tex_node = nt.nodes.new("ShaderNodeTexImage")
+    tex_node.image = img
+    nt.links.new(tex_node.outputs["Color"], bsdf.inputs["Base Color"])
+    return mat
+
+
+def _curtain_wall_tex(wall_rgb, glass_top_rgb, glass_bot_rgb, spandrel_rgb, cols=8, rows=8, pier_w=4, sp_h=10, glass_stripe=False):
+    w, h = 512, 512
+    cw, ch = w // cols, h // rows
+    y, x = np.meshgrid(np.arange(h), np.arange(w), indexing="ij")
+    row = y // ch
+    col = x // cw
+    ry = y % ch
+    rx = x % cw
+
+    arr = np.empty((h, w, 3), dtype=np.float32)
+    arr[:, :] = wall_rgb
+
+    # Recessed spandrel floor divider band
+    sp_mask = (ry < sp_h) | (ry >= ch - 4)
+    arr[sp_mask] = spandrel_rgb
+
+    # Glass pane gradient (sky reflection top-to-bottom within each window)
+    win_y = (ry >= sp_h + 2) & (ry < ch - 6)
+    win_x = (rx >= pier_w) & (rx < cw - pier_w)
+    win_mask = win_y & win_x
+    t_pane = np.clip((ry - (sp_h + 2)) / max(1.0, (ch - sp_h - 8)), 0.0, 1.0)
+    # Faint curtain-wall variation across adjacent panes
+    pane_shift = 0.04 * np.sin(row * 2.1 + col * 3.7)
+    for c_i in range(3):
+        grad_c = glass_bot_rgb[c_i] * (1.0 - t_pane) + glass_top_rgb[c_i] * t_pane + pane_shift
+        arr[:, :, c_i] = np.where(win_mask, grad_c, arr[:, :, c_i])
+
+    # Crisp thin vertical central mullion inside wide panes
+    if cw >= 48:
+        mul_mask = win_y & (np.abs(rx - cw // 2) <= 1)
+        arr[mul_mask] = (wall_rgb[0] * 0.72, wall_rgb[1] * 0.72, wall_rgb[2] * 0.72)
+
+    if glass_stripe:
+        stripe = (ry >= sp_h + 1) & (ry <= sp_h + 3)
+        arr[stripe] = (min(1.0, wall_rgb[0] * 1.18), min(1.0, wall_rgb[1] * 1.18), min(1.0, wall_rgb[2] * 1.18))
+    return arr
+
+
+def _korean_apt_tex():
+    """High-rise Korean apartment complex: light concrete flanks, wide sliding veranda glazing, railings & floor ledges."""
+    w, h = 512, 512
+    cols, rows = 4, 8
+    cw, ch = w // cols, h // rows
+    y, x = np.meshgrid(np.arange(h), np.arange(w), indexing="ij")
+    rx = x % cw
+    ry = y % ch
+
+    arr = np.empty((h, w, 3), dtype=np.float32)
+    arr[:, :] = (0.86, 0.87, 0.88)  # Crisp bright concrete exterior
+
+    # Vertical concrete shear-wall pillars flanking balcony bays
+    bal_x = (rx >= 14) & (rx < cw - 14)
+    # Recessed ceiling shadow under upper slab & dark glass veranda
+    slab_ledge = (ry < 7) | (ry >= ch - 4)
+    arr[slab_ledge] = (0.64, 0.66, 0.69)
+
+    veranda_glass = bal_x & (ry >= 22) & (ry < ch - 6)
+    arr[veranda_glass] = (0.16, 0.22, 0.29)
+    # Balcony railing & concrete parapet wall on lower half of floor
+    railing_wall = bal_x & (ry >= 7) & (ry < 22)
+    arr[railing_wall] = (0.76, 0.78, 0.81)
+    rail_bar = bal_x & ((ry == 20) | (ry == 21) | ((ry >= 9) & (ry <= 18) & ((rx % 8) == 0)))
+    arr[rail_bar] = (0.34, 0.37, 0.42)
+    # Center sliding-door frame
+    mid_div = veranda_glass & (np.abs(rx - cw // 2) <= 1)
+    arr[mid_div] = (0.45, 0.48, 0.52)
+    return arr
+
+
+def _brick_villa_tex():
+    """Korean running-bond red/ochre brick facade with framed residential windows."""
+    w, h = 512, 512
+    y, x = np.meshgrid(np.arange(h), np.arange(w), indexing="ij")
+    row_b = y // 8
+    rx_b = (x + (row_b % 2) * 12) % 24
+    ry_b = y % 8
+
+    arr = np.empty((h, w, 3), dtype=np.float32)
+    brick_jitter = 0.045 * np.sin((row_b * 7.3 + (x // 24) * 13.1))
+    arr[:, :, 0] = 0.54 + brick_jitter
+    arr[:, :, 1] = 0.30 + brick_jitter * 0.6
+    arr[:, :, 2] = 0.23 + brick_jitter * 0.4
+    mortar = (ry_b == 0) | (rx_b == 0)
+    arr[mortar] = (0.64, 0.60, 0.55)
+
+    # 6x4 clean white-framed casement windows
+    cw, ch = w // 6, h // 4
+    rx, ry = x % cw, y % ch
+    win_frame = (rx >= 14) & (rx < cw - 14) & (ry >= 22) & (ry < ch - 22)
+    arr[win_frame] = (0.80, 0.80, 0.78)
+    win_pane = (rx >= 18) & (rx < cw - 18) & (ry >= 26) & (ry < ch - 26)
+    arr[win_pane] = (0.14, 0.19, 0.26)
+    mull = win_pane & (np.abs(rx - cw // 2) <= 1)
+    arr[mull] = (0.76, 0.76, 0.74)
+    return arr
+
+
+def _retail_ground_tex():
+    """Korean street-level ground floor: wide glass storefronts + stone piers + colorful shop signboard strip."""
+    w, h = 512, 512
+    cols = 4
+    cw = w // cols
+    y, x = np.meshgrid(np.arange(h), np.arange(w), indexing="ij")
+    col = x // cw
+    rx = x % cw
+
+    arr = np.empty((h, w, 3), dtype=np.float32)
+    arr[:, :] = (0.68, 0.66, 0.62)  # Granite pier framing
+
+    # Wide plate-glass showcase windows (lower 65%)
+    shop_x = (rx >= 8) & (rx < cw - 8)
+    glass_y = (y >= 24) & (y < 340)
+    glass_mask = shop_x & glass_y
+    arr[glass_mask] = (0.28, 0.31, 0.36)
+    # Warm indoor shop interior sheen band
+    warm_in = shop_x & (y >= 50) & (y < 290)
+    arr[warm_in] = (0.44, 0.40, 0.34)
+    # Dark door/window mullions
+    mull = glass_mask & ((rx % 38 <= 1) | (y == 339))
+    arr[mull] = (0.14, 0.15, 0.18)
+
+    # Upper Korean commercial signboard fascia strip (y = 355..445)
+    sign_colors = [
+        (0.14, 0.26, 0.44),  # Deep navy signboard
+        (0.56, 0.20, 0.18),  # Warm cafe/restaurant sign
+        (0.16, 0.38, 0.28),  # Pharmacy / mart green
+        (0.24, 0.25, 0.29),  # Modern boutique slate
+    ]
+    sign_y = (y >= 355) & (y < 445) & (rx >= 6) & (rx < cw - 6)
+    for c_idx, sc in enumerate(sign_colors):
+        m = sign_y & (col == c_idx)
+        arr[m] = sc
+        # Crisp bright lettering blocks on signboard
+        letters = m & (y >= 384) & (y < 416) & ((rx % 18) >= 4) & ((rx % 18) <= 13) & (rx >= 20) & (rx < cw - 20)
+        arr[letters] = (0.94, 0.93, 0.88)
+    return arr
+
+
+def _hanok_wall_tex():
+    """Traditional Korean Hanok: white-cream plaster wall, dark timber columns, sliding wood lattice doors."""
+    w, h = 512, 512
+    cols, rows = 4, 2
+    cw, ch = w // cols, h // rows
+    y, x = np.meshgrid(np.arange(h), np.arange(w), indexing="ij")
+    rx, ry = x % cw, y % ch
+
+    arr = np.empty((h, w, 3), dtype=np.float32)
+    arr[:, :] = (0.86, 0.82, 0.73)  # Traditional warm cream plaster wall
+
+    # Dark timber posts & beams
+    beam = (ry < 22) | (ry >= ch - 20) | (rx < 10) | (rx >= cw - 10)
+    arr[beam] = (0.24, 0.16, 0.11)
+    # Hanji paper lattice window panel
+    win = (rx >= 26) & (rx < cw - 26) & (ry >= 45) & (ry < ch - 42)
+    arr[win] = (0.91, 0.88, 0.79)
+    lat = win & ((rx % 16 < 2) | (ry % 16 < 2))
+    arr[lat] = (0.30, 0.20, 0.13)
+    return arr
+
+
+def _hanok_roof_tex():
+    """Traditional Korean dark charcoal curved Giwa roof tile ridges."""
+    w, h = 512, 512
+    y, x = np.meshgrid(np.arange(h), np.arange(w), indexing="ij")
+    ridge = np.sin(x * (2.0 * math.pi / 16.0)) * 0.045
+    tier = ((y % 24) < 3).astype(np.float32) * -0.05
+    arr = np.empty((h, w, 3), dtype=np.float32)
+    arr[:, :, 0] = 0.17 + ridge + tier
+    arr[:, :, 1] = 0.19 + ridge + tier
+    arr[:, :, 2] = 0.23 + ridge + tier
+    return arr
+
+
+def create_building_palette():
+    # 13 rich Korean architectural materials (indices 0..6 keep exact backwards compatibility!)
+    return [
+        # 0: Steel-Blue Glass Curtain Wall
+        _img_to_mat("CityBuildingCyan", _curtain_wall_tex((0.46, 0.52, 0.58), (0.28, 0.50, 0.70), (0.14, 0.30, 0.48), (0.26, 0.32, 0.40), 8, 8, 3, 12, True), metallic=0.68, roughness=0.16, coat=0.45),
+        # 1: Deep Obsidian Charcoal Mirror Skyscraper
+        _img_to_mat("CityBuildingObsidian", _curtain_wall_tex((0.18, 0.20, 0.24), (0.12, 0.20, 0.30), (0.06, 0.10, 0.16), (0.10, 0.12, 0.16), 8, 8, 3, 10, False), metallic=0.78, roughness=0.12, coat=0.55),
+        # 2: Warm Copper-Bronze Pier & Smoked Glass (Seoul Square / Kyobo style)
+        _img_to_mat("CityBuildingCopper", _curtain_wall_tex((0.52, 0.30, 0.21), (0.18, 0.19, 0.23), (0.11, 0.12, 0.15), (0.38, 0.22, 0.15), 8, 8, 6, 12, False), metallic=0.34, roughness=0.36),
+        # 3: Grand Cream Limestone Civic / Corporate Building (Sejong Center / Govt complex style)
+        _img_to_mat("CityBuildingStone", _curtain_wall_tex((0.81, 0.78, 0.71), (0.20, 0.26, 0.33), (0.13, 0.18, 0.24), (0.68, 0.65, 0.58), 8, 6, 8, 16, False), metallic=0.04, roughness=0.72),
+        # 4: Korean High-Rise Apartment Slab (Concrete flanks + veranda glazing + railings)
+        _img_to_mat("CityBuildingApt", _korean_apt_tex(), metallic=0.06, roughness=0.68),
+        # 5: Low/Mid-Rise Red Brick Villa & Neighborhood Building
+        _img_to_mat("CityBuildingBrick", _brick_villa_tex(), metallic=0.02, roughness=0.84),
+        # 6: Textured Concrete Roof Slate
+        make_mat("CityBuildingRoof", (0.26, 0.28, 0.32), 0.08, 0.88),
+        # 7: Korean Street-Level Retail Ground Storefront (Show windows + Korean signboard band)
+        _img_to_mat("CityBuildingRetailGround", _retail_ground_tex(), metallic=0.22, roughness=0.38),
+        # 8: Emerald / Teal Glass Skyscraper (Gangnam / Yeouido curtain wall)
+        _img_to_mat("CityBuildingEmerald", _curtain_wall_tex((0.44, 0.54, 0.52), (0.19, 0.45, 0.46), (0.10, 0.28, 0.30), (0.20, 0.34, 0.34), 8, 8, 3, 12, True), metallic=0.68, roughness=0.16, coat=0.45),
+        # 9: Titanium Silver Ribbon Grid Skyscraper (Samsung / Lotte / IFC style)
+        _img_to_mat("CityBuildingSilverGrid", _curtain_wall_tex((0.72, 0.75, 0.80), (0.22, 0.34, 0.46), (0.12, 0.20, 0.30), (0.58, 0.62, 0.68), 8, 8, 4, 16, True), metallic=0.72, roughness=0.22),
+        # 10: Warm Sandstone Horizontal Ribbon Office
+        _img_to_mat("CityBuildingSandstone", _curtain_wall_tex((0.68, 0.64, 0.56), (0.18, 0.24, 0.31), (0.12, 0.16, 0.22), (0.58, 0.54, 0.46), 6, 8, 3, 16, False), metallic=0.08, roughness=0.64),
+        # 11: Traditional Korean Hanok Plaster & Timber Lattice
+        _img_to_mat("CityBuildingHanok", _hanok_wall_tex(), metallic=0.02, roughness=0.82),
+        # 12: Traditional Korean Giwa Roof Tiles
+        _img_to_mat("CityBuildingHanokRoof", _hanok_roof_tex(), metallic=0.12, roughness=0.58),
+    ]
+
+
+def pick_building_mat_index(tags, levels, h, b_count, name=""):
+    nm = name.lower()
+    if "서울스퀘어" in name or "교보" in name:
+        return 2  # Iconic warm copper-bronze piers
+    if "더플라자" in name or "플라자" in name or ("kt" in nm and "east" in nm):
+        return 1  # Dark obsidian mirror
+    if "삼성" in name or "포스코" in name or "트레이드" in name:
+        return 9  # Titanium silver grid
+    if "정부" in name or "세종문화" in name or "역사박물관" in name or "대사관" in name:
+        return 3  # Cream limestone civic hall
+    if "한옥" in name or tags.get("building") in ("temple", "shrine", "palace", "hanok"):
+        return 11  # Hanok traditional facade
+    if any(k in name for k in ("아파트", "래미안", "자이", "힐스테이트", "푸르지오", "아이파크", "롯데캐슬", "타운")):
+        return 4
+
+    b_type = tags.get("building", "yes")
+    if h >= 36.0 or levels >= 10:
+        return (0, 8, 9, 1, 2, 10)[b_count % 6]
+    if b_type in ("commercial", "office", "hotel", "public", "university", "civic", "train_station") or levels >= 6 or h >= 20.0:
+        return (0, 3, 9, 10, 8, 2, 1)[b_count % 7]
+    if b_type in ("apartments", "residential") or levels >= 4:
+        return 4 if (b_count % 4 != 0) else 10
+    if b_type in ("house", "detached") and h <= 9.0 and b_count % 3 == 0:
+        return 11
+    return (5, 3, 4, 10)[b_count % 4]
+
+
+def add_extruded_building(bm_bldg, bldg_uv, bm_rooftop, pts_base, cx, cy, cz, h, wall_mat_i, roof_mat_i=6):
+    n_pts = len(pts_base)
+    has_retail_ground = wall_mat_i in (0, 1, 2, 3, 5, 8, 9, 10) and h >= 12.0
+    effective_roof = 12 if wall_mat_i == 11 else roof_mat_i
+
+    if has_retail_ground:
+        gf_h = 4.2
+        bot0 = [bm_bldg.verts.new((p[0], p[1], cz - 2.0)) for p in pts_base]
+        mid0 = [bm_bldg.verts.new((p[0], p[1], cz + gf_h)) for p in pts_base]
+        top = [bm_bldg.verts.new((p[0], p[1], cz + h)) for p in pts_base]
+        f_top = bm_bldg.faces.new(top)
+        f_top.material_index = effective_roof
+        for loop in f_top.loops:
+            loop[bldg_uv].uv = (0.04, 0.04)
+
+        u_acc = 0.0
+        for k in range(n_pts):
+            nk = (k + 1) % n_pts
+            edge_len = math.hypot(pts_base[nk][0] - pts_base[k][0], pts_base[nk][1] - pts_base[k][1])
+            # Ground-floor retail storefronts & signboards (mat 7)
+            ug0, ug1 = u_acc / 18.0, (u_acc + edge_len) / 18.0
+            fg = bm_bldg.faces.new((bot0[k], bot0[nk], mid0[nk], mid0[k]))
+            fg.material_index = 7
+            for loop, uv in zip(fg.loops, [(ug0, 0.0), (ug1, 0.0), (ug1, 1.0), (ug0, 1.0)]):
+                loop[bldg_uv].uv = uv
+
+            # Upper facade (24m tile scale -> realistic 3m floors)
+            u0, u1 = u_acc / 24.0, (u_acc + edge_len) / 24.0
+            v1 = (h - gf_h) / 24.0
+            fw = bm_bldg.faces.new((mid0[k], mid0[nk], top[nk], top[k]))
+            fw.material_index = wall_mat_i
+            for loop, uv in zip(fw.loops, [(u0, 0.0), (u1, 0.0), (u1, v1), (u0, v1)]):
+                loop[bldg_uv].uv = uv
+            u_acc += edge_len
+    else:
+        bot = [bm_bldg.verts.new((p[0], p[1], cz - 2.0)) for p in pts_base]
+        top = [bm_bldg.verts.new((p[0], p[1], cz + h)) for p in pts_base]
+        f_top = bm_bldg.faces.new(top)
+        f_top.material_index = effective_roof
+        for loop in f_top.loops:
+            loop[bldg_uv].uv = (0.04, 0.04) if effective_roof == 6 else (0.5, 0.5)
+        u_acc = 0.0
+        tile_m = 16.0 if wall_mat_i == 11 else 24.0
+        for k in range(n_pts):
+            nk = (k + 1) % n_pts
+            edge_len = math.hypot(pts_base[nk][0] - pts_base[k][0], pts_base[nk][1] - pts_base[k][1])
+            u0, u1, v1 = u_acc / tile_m, (u_acc + edge_len) / tile_m, (h + 2.0) / tile_m
+            u_acc += edge_len
+            fw = bm_bldg.faces.new((bot[k], bot[nk], top[nk], top[k]))
+            fw.material_index = wall_mat_i
+            for loop, uv in zip(fw.loops, [(u0, 0.0), (u1, 0.0), (u1, v1), (u0, v1)]):
+                loop[bldg_uv].uv = uv
+
+    # Stepped Crown / Mechanical Penthouse & HVAC Units on Rooftops
+    if h >= 34.0:
+        cr_pts = [(cx + (p[0] - cx) * 0.72, cy + (p[1] - cy) * 0.72) for p in pts_base]
+        cr_h = min(9.5, h * 0.13)
+        cb = [bm_bldg.verts.new((p[0], p[1], cz + h - 0.2)) for p in cr_pts]
+        ct = [bm_bldg.verts.new((p[0], p[1], cz + h + cr_h)) for p in cr_pts]
+        ft = bm_bldg.faces.new(ct)
+        ft.material_index = roof_mat_i
+        for loop in ft.loops:
+            loop[bldg_uv].uv = (0.04, 0.04)
+        for k in range(n_pts):
+            nk = (k + 1) % n_pts
+            fc = bm_bldg.faces.new((cb[k], cb[nk], ct[nk], ct[k]))
+            fc.material_index = wall_mat_i
+            for loop, uv in zip(fc.loops, [(0.0, 0.0), (0.6, 0.0), (0.6, 0.4), (0.0, 0.4)]):
+                loop[bldg_uv].uv = uv
+        # Cooling unit penthouse box on top of crown
+        _bm_box(bm_rooftop, cx, cy, cz + h + cr_h, 4.2, 4.2, 2.8, 0)
+    elif h >= 12.0 and wall_mat_i != 11:
+        _bm_box(bm_rooftop, cx - 1.6, cy, cz + h, 3.0, 2.6, 2.2, 0)
+        _bm_box(bm_rooftop, cx + 2.1, cy + 0.8, cz + h, 1.8, 1.8, 1.4, 0)
+
+
+def create_vehicle_palette():
+    return [
+        make_mat("CarWhite", (0.91, 0.92, 0.94), 0.30, 0.25),
+        make_mat("CarSilver", (0.58, 0.62, 0.68), 0.55, 0.24),
+        make_mat("CarBlack", (0.12, 0.14, 0.18), 0.45, 0.26),
+        make_mat("CarRed", (0.76, 0.16, 0.16), 0.35, 0.28),
+        make_mat("CarNavy", (0.14, 0.24, 0.48), 0.40, 0.26),
+        make_mat("TourBusGreen", (0.14, 0.58, 0.28), 0.25, 0.34),
+        make_mat("TourBusBlue", (0.16, 0.44, 0.80), 0.30, 0.32),
+        make_mat("VehicleGlass", (0.12, 0.24, 0.36), 0.80, 0.10),
+    ]
+
+
+def _pt_in_poly(x, y, poly):
+    inside = False
+    n = len(poly)
+    j = n - 1
+    for i in range(n):
+        xi, yi = poly[i]
+        xj, yj = poly[j]
+        if ((yi > y) != (yj > y)) and (x < (xj - xi) * (y - yi) / ((yj - yi) or 1e-9) + xi):
+            inside = not inside
+        j = i
+    return inside
+
+
+def _bm_box(bm, cx, cy, z0, sx, sy, sz, mat_idx, yaw=0.0):
+    hx, hy = sx * 0.5, sy * 0.5
+    ca, sa = math.cos(yaw), math.sin(yaw)
+    pts = [(-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy)]
+    bot = [bm.verts.new((cx + px * ca - py * sa, cy + px * sa + py * ca, z0)) for px, py in pts]
+    top = [bm.verts.new((cx + px * ca - py * sa, cy + px * sa + py * ca, z0 + sz)) for px, py in pts]
+    for fvs in (top, (bot[3], bot[2], bot[1], bot[0])):
+        f = bm.faces.new(fvs)
+        f.material_index = mat_idx
+    for k in range(4):
+        nk = (k + 1) % 4
+        f = bm.faces.new((bot[k], bot[nk], top[nk], top[k]))
+        f.material_index = mat_idx
+
+
+def populate_parking_vehicles(bm_lines, bm_veh, poly_xy, elev_z, seed_idx):
+    xs = [p[0] for p in poly_xy]
+    ys = [p[1] for p in poly_xy]
+    min_x, max_x = min(xs), max(xs)
+    min_y, max_y = min(ys), max(ys)
+    w, h = max_x - min_x, max(ys) - min_y
+    if w < 6.0 or h < 6.0:
+        return 0
+    horiz = w >= h
+    count = 0
+    step_u = 3.4
+    step_v = 7.8
+    u0, u1 = (min_x + 2.6, max_x - 2.6) if horiz else (min_y + 2.6, max_y - 2.6)
+    v0, v1 = (min_y + 3.0, max_y - 3.0) if horiz else (min_x + 3.0, max_x - 3.0)
+    u = u0
+    row_i = 0
+    while u <= u1:
+        v = v0
+        col_i = 0
+        while v <= v1:
+            px, py = (u, v) if horiz else (v, u)
+            if _pt_in_poly(px, py, poly_xy) and _pt_in_poly(px + 1.4, py + 1.4, poly_xy) and _pt_in_poly(px - 1.4, py - 1.4, poly_xy):
+                yaw = math.pi * 0.5 if horiz else 0.0
+                _bm_box(bm_lines, px - (1.5 if horiz else 0.0), py - (0.0 if horiz else 1.5), elev_z + 0.04, 0.14, 4.4, 0.06, 0, yaw=yaw)
+                slot_hash = (seed_idx * 17 + row_i * 7 + col_i * 13) % 10
+                if slot_hash < 7:
+                    is_bus = (w > 18.0 and h > 16.0 and row_i == 0 and col_i % 3 == 0)
+                    if is_bus:
+                        b_mat = 5 if (slot_hash % 2 == 0) else 6
+                        _bm_box(bm_veh, px, py, elev_z + 0.25, 8.2, 2.4, 2.5, b_mat, yaw=yaw)
+                        _bm_box(bm_veh, px, py, elev_z + 1.45, 7.8, 2.46, 0.95, 7, yaw=yaw)
+                    else:
+                        c_mat = (seed_idx + row_i + col_i) % 5
+                        _bm_box(bm_veh, px, py, elev_z + 0.18, 4.3, 1.85, 0.85, c_mat, yaw=yaw)
+                        _bm_box(bm_veh, px - (0.2 if not horiz else 0.0), py - (0.2 if horiz else 0.0), elev_z + 1.0, 2.3, 1.58, 0.58, 7, yaw=yaw)
+                    count += 1
+            v += step_v
+            col_i += 1
+        u += step_u
+        row_i += 1
+    return count
+
+
+def create_rail_palette():
+    return [
+        make_mat("RailBallast", (0.24, 0.22, 0.20), 0.04, 0.94),
+        make_mat("RailSleeper", (0.31, 0.23, 0.16), 0.02, 0.88),
+        make_mat("RailSteel", (0.82, 0.86, 0.92), 0.92, 0.16),
+        make_mat("PlatformConcrete", (0.64, 0.65, 0.67), 0.02, 0.82),
+        make_mat("PlatformYellowLine", (0.94, 0.76, 0.12), 0.04, 0.55),
+        make_mat("PlatformCanopy", (0.76, 0.82, 0.88), 0.65, 0.30),
+        make_mat("CatenarySteel", (0.22, 0.26, 0.32), 0.78, 0.34),
+    ]
+
+
+def clip_polyline_to_rect(pts_xy, x_min, x_max, y_min, y_max):
+    if len(pts_xy) < 2:
+        return []
+
+    def clip_seg(x0, y0, x1, y1):
+        dx, dy = x1 - x0, y1 - y0
+        t0, t1 = 0.0, 1.0
+        for p, q in ((-dx, x0 - x_min), (dx, x_max - x0), (-dy, y0 - y_min), (dy, y_max - y0)):
+            if abs(p) < 1e-12:
+                if q < 0.0:
+                    return None
+            else:
+                r = q / p
+                if p < 0.0:
+                    if r > t1:
+                        return None
+                    if r > t0:
+                        t0 = r
+                else:
+                    if r < t0:
+                        return None
+                    if r < t1:
+                        t1 = r
+        return (x0 + t0 * dx, y0 + t0 * dy), (x0 + t1 * dx, y0 + t1 * dy), t0, t1
+
+    pieces = []
+    cur = []
+    for i in range(len(pts_xy) - 1):
+        res = clip_seg(pts_xy[i][0], pts_xy[i][1], pts_xy[i + 1][0], pts_xy[i + 1][1])
+        if res is None:
+            if len(cur) >= 2:
+                pieces.append(cur)
+            cur = []
+            continue
+        p_start, p_end, t0, t1 = res
+        if not cur:
+            cur = [p_start, p_end]
+        else:
+            if t0 > 1e-4 or math.hypot(p_start[0] - cur[-1][0], p_start[1] - cur[-1][1]) > 0.05:
+                if len(cur) >= 2:
+                    pieces.append(cur)
+                cur = [p_start, p_end]
+            else:
+                cur.append(p_end)
+        if t1 < 1.0 - 1e-4:
+            if len(cur) >= 2:
+                pieces.append(cur)
+            cur = []
+    if len(cur) >= 2:
+        pieces.append(cur)
+    return pieces
+
+
+def resample_polyline_2d(pts_xy, max_step=12.0):
+    if len(pts_xy) < 2:
+        return pts_xy
+    out = [pts_xy[0]]
+    for i in range(len(pts_xy) - 1):
+        x0, y0 = pts_xy[i]
+        x1, y1 = pts_xy[i + 1]
+        d = math.hypot(x1 - x0, y1 - y0)
+        if d > max_step:
+            n = int(math.ceil(d / max_step))
+            for k in range(1, n):
+                t = k / n
+                out.append((x0 + (x1 - x0) * t, y0 + (y1 - y0) * t))
+        out.append((x1, y1))
+    return out
+
+
+def _extrude_rail_profile(bm, pts_xyz, offset_x, rail_half_w, z_bot, z_top, mat_idx):
+    prev_ring = None
+    for idx, (x, y, z) in enumerate(pts_xyz):
+        dx = (pts_xyz[idx + 1][0] - x) if idx < len(pts_xyz) - 1 else (x - pts_xyz[idx - 1][0])
+        dy = (pts_xyz[idx + 1][1] - y) if idx < len(pts_xyz) - 1 else (y - pts_xyz[idx - 1][1])
+        ln = math.hypot(dx, dy)
+        if ln < 0.05:
+            continue
+        nx, ny = -dy / ln, dx / ln
+        cx, cy = x + nx * offset_x, y + ny * offset_x
+        ox, oy = nx * rail_half_w, ny * rail_half_w
+        bl = bm.verts.new((cx + ox, cy + oy, z + z_bot))
+        br = bm.verts.new((cx - ox, cy - oy, z + z_bot))
+        tr = bm.verts.new((cx - ox, cy - oy, z + z_top))
+        tl = bm.verts.new((cx + ox, cy + oy, z + z_top))
+        ring = (bl, br, tr, tl)
+        if prev_ring is not None:
+            for a0, a1 in ((3, 2), (0, 3), (2, 1)):
+                try:
+                    f = bm.faces.new((prev_ring[a0], prev_ring[a1], ring[a1], ring[a0]))
+                    f.material_index = mat_idx
+                except ValueError:
+                    pass
+        prev_ring = ring
+
+
+def add_railway_track(bm_rail, pts_xyz, mat_ballast=0, mat_tie=1, mat_rail=2, include_ballast=True, mat_catenary=6, add_catenary=False):
+    if len(pts_xyz) < 2:
+        return
+    if include_ballast:
+        prev_b = None
+        for idx, (x, y, z) in enumerate(pts_xyz):
+            dx = (pts_xyz[idx + 1][0] - x) if idx < len(pts_xyz) - 1 else (x - pts_xyz[idx - 1][0])
+            dy = (pts_xyz[idx + 1][1] - y) if idx < len(pts_xyz) - 1 else (y - pts_xyz[idx - 1][1])
+            ln = math.hypot(dx, dy)
+            if ln < 0.05:
+                continue
+            nx, ny = -dy / ln, dx / ln
+            bl = bm_rail.verts.new((x + nx * 2.35, y + ny * 2.35, z - 0.72))
+            tl = bm_rail.verts.new((x + nx * 1.62, y + ny * 1.62, z + 0.24))
+            tr = bm_rail.verts.new((x - nx * 1.62, y - ny * 1.62, z + 0.24))
+            br = bm_rail.verts.new((x - nx * 2.35, y - ny * 2.35, z - 0.72))
+            ring = (bl, tl, tr, br)
+            if prev_b is not None:
+                for a0, a1 in ((1, 2), (0, 1), (2, 3)):
+                    try:
+                        f = bm_rail.faces.new((prev_b[a0], prev_b[a1], ring[a1], ring[a0]))
+                        f.material_index = mat_ballast
+                    except ValueError:
+                        pass
+            prev_b = ring
+
+    tie_step = 1.30
+    acc = 0.0
+    for idx in range(len(pts_xyz) - 1):
+        x0, y0, z0 = pts_xyz[idx]
+        x1, y1, z1 = pts_xyz[idx + 1]
+        dx, dy, dz = x1 - x0, y1 - y0, z1 - z0
+        seg_l = math.hypot(dx, dy)
+        if seg_l < 0.2:
+            continue
+        yaw = math.atan2(dy, dx)
+        pos = tie_step - acc if acc > 0.01 else 0.0
+        while pos <= seg_l:
+            t = pos / seg_l
+            _bm_box(bm_rail, x0 + dx * t, y0 + dy * t, z0 + dz * t + 0.22, 0.36, 2.58, 0.18, mat_tie, yaw=yaw)
+            pos += tie_step
+        acc = (acc + seg_l) % tie_step
+
+    for rail_side in (-0.76, 0.76):
+        _extrude_rail_profile(bm_rail, pts_xyz, rail_side, 0.10, z_bot=0.38, z_top=0.58, mat_idx=mat_rail)
+
+    if add_catenary:
+        pole_step = 58.0
+        p_acc = 18.0
+        for idx in range(len(pts_xyz) - 1):
+            x0, y0, z0 = pts_xyz[idx]
+            x1, y1, z1 = pts_xyz[idx + 1]
+            dx, dy, dz = x1 - x0, y1 - y0, z1 - z0
+            seg_l = math.hypot(dx, dy)
+            if seg_l < 0.2:
+                continue
+            ln = seg_l
+            nx, ny = -dy / ln, dx / ln
+            yaw = math.atan2(dy, dx)
+            pos = pole_step - p_acc if p_acc > 0.01 else 0.0
+            while pos <= seg_l:
+                t = pos / seg_l
+                px, py, pz = x0 + dx * t, y0 + dy * t, z0 + dz * t
+                _bm_box(bm_rail, px + nx * 2.15, py + ny * 2.15, pz - 0.15, 0.24, 0.24, 6.4, mat_catenary, yaw=yaw)
+                _bm_box(bm_rail, px + nx * 0.65, py + ny * 0.65, pz + 5.85, 0.18, 3.2, 0.18, mat_catenary, yaw=yaw)
+                pos += pole_step
+            p_acc = (p_acc + seg_l) % pole_step
+
+
+def add_station_platform(bm_rail, pts_xy, z_ground, add_canopy=False, mat_conc=3, mat_yellow=4, mat_canopy=5):
+    if len(pts_xy) < 3:
+        return
+    try:
+        bot = [bm_rail.verts.new((p[0], p[1], z_ground - 0.45)) for p in pts_xy]
+        top = [bm_rail.verts.new((p[0], p[1], z_ground + 1.32)) for p in pts_xy]
+        f_top = bm_rail.faces.new(top)
+        f_top.material_index = mat_conc
+        n = len(pts_xy)
+        for k in range(n):
+            nk = (k + 1) % n
+            fw = bm_rail.faces.new((bot[k], bot[nk], top[nk], top[k]))
+            fw.material_index = mat_conc
+            dx, dy = pts_xy[nk][0] - pts_xy[k][0], pts_xy[nk][1] - pts_xy[k][1]
+            elen = math.hypot(dx, dy)
+            if elen >= 15.0:
+                cx_e = (pts_xy[k][0] + pts_xy[nk][0]) * 0.5
+                cy_e = (pts_xy[k][1] + pts_xy[nk][1]) * 0.5
+                _bm_box(bm_rail, cx_e, cy_e, z_ground + 1.31, elen - 0.6, 0.36, 0.08, mat_yellow, yaw=math.atan2(dy, dx))
+    except ValueError:
+        return
+
+    if add_canopy:
+        xs = [p[0] for p in pts_xy]
+        ys = [p[1] for p in pts_xy]
+        w_p, l_p = max(xs) - min(xs), max(ys) - min(ys)
+        cx_p, cy_p = (min(xs) + max(xs)) * 0.5, (min(ys) + max(ys)) * 0.5
+        if l_p >= 60.0 and w_p >= 4.0:
+            if min(ys) < 405.0:
+                y0_c, y1_c = min(ys) + 10.0, min(max(ys) - 10.0, 405.0)
+                if y1_c - y0_c >= 40.0:
+                    cw = min(11.0, w_p * 0.84)
+                    cy_mid = (y0_c + y1_c) * 0.5
+                    cl = y1_c - y0_c
+                    _bm_box(bm_rail, cx_p, cy_mid, z_ground + 5.6, cw, cl, 0.35, mat_canopy)
+                    for py in range(int(y0_c + 18), int(y1_c - 12), 28):
+                        _bm_box(bm_rail, cx_p, float(py), z_ground + 1.15, 0.55, 0.55, 4.5, mat_canopy)

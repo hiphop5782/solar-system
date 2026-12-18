@@ -1,0 +1,23 @@
+{
+ "lat0": 37.55117,
+ "lon0": 126.98823,
+ "baseElev": 37.0,
+ "riverAsl": 11.0,
+ "xMin": -21000.0,
+ "xMax": 21000.0,
+ "yMin": -15000.0,
+ "yMax": 19500.0,
+ "heightCell": 30.0,
+ "heightSize": [
+  1401,
+  1151
+ ],
+ "heightOffset": 50.0,
+ "heightScale": 10,
+ "coverCell": 12.0,
+ "coverSize": [
+  3501,
+  2876
+ ],
+ "sources": "Elevation: AWS Terrain Tiles (SRTM 등). Water/green/roads: © OpenStreetMap contributors (ODbL)"
+}

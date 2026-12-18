@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=132';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=133';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=133';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -198,6 +199,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   const cableSideOffset = new THREE.Vector3();
   let seoulTraffic = null;
   let seoulRefModel = null;
+  let seoulBackdrop = null;
   let seoulStreamSeq = 0;
   let seoulInFlight = 0;
   let lastStreamCheckTime = -10;
@@ -980,6 +982,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
     landmarkGroup = new THREE.Group();
     root.add(landmarkGroup);
+
+    // 서울 분지 바탕 지형 (청크 밖 산·한강·시가지)
+    seoulBackdrop = createSeoulBackdrop();
+    root.add(seoulBackdrop.group);
   }
 
   function clearGroup(grp) {
@@ -1529,6 +1535,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const resolved = mode === 'night' ? 'night' : 'day';
     currentTimeMode = resolved;
     if (!root) return;
+    seoulBackdrop.setTime(resolved);
     if (resolved === 'day') {
       skyMesh.material.color.setHex(0x38bdf8);
       sunLight.color.setHex(0xfffbeb);
@@ -1556,7 +1563,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       buildingAltMat.emissiveIntensity = 0;
       buildingGlassMat.emissiveIntensity = 0;
       lampBulbMat.color.setHex(0x94a3b8);
-      scene.fog = new THREE.FogExp2(0x7dd3fc, 0.00055);
+      // 서울은 바탕 지형 덕에 멀리 북한산까지 보이도록 옅은 안개
+      scene.fog = new THREE.FogExp2(0x7dd3fc, currentLandmarkId === 'seoul-tower' ? 0.0001 : 0.00055);
       buildingDayMat.needsUpdate = true;
       buildingAltMat.needsUpdate = true;
       buildingGlassMat.needsUpdate = true;
@@ -1587,7 +1595,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       buildingAltMat.emissiveIntensity = 1.85;
       buildingGlassMat.emissiveIntensity = 2.0;
       lampBulbMat.color.setHex(0xfef08a);
-      scene.fog = new THREE.FogExp2(0x030612, 0.00048);
+      scene.fog = new THREE.FogExp2(0x030612, currentLandmarkId === 'seoul-tower' ? 0.00011 : 0.00048);
       buildingDayMat.needsUpdate = true;
       buildingAltMat.needsUpdate = true;
       buildingGlassMat.needsUpdate = true;
@@ -1597,7 +1605,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=132`,
+      `./src/assets/models/${id}.glb?v=133`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -1632,6 +1640,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         landmarkGroup.add(model);
         if (id === 'seoul-tower') {
           seoulRefModel = model;
+          seoulBackdrop.attach(model);
+          seoulBackdrop.addChunk(id, model);
           seoulTraffic = buildSeoulStreetlightsAndTraffic(model);
           updateSeoulChunkStreaming(true);
         }
@@ -1641,7 +1651,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=132`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=133`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -1753,7 +1763,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     for (const chunk of SEOUL_STREAM_CHUNKS) {
       const wx = chunk.cx * scX + offX;
       const wz = chunk.cz * scX + offZ;
-      const dist = Math.hypot(wx - tx, wz - tz);
+      // 보는 곳(target)과 카메라 자리 중 가까운 쪽 기준 — 멀리 바라봐도 발밑 청크가 올라오게
+      const dist = Math.min(Math.hypot(wx - tx, wz - tz), Math.hypot(wx - camera.position.x, wz - camera.position.z));
       const entry = seoulStreamMap.get(chunk.id);
       if (entry && entry.status === 'loaded') {
         if (dist <= chunk.loadR + 800) entry.lastUsed = animTime;
@@ -1769,7 +1780,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=132`,
+        `./src/assets/models/${chunk.id}.glb?v=133`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;
@@ -1783,6 +1794,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             }
           });
           landmarkGroup.add(cModel);
+          seoulBackdrop.addChunk(chunk.id, cModel);
           seoulStreamMap.set(chunk.id, {
             status: 'loaded',
             group: cModel,
@@ -1809,6 +1821,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           landmarkGroup.remove(entry.group);
           disposeObjTree(entry.group);
           seoulStreamMap.delete(cid);
+          seoulBackdrop.removeChunk(cid);
           loadedEntries.shift();
         }
       }
@@ -1852,6 +1865,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     activeSpotId = null;
     root.visible = true;
     currentLandmarkId = landmark.id;
+    seoulBackdrop.hide();
     currentLandmarkMeters = LANDMARK_REAL_SIZE_M[landmark.id] || 110;
     const seq = ++loadSeq;
 
@@ -1890,6 +1904,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     seoulRefModel = null;
     seoulStreamMap.clear();
     seoulInFlight = 0;
+    seoulBackdrop?.hide();
     keysHeld.clear();
     scene.fog = null;
     if (activeAbort) activeAbort.abort();
