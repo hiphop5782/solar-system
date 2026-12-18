@@ -142,9 +142,24 @@ const FRAG_SURFACE = /* glsl */ `
     urban = mix(urban, vec3(0.21, 0.22, 0.24), avenue);
     urban = mix(vec3(0.36, 0.36, 0.36), urban, detail);
 
-    float fn = noise(vec2(bx, by) / 60.0) * 0.6 + noise(vec2(bx, by) / 17.0) * 0.4;
-    vec3 forestCol = mix(vec3(0.12, 0.25, 0.10), vec3(0.20, 0.34, 0.14), fn);
-    vec3 parkCol = mix(vec3(0.28, 0.42, 0.18), vec3(0.36, 0.50, 0.24), fn);
+    // 산림: 다층 수관(소나무·활엽수 혼합) 범프 + 햇빛 방향 은은한 수관 음영
+    float fc1 = noise(vec2(bx, by) / 13.0);
+    float fc2 = noise(vec2(bx + 190.0, by - 240.0) / 29.0);
+    float fc3 = noise(vec2(bx * 0.8 + by * 0.4, by * 0.8) / 58.0);
+    float crown = fc1 * 0.50 + fc2 * 0.34 + fc3 * 0.16;
+    float crownBump = smoothstep(0.35, 0.78, fc1);
+    vec3 forestDeep = vec3(0.085, 0.195, 0.082);
+    vec3 forestMid = vec3(0.145, 0.295, 0.115);
+    vec3 forestWarm = vec3(0.225, 0.365, 0.145);
+    vec3 forestCol = mix(forestDeep, forestMid, smoothstep(0.25, 0.65, crown));
+    forestCol = mix(forestCol, forestWarm, smoothstep(0.66, 0.92, crownBump) * 0.68);
+    // 먼 산에서도 나무 군락의 입체감이 살도록 수관 요철 법선 미세 변조
+    sNormalW = normalize(mix(sNormalW, normalize(vec3(
+      (fc1 - 0.5) * 0.55,
+      1.0,
+      (fc2 - 0.5) * 0.55
+    )), forest * 0.38));
+    vec3 parkCol = mix(vec3(0.26, 0.41, 0.17), vec3(0.36, 0.51, 0.23), fc2);
     // 북한산·관악산 화강암: 다층 프랙탈 + 흑운모·장석 반점 + 능선 노두 + 절벽 그늘
     float r1 = noise(vec2(bx, by) / 44.0);
     float r2 = noise(vec2(bx + 300.0, by + 150.0) / 19.0);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=138';
-import { createSeoulBackdrop } from './seoul-terrain.js?v=138';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=139';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=139';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -115,7 +115,9 @@ const CITY_FAST_SPOTS = {
     { id: 'magok-botanic', label: '🌿 마곡 서울식물원', ox: -13240, oy: 125, oz: -1680, tx: -13525, ty: 2, tz: -1973 },
     { id: 'gimpo-airport', label: '✈️ 김포공항·방화대교', ox: -16350, oy: 145, oz: -420, tx: -16720, ty: 22, tz: -820 },
     { id: 'olympic-park', label: '🏅 올림픽공원·KSPO돔', ox: 11920, oy: 125, oz: 3860, tx: 12264, ty: 10, tz: 3537 },
-    { id: 'gangdong-cheonho', label: '🌉 천호·올림픽대교', ox: 9640, oy: 95, oz: 2020, tx: 9981, ty: 10, tz: 1645 },
+    { id: 'gangdong-cheonho', label: '🌉 천호·올림픽대교', ox: 9420, oy: 120, oz: 2320, tx: 9981, ty: 20, tz: 1645 },
+    { id: 'bridge-worldcup', label: '🌉 월드컵·성산대교', ox: -9380, oy: 115, oz: -220, tx: -8980, ty: 15, tz: -660 },
+    { id: 'bridge-sogang', label: '🌉 서강·한강철교', ox: -5920, oy: 95, oz: 1750, tx: -5450, ty: 12, tz: 1280 },
     { id: 'eunpyeong-hanok', label: '🏯 은평한옥마을·진관사', ox: -4750, oy: 145, oz: -9720, tx: -4407, ty: 38, tz: -10033 }
   ],
   'kr-busan-haeundae': [
@@ -218,6 +220,258 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let lastStreamCheckTime = -10;
   const seoulStreamMap = new Map();
   const nightWindowMapCache = new Map();
+  let mountainTreeAssets = null;
+
+  function mergeNonIndexedParts(parts) {
+    let totalVerts = 0;
+    const baked = parts.map(({ geom, colorHex, offset = [0, 0, 0], scale = [1, 1, 1] }) => {
+      const g = geom.index ? geom.toNonIndexed() : geom.clone();
+      g.scale(scale[0], scale[1], scale[2]);
+      g.translate(offset[0], offset[1], offset[2]);
+      g.computeVertexNormals();
+      const count = g.getAttribute('position').count;
+      const cols = new Float32Array(count * 3);
+      const col = new THREE.Color(colorHex);
+      const pos = g.getAttribute('position');
+      for (let i = 0; i < count; i++) {
+        // Subtle vertical ambient shading on leaves/trunk
+        const hTint = 0.86 + THREE.MathUtils.clamp((pos.getY(i) - 1.5) / 7.5, 0, 1) * 0.24;
+        cols[i * 3] = col.r * hTint;
+        cols[i * 3 + 1] = col.g * hTint;
+        cols[i * 3 + 2] = col.b * hTint;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      totalVerts += count;
+      return g;
+    });
+    const outPos = new Float32Array(totalVerts * 3);
+    const outNorm = new Float32Array(totalVerts * 3);
+    const outCol = new Float32Array(totalVerts * 3);
+    let ptr = 0;
+    for (const g of baked) {
+      const p = g.getAttribute('position').array;
+      const n = g.getAttribute('normal').array;
+      const c = g.getAttribute('color').array;
+      outPos.set(p, ptr);
+      outNorm.set(n, ptr);
+      outCol.set(c, ptr);
+      ptr += p.length;
+      g.dispose();
+    }
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute('position', new THREE.BufferAttribute(outPos, 3));
+    merged.setAttribute('normal', new THREE.BufferAttribute(outNorm, 3));
+    merged.setAttribute('color', new THREE.BufferAttribute(outCol, 3));
+    merged.computeBoundingSphere();
+    return merged;
+  }
+
+  function getMountainTreeAssets() {
+    if (mountainTreeAssets) return mountainTreeAssets;
+    // Korean Red Pine (소나무): slightly crooked trunk + 3 layered asymmetric canopy tiers
+    const pineGeom = mergeNonIndexedParts([
+      { geom: new THREE.CylinderGeometry(0.18, 0.36, 4.4, 5), colorHex: 0x5c3c28, offset: [0, 2.2, 0] },
+      { geom: new THREE.ConeGeometry(2.35, 2.2, 7), colorHex: 0x1d4a29, offset: [0.18, 4.5, -0.12] },
+      { geom: new THREE.ConeGeometry(1.95, 2.1, 7), colorHex: 0x245830, offset: [-0.20, 6.0, 0.16] },
+      { geom: new THREE.ConeGeometry(1.35, 1.9, 6), colorHex: 0x2d6837, offset: [0.08, 7.3, 0.05] }
+    ]);
+    // Korean Broadleaf Oak/Maple (활엽수): trunk + 3 overlapping organic foliage lobes
+    const oakGeom = mergeNonIndexedParts([
+      { geom: new THREE.CylinderGeometry(0.20, 0.34, 3.6, 5), colorHex: 0x543a27, offset: [0, 1.8, 0] },
+      { geom: new THREE.IcosahedronGeometry(2.1, 1), colorHex: 0x27572a, offset: [-0.75, 4.8, 0.38], scale: [1.05, 0.86, 0.96] },
+      { geom: new THREE.IcosahedronGeometry(1.95, 1), colorHex: 0x2f6831, offset: [0.82, 4.6, -0.45], scale: [1.0, 0.85, 1.05] },
+      { geom: new THREE.IcosahedronGeometry(1.85, 1), colorHex: 0x377535, offset: [0.05, 6.0, 0.08], scale: [1.02, 0.88, 1.0] }
+    ]);
+    const mat = new THREE.MeshStandardMaterial({
+      name: 'SeoulMountainForestMat',
+      vertexColors: true,
+      roughness: 0.90,
+      metalness: 0.02
+    });
+    mountainTreeAssets = { pineGeom, oakGeom, mat };
+    return mountainTreeAssets;
+  }
+
+  function populateMountainForest(chunkModel, maxTrees = 3000) {
+    if (!chunkModel) return;
+    const terrains = [];
+    const exclusions = [];
+    chunkModel.traverse((o) => {
+      if (!o.isMesh || !o.geometry) return;
+      const nm = o.name || '';
+      if (/(Roads|Trails|Bldgs|Roofs|Parking|Rails|HanRiverWater|River|Water|Bridge|PalaceHalls|Landmarks|CityWall|Station)/i.test(nm)) {
+        exclusions.push(o);
+      } else if (/Terrain|NamsanHillBase/.test(nm)) {
+        terrains.push(o);
+      }
+    });
+    if (terrains.length === 0) return;
+
+    const CELL = 6.5;
+    const blocked = new Set();
+    const markCell = (x, z, pad = 1) => {
+      const gx = Math.round(x / CELL);
+      const gz = Math.round(z / CELL);
+      for (let dx = -pad; dx <= pad; dx++) {
+        for (let dz = -pad; dz <= pad; dz++) {
+          blocked.add((gx + dx + 8192) * 16384 + (gz + dz + 8192));
+        }
+      }
+    };
+    const isBlocked = (x, z) => {
+      const gx = Math.round(x / CELL);
+      const gz = Math.round(z / CELL);
+      return blocked.has((gx + 8192) * 16384 + (gz + 8192));
+    };
+
+    chunkModel.updateMatrixWorld(true);
+    const modelInv = chunkModel.matrixWorld.clone().invert();
+    const relMat = new THREE.Matrix4();
+    const pv0 = new THREE.Vector3();
+    const pv1 = new THREE.Vector3();
+    const pv2 = new THREE.Vector3();
+
+    for (const ex of exclusions) {
+      const pa = ex.geometry.getAttribute('position');
+      if (!pa) continue;
+      relMat.copy(modelInv).multiply(ex.matrixWorld);
+      const idx = ex.geometry.getIndex();
+      const triCount = idx ? Math.floor(idx.count / 3) : Math.floor(pa.count / 3);
+      for (let t = 0; t < triCount; t++) {
+        const i0 = idx ? idx.getX(t * 3) : t * 3;
+        const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+        const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+        pv0.fromBufferAttribute(pa, i0).applyMatrix4(relMat);
+        pv1.fromBufferAttribute(pa, i1).applyMatrix4(relMat);
+        pv2.fromBufferAttribute(pa, i2).applyMatrix4(relMat);
+        const x0 = pv0.x, z0 = pv0.z;
+        const x1 = pv1.x, z1 = pv1.z;
+        const x2 = pv2.x, z2 = pv2.z;
+        markCell((x0 + x1 + x2) / 3, (z0 + z1 + z2) / 3, 1);
+        const edges = [[x0, z0, x1, z1], [x1, z1, x2, z2], [x2, z2, x0, z0]];
+        for (const [ax, az, bx, bz] of edges) {
+          const elen = Math.hypot(bx - ax, bz - az);
+          const steps = Math.min(24, Math.max(1, Math.ceil(elen / 5.5)));
+          for (let s = 0; s <= steps; s++) {
+            const f = s / steps;
+            markCell(ax + (bx - ax) * f, az + (bz - az) * f, 1);
+          }
+        }
+      }
+    }
+
+    const hash2 = (x, z, seed = 0) => {
+      const v = Math.sin(x * 12.9898 + z * 78.233 + seed * 37.719) * 43758.5453;
+      return v - Math.floor(v);
+    };
+
+    const pines = [];
+    const oaks = [];
+    const v0 = new THREE.Vector3();
+    const v1 = new THREE.Vector3();
+    const v2 = new THREE.Vector3();
+    const e1 = new THREE.Vector3();
+    const e2 = new THREE.Vector3();
+    const norm = new THREE.Vector3();
+
+    for (const ter of terrains) {
+      const pa = ter.geometry.getAttribute('position');
+      if (!pa) continue;
+      relMat.copy(modelInv).multiply(ter.matrixWorld);
+      const ca = ter.geometry.getAttribute('color');
+      const idx = ter.geometry.getIndex();
+      const triCount = idx ? Math.floor(idx.count / 3) : Math.floor(pa.count / 3);
+      for (let t = 0; t < triCount; t++) {
+        if (pines.length + oaks.length >= maxTrees) break;
+        const i0 = idx ? idx.getX(t * 3) : t * 3;
+        const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+        const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+        v0.fromBufferAttribute(pa, i0).applyMatrix4(relMat);
+        v1.fromBufferAttribute(pa, i1).applyMatrix4(relMat);
+        v2.fromBufferAttribute(pa, i2).applyMatrix4(relMat);
+        const avgY = (v0.y + v1.y + v2.y) / 3;
+        const cx = (v0.x + v1.x + v2.x) / 3;
+        const cz = (v0.z + v1.z + v2.z) / 3;
+
+        let isForestTri = false;
+        if (ca) {
+          const avgR = (ca.getX(i0) + ca.getX(i1) + ca.getX(i2)) / 3;
+          const avgG = (ca.getY(i0) + ca.getY(i1) + ca.getY(i2)) / 3;
+          isForestTri = (avgG > avgR * 1.15 && avgG > 0.20) || (avgY > 46);
+        } else {
+          isForestTri = avgY > 48;
+        }
+        if (!isForestTri) continue;
+
+        e1.subVectors(v1, v0);
+        e2.subVectors(v2, v0);
+        norm.crossVectors(e1, e2);
+        const area2 = norm.length();
+        if (area2 < 2.0) continue;
+        const ny = Math.abs(norm.y) / area2;
+        if (ny < 0.44) continue; // skip sheer rock cliffs
+
+        const area = area2 * 0.5;
+        const exactCount = area / 215.0;
+        const count = Math.floor(exactCount) + (hash2(cx, cz, 1) < (exactCount % 1) ? 1 : 0);
+        for (let k = 0; k < count; k++) {
+          if (pines.length + oaks.length >= maxTrees) break;
+          let u = hash2(cx, cz, k * 3 + 2);
+          let v = hash2(cx, cz, k * 3 + 3);
+          if (u + v > 1) {
+            u = 1 - u;
+            v = 1 - v;
+          }
+          const w = 1 - u - v;
+          const px = v0.x * w + v1.x * u + v2.x * v;
+          const py = v0.y * w + v1.y * u + v2.y * v;
+          const pz = v0.z * w + v1.z * u + v2.z * v;
+          if (py < -22) continue;
+          if (Math.hypot(px, pz) < 115 && py > 180) continue; // Keep Namsan Summit plaza clear
+          if (isBlocked(px, pz)) continue;
+
+          const hSel = hash2(px, pz, 9);
+          const isPine = hSel < (py > 85 ? 0.58 : 0.42);
+          const sc = 0.78 + hash2(px, pz, 11) * 0.68;
+          const yaw = hash2(px, pz, 13) * Math.PI * 2;
+          const item = { px, py: py - 0.45, pz, sc, yaw, tint: hash2(px, pz, 17) };
+          if (isPine) pines.push(item);
+          else oaks.push(item);
+        }
+      }
+    }
+
+    const { pineGeom, oakGeom, mat } = getMountainTreeAssets();
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    const buildInst = (items, geom, isOak, name) => {
+      if (items.length === 0) return;
+      const inst = new THREE.InstancedMesh(geom, mat, items.length);
+      inst.name = name;
+      inst.userData.sharedTreeAsset = true;
+      inst.castShadow = false;
+      inst.receiveShadow = true;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        dummy.position.set(it.px, it.py, it.pz);
+        dummy.rotation.set((it.tint - 0.5) * 0.08, it.yaw, (it.tint - 0.5) * 0.06);
+        dummy.scale.set(it.sc * (0.9 + it.tint * 0.22), it.sc * (0.92 + (1 - it.tint) * 0.25), it.sc * (0.9 + it.tint * 0.22));
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+        if (isOak && it.tint > 0.91) {
+          col.setRGB(1.26, 0.94, 0.52); // Occasional warm Korean autumn/golden oak leaf accent
+        } else {
+          col.setRGB(0.82 + it.tint * 0.30, 0.88 + (1 - it.tint) * 0.26, 0.78 + it.tint * 0.22);
+        }
+        inst.setColorAt(i, col);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      chunkModel.add(inst);
+    };
+    buildInst(pines, pineGeom, false, 'SeoulMountainPines');
+    buildInst(oaks, oakGeom, true, 'SeoulMountainOaks');
+  }
 
   function createNightWindowEmissiveMap(matName, templateMap) {
     const flipY = templateMap ? !!templateMap.flipY : false;
@@ -1523,6 +1777,30 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         } else if (mn === 'HanjiWhite') {
           m.emissive.setHex(isNight ? 0xfbbf24 : 0x000000);
           m.emissiveIntensity = isNight ? 0.42 : 0;
+        } else if (mn === 'BridgeLampGlow') {
+          m.emissive.setHex(isNight ? 0xfde68a : 0x000000);
+          m.emissiveIntensity = isNight ? 2.4 : 0;
+        } else if (mn === 'BridgeRedArch') {
+          m.emissive.setHex(isNight ? 0x991b1b : 0x000000);
+          m.emissiveIntensity = isNight ? 0.55 : 0;
+        } else if (mn === 'BridgeCyanSteel') {
+          m.emissive.setHex(isNight ? 0x0e7490 : 0x000000);
+          m.emissiveIntensity = isNight ? 0.58 : 0;
+        } else if (mn === 'BridgeWhitePylon') {
+          m.emissive.setHex(isNight ? 0x475569 : 0x000000);
+          m.emissiveIntensity = isNight ? 0.35 : 0;
+        } else if (mn === 'BridgeGoldCap') {
+          m.emissive.setHex(isNight ? 0xf59e0b : 0x000000);
+          m.emissiveIntensity = isNight ? 0.85 : 0.08;
+        } else if (mn === 'RainbowCyanGlow') {
+          m.emissive.setHex(isNight ? 0x06b6d4 : 0x22d3ee);
+          m.emissiveIntensity = isNight ? 1.8 : 0.35;
+        } else if (mn === 'RainbowPinkGlow') {
+          m.emissive.setHex(isNight ? 0xec4899 : 0xf472b6);
+          m.emissiveIntensity = isNight ? 1.7 : 0.30;
+        } else if (mn === 'SeoulMountainForestMat') {
+          m.emissive.setHex(isNight ? 0x071409 : 0x000000);
+          m.emissiveIntensity = isNight ? 0.25 : 0;
         } else if (mn.startsWith('CityBuilding') && mn !== 'CityBuildingRoof' && mn !== 'CityBuildingHanokRoof') {
           if (isNight) {
             m.emissive.setHex(0xffffff);
@@ -1618,7 +1896,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=138`,
+      `./src/assets/models/${id}.glb?v=139`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -1655,8 +1933,25 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           seoulRefModel = model;
           seoulBackdrop.attach(model);
           seoulBackdrop.addChunk(id, model);
+          populateMountainForest(model, 3600);
           seoulTraffic = buildSeoulStreetlightsAndTraffic(model);
           updateSeoulChunkStreaming(true);
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=139', (bGltf) => {
+            if (!active || seq !== loadSeq) return;
+            const bModel = bGltf.scene;
+            bModel.scale.copy(model.scale);
+            bModel.position.copy(model.position);
+            bModel.traverse((obj) => {
+              if (obj.isMesh) {
+                obj.castShadow = true;
+                obj.receiveShadow = true;
+              }
+            });
+            landmarkGroup.add(bModel);
+            applyTimeLightingToLandmark(currentTimeMode);
+          });
+        } else if (id.startsWith('kr-')) {
+          populateMountainForest(model, 2400);
         }
         applyTimeLightingToLandmark(currentTimeMode);
 
@@ -1664,7 +1959,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=138`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=139`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -1755,6 +2050,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function disposeObjTree(obj) {
     obj.traverse((ch) => {
+      if (ch.userData && ch.userData.sharedTreeAsset) return;
       if (ch.geometry) ch.geometry.dispose();
     });
   }
@@ -1793,7 +2089,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=138`,
+        `./src/assets/models/${chunk.id}.glb?v=139`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;
@@ -1808,6 +2104,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           });
           landmarkGroup.add(cModel);
           seoulBackdrop.addChunk(chunk.id, cModel);
+          populateMountainForest(cModel, 3200);
           seoulStreamMap.set(chunk.id, {
             status: 'loaded',
             group: cModel,
