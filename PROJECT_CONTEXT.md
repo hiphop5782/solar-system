@@ -67,10 +67,11 @@
 
 10. **서울 바탕 지형** (도시 모드 `seoul-tower`, 클로드 담당)
    - 실제 고도(30m)와 OSM 물·숲·큰길로 서울 분지 42×34km(북한산~관악산, 김포공항~하남)를 한 장으로 깔아, 청크(GLB) 밖에도 산·한강·시가지가 이어지게 합니다.
-   - [src/seoul-terrain.js](src/seoul-terrain.js): 90m 꼭짓점 격자 + 30m 높이 텍스처로 산결 그늘, 땅 덮개 텍스처로 숲·공원·물·큰길, 밤엔 시가지 불빛. 안개는 `scene.fog`를 그대로 따릅니다.
+   - [src/seoul-terrain.js](src/seoul-terrain.js): 90m 꼭짓점 격자 + 30m 높이 텍스처로 산결 그늘, 땅 덮개 텍스처로 숲·공원·물·큰길, 밤엔 시가지 불빛. 재질은 청크 땅과 같은 `MeshStandardMaterial`(셰이더 덧씌움)이라 해·주변광·안개·톤매핑을 청크와 똑같이 받고, 강물은 청크 `HanRiverWater` 값과 같습니다.
    - 자료: [src/assets/terrain/](src/assets/terrain/) (`seoul-height.png` R·G=(해발+50)×10, `seoul-cover.png` R=숲·공원 G=물 B=큰길). 다시 만들기: [tools/seoul-terrain/](tools/seoul-terrain/) 의 `fetch_sources.py` → `build_backdrop.py`.
    - 좌표는 청크 스크립트와 같습니다(남산 기준 LAT0/LON0, 높이 = 해발 − 37m, 한강 수면 해발 11m).
    - **청크와 맞물리는 규칙:** 청크가 올라오면 그 안에서 이름에 `Terrain` 이 들어간 메시(`tools/seoul/SEOUL_COLLAB.md` 의 지형 이름 규칙과 같음)의 직사각형 자리는 바탕 지형이 아래로 숨습니다. 새 청크 땅 메시도 이 이름 규칙을 지켜 주세요.
+   - **이음새:** 청크 땅 메시의 가장자리 150m 꼭짓점에서 (높이 차, 꼭짓점 색 `COLOR_0`)을 읽어, 청크 밖 450m 폭 안의 바탕 지형 높이와 땅색을 청크 쪽에 맞춰 서서히 이어 붙입니다. 청크 땅에 꼭짓점 색이 없으면 높이만 맞춥니다.
    - 서울 모드 안개는 북한산까지 보이게 옅게(낮 0.0001, 밤 0.00011) 바꿨고, 청크 불러오기는 보는 곳과 카메라 자리 중 가까운 쪽 기준입니다.
    - 고도: AWS Terrain Tiles(SRTM 등) / 물·숲·길: © OpenStreetMap contributors (ODbL).
 
