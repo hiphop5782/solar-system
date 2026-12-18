@@ -65,7 +65,7 @@
    - [src/seoul-terrain.js](src/seoul-terrain.js): 90m 꼭짓점 격자 + 30m 높이 텍스처로 산결 그늘, 땅 덮개 텍스처로 숲·공원·물·큰길, 밤엔 시가지 불빛. 안개는 `scene.fog`를 그대로 따릅니다.
    - 자료: [src/assets/terrain/](src/assets/terrain/) (`seoul-height.png` R·G=(해발+50)×10, `seoul-cover.png` R=숲·공원 G=물 B=큰길). 다시 만들기: [tools/seoul-terrain/](tools/seoul-terrain/) 의 `fetch_sources.py` → `build_backdrop.py`.
    - 좌표는 청크 스크립트와 같습니다(남산 기준 LAT0/LON0, 높이 = 해발 − 37m, 한강 수면 해발 11m).
-   - **청크와 맞물리는 규칙:** 청크가 올라오면 그 안의 `…_Terrain` 메시 직사각형 자리는 바탕 지형이 아래로 숨습니다. 새 청크도 땅 메시 이름을 `…_Terrain` 으로 끝내 주세요.
+   - **청크와 맞물리는 규칙:** 청크가 올라오면 그 안에서 이름에 `Terrain` 이 들어간 메시(`tools/seoul/SEOUL_COLLAB.md` 의 지형 이름 규칙과 같음)의 직사각형 자리는 바탕 지형이 아래로 숨습니다. 새 청크 땅 메시도 이 이름 규칙을 지켜 주세요.
    - 서울 모드 안개는 북한산까지 보이게 옅게(낮 0.0001, 밤 0.00011) 바꿨고, 청크 불러오기는 보는 곳과 카메라 자리 중 가까운 쪽 기준입니다.
    - 고도: AWS Terrain Tiles(SRTM 등) / 물·숲·길: © OpenStreetMap contributors (ODbL).
 

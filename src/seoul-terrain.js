@@ -313,12 +313,12 @@ export function createSeoulBackdrop() {
       rects.clear();
       syncRects();
     },
-    // 청크의 지형(…_Terrain) 직사각형을 받아 그 자리는 숨김
+    // 청크의 지형(이름에 Terrain) 직사각형을 받아 그 자리는 숨김
     addChunk(id, model) {
       let found = false;
       const box = new THREE.Box3();
       model.traverse((o) => {
-        if (!o.isMesh || !/_Terrain$/.test(o.name)) return;
+        if (!o.isMesh || !/Terrain/.test(o.name)) return;
         o.geometry.computeBoundingBox();
         const bb = o.geometry.boundingBox;
         if (!found) box.copy(bb);
