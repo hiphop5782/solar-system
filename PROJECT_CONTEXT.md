@@ -62,16 +62,16 @@
 
 9. **`🏙️ 서울·대한민국 3D 도시 시뮬레이션`** (`src/city.js` & `tools/seoul/`)
    - N서울타워(`37.55117, 126.98823`, 기준 표고 `37.0m`, 한강 수면 `-26.0m`)를 원점으로 1 unit = 1m 실측 스케일로 구축한 3D 도시 메타버스입니다.
-   - 현재 남산·도심·용산·여의도·홍대·성수·반포·강남·COEX·잠실·상암·서초·광진 등 **서울 34개 스트리밍 청크**(`city-*.glb`, `namsan-*.glb`, `seoul-tower.glb`) + **전국 6대 거점 도시**(`kr-*.glb`) + **이순신/세종대왕 동상 GLB**가 구현되어 있으며, 한국형 13종 512×512 PBR 파사드(1층 상가·한옥·아파트·커튼월 등) 및 야경 점등 매핑이 적용되어 있습니다.
-   - **Claude × Gemini 협업 키트**: 새 서울 구역(노원·도봉·강북·성북·은평·강서 마곡·구로·관악·강동 등)이나 랜드마크 정밀화 작업 시 [tools/seoul/SEOUL_COLLAB.md](tools/seoul/SEOUL_COLLAB.md), [tools/seoul/seoul_coords.json](tools/seoul/seoul_coords.json), [tools/seoul/seoul_arch_lib.py](tools/seoul/seoul_arch_lib.py), [tools/seoul/fix_all_buried_roads.py](tools/seoul/fix_all_buried_roads.py) 를 반드시 기준으로 사용하세요. (`.github/workflows/deploy.yml`은 `index.html`, `styles.css`, `favicon.svg`, `CNAME`, `src/`만 배포하므로 `tools/`는 라이브 배포 용량에 포함되지 않습니다.)
+   - 현재 남산·도심·용산·여의도·홍대·성수·반포·강남·COEX·잠실·상암·서초·광진에 이어 **강서 마곡·김포공항, 송파 올림픽공원·강동 천호, 은평 한옥마을·진관사·북한산 자락**까지 **서울 41개 스트리밍 청크**(`city-*.glb`, `namsan-*.glb`, `seoul-tower.glb`) + **전국 6대 거점 도시**(`kr-*.glb`) + **이순신/세종대왕 동상 GLB**가 구현되어 있으며, 한국형 13종 512×512 PBR 파사드(1층 상가·한옥·아파트·커튼월 등) 및 야경 점등 매핑이 적용되어 있습니다.
+   - **Claude × Gemini 협업 키트**: 새 서울 구역(성북·강북·노원·도봉·중랑·구로·관악 등)이나 랜드마크 정밀화 작업 시 [tools/seoul/SEOUL_COLLAB.md](tools/seoul/SEOUL_COLLAB.md), [tools/seoul/seoul_coords.json](tools/seoul/seoul_coords.json), [tools/seoul/seoul_arch_lib.py](tools/seoul/seoul_arch_lib.py), [tools/seoul/fix_all_buried_roads.py](tools/seoul/fix_all_buried_roads.py) 를 반드시 기준으로 사용하세요. (`.github/workflows/deploy.yml`은 `index.html`, `styles.css`, `favicon.svg`, `CNAME`, `src/`만 배포하므로 `tools/`는 라이브 배포 용량에 포함되지 않습니다.)
 
 10. **서울 바탕 지형** (도시 모드 `seoul-tower`, 클로드 담당)
    - 실제 고도(30m)와 OSM 물·숲·큰길로 서울 분지 42×34km(북한산~관악산, 김포공항~하남)를 한 장으로 깔아, 청크(GLB) 밖에도 산·한강·시가지가 이어지게 합니다.
-   - [src/seoul-terrain.js](src/seoul-terrain.js): 90m 꼭짓점 격자 + 30m 높이 텍스처로 산결 그늘, 땅 덮개 텍스처로 숲·공원·물·큰길, 밤엔 시가지 불빛. 재질은 청크 땅과 같은 `MeshStandardMaterial`(셰이더 덧씌움)이라 해·주변광·안개·톤매핑을 청크와 똑같이 받고, 강물은 청크 `HanRiverWater` 값과 같습니다.
+   - [src/seoul-terrain.js](src/seoul-terrain.js): 90m 꼭짓점 격자 + 30m 높이 텍스처로 산결 그늘, 다층 프랙탈 화강암 암봉·능선 질감, 땅 덮개 텍스처로 숲·공원·물·큰길, 한강 본류·지천 물결 애니메이션(`tick(dt)`), 밤엔 시가지 불빛. 재질은 청크 땅과 같은 `MeshStandardMaterial`(셰이더 덧씌움)이라 해·주변광·안개·톤매핑을 청크와 똑같이 받고, 강물은 청크 `HanRiverWater` 값과 같습니다.
    - 자료: [src/assets/terrain/](src/assets/terrain/) (`seoul-height.png` R·G=(해발+50)×10, `seoul-cover.png` R=숲·공원 G=물 B=큰길). 다시 만들기: [tools/seoul-terrain/](tools/seoul-terrain/) 의 `fetch_sources.py` → `build_backdrop.py`.
    - 좌표는 청크 스크립트와 같습니다(남산 기준 LAT0/LON0, 높이 = 해발 − 37m, 한강 수면 해발 11m).
    - **청크와 맞물리는 규칙:** 청크가 올라오면 그 안에서 이름에 `Terrain` 이 들어간 메시(`tools/seoul/SEOUL_COLLAB.md` 의 지형 이름 규칙과 같음)의 직사각형 자리는 바탕 지형이 아래로 숨습니다. 새 청크 땅 메시도 이 이름 규칙을 지켜 주세요.
-   - **이음새:** 청크 땅 메시의 가장자리 150m 꼭짓점에서 (높이 차, 꼭짓점 색 `COLOR_0`)을 읽어, 청크 밖 450m 폭 안의 바탕 지형 높이와 땅색을 청크 쪽에 맞춰 서서히 이어 붙입니다. 청크 땅에 꼭짓점 색이 없으면 높이만 맞춥니다.
+   - **이음새:** 청크 땅 메시의 가장자리 150m 꼭짓점에서 (`world → backdrop-local` 변환 기준 높이 차, 꼭짓점 색 `COLOR_0`)을 읽어, 청크 밖 450m 폭 안의 바탕 지형 높이와 땅색을 청크 쪽에 맞춰 서서히 이어 붙입니다. 청크 땅에 꼭짓점 색이 없으면 높이만 맞춥니다.
    - 서울 모드 안개는 북한산까지 보이게 옅게(낮 0.0001, 밤 0.00011) 바꿨고, 청크 불러오기는 보는 곳과 카메라 자리 중 가까운 쪽 기준입니다.
    - 고도: AWS Terrain Tiles(SRTM 등) / 물·숲·길: © OpenStreetMap contributors (ODbL).
 

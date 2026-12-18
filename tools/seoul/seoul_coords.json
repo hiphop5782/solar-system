@@ -22,8 +22,12 @@
     { "grid": "elev_p2_gangnam_jamsil", "x_east": [-250, 11550], "y_north": [-6250, 720] },
     { "grid": "elev_p3_changdeok_north", "x_east": [-240, 2300], "y_north": [2440, 4160] },
     { "grid": "elev_p3_sangam_west", "x_east": [-9550, -6260], "y_north": [-4050, 2650] },
-    { "grid": "elev_p3_south_yeongdeungpo_seocho", "x_east": [-6950, 4650], "y_north": [-8250, -3960] },
-    { "grid": "elev_p3_gwangjin_east", "x_east": [5160, 9050], "y_north": [-1750, 1550] }
+    { "grid": "elev_p3_seocho_arts", "x_east": [-6950, 4650], "y_north": [-8250, -3960] },
+    { "grid": "elev_p3_gwangjin_east", "x_east": [5160, 9050], "y_north": [-1750, 1550] },
+    { "grid": "elev_s1_gangseo_west", "x_east": [-17650, -9450], "y_north": [-2650, 3050] },
+    { "grid": "elev_s1_songpa_gangdong", "x_east": [8950, 15850], "y_north": [-5650, 2550] },
+    { "grid": "elev_s1_eunpyeong", "x_east": [-9550, -1880], "y_north": [1760, 6650] },
+    { "grid": "elev_s1_eunpyeong_north", "x_east": [-6850, -1880], "y_north": [6550, 10850] }
   ],
   "seoul_stream_chunks_existing": [
     { "id": "namsan-west-baekbeom", "cx": -1260, "cz": 0, "loadR": 2900 },
@@ -59,16 +63,20 @@
     { "id": "city-mapo-hapjeong-west", "cx": -7900, "cz": 2850, "loadR": 3700 },
     { "id": "city-yeongdeungpo-guro", "cx": -5240, "cz": 4900, "loadR": 3500 },
     { "id": "city-seocho-arts", "cx": 2200, "cz": 7200, "loadR": 4200 },
-    { "id": "city-gwangjin-walkerhill", "cx": 7100, "cz": 100, "loadR": 3800 }
+    { "id": "city-gwangjin-walkerhill", "cx": 7100, "cz": 100, "loadR": 3800 },
+    { "id": "city-gangseo-magok", "cx": -11850, "cz": -200, "loadR": 4500 },
+    { "id": "city-gangseo-gimpo", "cx": -15900, "cz": -200, "loadR": 4500 },
+    { "id": "city-songpa-olympic", "cx": 13650, "cz": 3650, "loadR": 4200 },
+    { "id": "city-gangdong-cheonho", "cx": 12400, "cz": -400, "loadR": 4600 },
+    { "id": "city-eunpyeong-west", "cx": -7900, "cz": -4600, "loadR": 4000 },
+    { "id": "city-eunpyeong-hanok", "cx": -4110, "cz": -4200, "loadR": 4200 },
+    { "id": "city-eunpyeong-bukhansan", "cx": -4360, "cz": -8700, "loadR": 4200 }
   ],
   "outer_seoul_uncovered_candidates": [
-    "은평구 (불광·연신내·은평한옥마을·북한산 서측): x=-7000..-2200, y_north=+3000..+8500",
     "성북·강북구 (성신여대·고려대·북한산·수유·미아): x=-2000..+4000, y_north=+4160..+9500",
     "도봉·노원구 (창동·도봉산·중계·상계·불암산): x=+2000..+9000, y_north=+7000..+14500",
     "동대문(외곽)·중랑구 (청량리·회기·상봉·망우·용마산): x=+2300..+10500, y_north=+1550..+7000",
-    "강서구 (마곡 서울식물원·김포공항·가양·방화): x=-17500..-9550, y_north=-2500..+3800",
-    "양천·구로·금천구 (목동·신도림·구로디지털·가산디지털): x=-12500..-6950, y_north=-11000..-3960",
-    "동작·관악구 (노량진·보라매·사당·서울대·관악산): x=-6950..+2000, y_north=-12500..-8250",
-    "송파(외곽)·강동구 (문정·올림픽공원·천호·암사·고덕): x=+9050..+17500, y_north=-5500..+3500"
+    "양천·구로·금천구 (목동·신도림·구로디지털·가산디지털): x=-12500..-6950, y_north=-11000..-2600",
+    "동작·관악구 (노량진·보라매·사당·서울대·관악산): x=-6950..+2000, y_north=-12500..-8250"
   ]
 }

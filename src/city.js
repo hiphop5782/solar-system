@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=133';
-import { createSeoulBackdrop } from './seoul-terrain.js?v=136';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=138';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=138';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -65,7 +65,15 @@ const SEOUL_STREAM_CHUNKS = [
   { id: 'city-mapo-hapjeong-west', cx: -7900, cz: 2850, loadR: 3700 },
   { id: 'city-yeongdeungpo-guro', cx: -5240, cz: 4900, loadR: 3500 },
   { id: 'city-seocho-arts', cx: 2200, cz: 7200, loadR: 4200 },
-  { id: 'city-gwangjin-walkerhill', cx: 7100, cz: 100, loadR: 3800 }
+  { id: 'city-gwangjin-walkerhill', cx: 7100, cz: 100, loadR: 3800 },
+  // Sprint 1 Outer Expansion (Claude + Gemini): Gangseo·Magok·Gimpo, Songpa·Olympic·Gangdong, Eunpyeong·Hanok·Bukhansan
+  { id: 'city-gangseo-magok', cx: -11850, cz: -200, loadR: 4500 },
+  { id: 'city-gangseo-gimpo', cx: -15900, cz: -200, loadR: 4500 },
+  { id: 'city-songpa-olympic', cx: 13650, cz: 3650, loadR: 4200 },
+  { id: 'city-gangdong-cheonho', cx: 12400, cz: -400, loadR: 4600 },
+  { id: 'city-eunpyeong-west', cx: -7900, cz: -4600, loadR: 4000 },
+  { id: 'city-eunpyeong-hanok', cx: -4110, cz: -4200, loadR: 4200 },
+  { id: 'city-eunpyeong-bukhansan', cx: -4360, cz: -8700, loadR: 4200 }
 ];
 
 const LANDMARK_EXTRA_CHUNKS = {};
@@ -103,7 +111,12 @@ const CITY_FAST_SPOTS = {
     { id: 'sangam-dmc', label: '⚽ 상암 월드컵·DMC', ox: -7680, oy: 145, oz: -1620, tx: -8030, ty: 25, tz: -1907 },
     { id: 'times-square', label: '🛍️ 영등포 타임스퀘어', ox: -7250, oy: 115, oz: 3520, tx: -7515, ty: 25, tz: 3793 },
     { id: 'seocho-arts', label: '🎭 서초 예술의전당', ox: 1760, oy: 95, oz: 7820, tx: 2072, ty: 20, tz: 8090 },
-    { id: 'gwangjin-konkuk', label: '🎡 건대·어린이대공원', ox: 7020, oy: 130, oz: 940, tx: 7270, ty: 35, tz: 1210 }
+    { id: 'gwangjin-konkuk', label: '🎡 건대·어린이대공원', ox: 7020, oy: 130, oz: 940, tx: 7270, ty: 35, tz: 1210 },
+    { id: 'magok-botanic', label: '🌿 마곡 서울식물원', ox: -13240, oy: 125, oz: -1680, tx: -13525, ty: 2, tz: -1973 },
+    { id: 'gimpo-airport', label: '✈️ 김포공항·방화대교', ox: -16350, oy: 145, oz: -420, tx: -16720, ty: 22, tz: -820 },
+    { id: 'olympic-park', label: '🏅 올림픽공원·KSPO돔', ox: 11920, oy: 125, oz: 3860, tx: 12264, ty: 10, tz: 3537 },
+    { id: 'gangdong-cheonho', label: '🌉 천호·올림픽대교', ox: 9640, oy: 95, oz: 2020, tx: 9981, ty: 10, tz: 1645 },
+    { id: 'eunpyeong-hanok', label: '🏯 은평한옥마을·진관사', ox: -4750, oy: 145, oz: -9720, tx: -4407, ty: 38, tz: -10033 }
   ],
   'kr-busan-haeundae': [
     { id: 'marine-city', label: '🏙️ 마린시티·동백섬', ox: -160, oy: 185, oz: 450, tx: -480, ty: 70, tz: -120 },
@@ -1605,7 +1618,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=133`,
+      `./src/assets/models/${id}.glb?v=138`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -1651,7 +1664,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=133`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=138`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -1780,7 +1793,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=133`,
+        `./src/assets/models/${chunk.id}.glb?v=138`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;
@@ -1944,7 +1957,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulTraffic.updateVehicles(animTime);
     }
     if (currentLandmarkId === 'seoul-tower' || currentLandmarkId.startsWith('kr-')) {
-      if (currentLandmarkId === 'seoul-tower') updateSeoulChunkStreaming(false);
+      if (currentLandmarkId === 'seoul-tower') {
+        seoulBackdrop.tick(dt);
+        updateSeoulChunkStreaming(false);
+      }
       // Dynamically center sky dome & shadow frustum on camera target across Korea!
       if (skyMesh) skyMesh.position.set(controls.target.x, 0, controls.target.z);
       if (groundMesh) groundMesh.position.set(controls.target.x, currentLandmarkId === 'seoul-tower' ? -48.0 : -0.35, controls.target.z);

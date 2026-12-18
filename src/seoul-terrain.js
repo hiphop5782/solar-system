@@ -66,6 +66,7 @@ const FRAG_HEAD = /* glsl */ `
   uniform int uRectCount;
   uniform float uInset;
   uniform float uNight;
+  uniform float uTime;
   varying vec3 vLocal;
   varying vec3 vWorldPos;
 
@@ -144,7 +145,19 @@ const FRAG_SURFACE = /* glsl */ `
     float fn = noise(vec2(bx, by) / 60.0) * 0.6 + noise(vec2(bx, by) / 17.0) * 0.4;
     vec3 forestCol = mix(vec3(0.12, 0.25, 0.10), vec3(0.20, 0.34, 0.14), fn);
     vec3 parkCol = mix(vec3(0.28, 0.42, 0.18), vec3(0.36, 0.50, 0.24), fn);
-    vec3 rockCol = mix(vec3(0.52, 0.50, 0.46), vec3(0.64, 0.62, 0.58), fn);
+    // 북한산·관악산 화강암: 다층 프랙탈 + 흑운모·장석 반점 + 능선 노두 + 절벽 그늘
+    float r1 = noise(vec2(bx, by) / 44.0);
+    float r2 = noise(vec2(bx + 300.0, by + 150.0) / 19.0);
+    float r3 = noise(vec2(bx - by, bx + by) / 8.5);
+    float fracRock = r1 * 0.52 + r2 * 0.31 + r3 * 0.17;
+    float speckDark = step(0.72, r2) * step(0.65, r3) * 0.26;
+    float speckLight = step(0.74, noise(vec2(bx + 500.0, by + 500.0) / 11.0)) * 0.16;
+    vec3 rockBase = mix(vec3(0.50, 0.48, 0.44), vec3(0.70, 0.67, 0.62), fracRock);
+    vec3 rockCol = rockBase * (1.0 - speckDark) + vec3(0.78, 0.76, 0.72) * speckLight;
+    float ridgeAmt = smoothstep(360.0, 490.0, asl) * smoothstep(0.48, 0.68, slope);
+    rockCol = mix(rockCol, vec3(0.76, 0.74, 0.70), ridgeAmt * 0.42);
+    float cliffShade = smoothstep(0.38, 0.60, slope) * smoothstep(170.0, 310.0, asl);
+    rockCol *= (1.0 - cliffShade * 0.36);
     vec3 roadCol = vec3(0.25, 0.26, 0.29);
 
     vec3 col = urban;
@@ -160,9 +173,23 @@ const FRAG_SURFACE = /* glsl */ `
     col = mix(col, seam.rgb, seam.a * 0.85);
     water *= 1.0 - seam.a * 0.85;
 
-    // 물: 청크 한강(HanRiverWater)과 같은 색·금속감·매끈함, 밤엔 같은 남색 발광
-    col = mix(col, vec3(0.05, 0.26, 0.48), water);
-    sGlow = vec3(0.0027, 0.028, 0.067) * 0.55 * uNight * water;
+    // 물: 물결 법선 애니메이션 + 한강 본류/지천 색 구분 + 주간 반사힌트
+    {
+      float wT = uTime * 0.38;
+      float wA = sin(bx * 0.0075 + by * 0.0020 - wT);
+      float wB = sin(bx * 0.0038 - by * 0.0068 - wT * 0.65 + 1.8);
+      float wC = sin((bx + by) * 0.0054 - wT * 0.92 + 3.1);
+      sNormalW = normalize(mix(sNormalW, normalize(vec3(
+        -(wA * 0.0075 + wB * 0.0038 + wC * 0.0054) * 1.3 * water,
+        1.0,
+        -(wA * 0.0020 - wB * 0.0068 + wC * 0.0054) * 1.1 * water
+      )), water * 0.86));
+    }
+    float mainRiver = smoothstep(0.50, 0.75, cover.g);
+    vec3 wDayCol = mix(vec3(0.065, 0.285, 0.405), vec3(0.038, 0.218, 0.468), mainRiver);
+    col = mix(col, wDayCol, water);
+    sGlow = vec3(0.0027, 0.028, 0.067) * 0.55 * uNight * water
+          + vec3(0.003, 0.010, 0.022) * (1.0 - uNight) * water;
 
     // 밤: 시가지 불빛 점점이, 큰길은 주황 띠 (청크 가까이는 줄임)
     if (uNight > 0.5) {
@@ -211,12 +238,13 @@ export function createSeoulBackdrop() {
     uRectCount: { value: 0 },
     uHide: { value: HIDE_DEPTH },
     uInset: { value: DISCARD_INSET },
-    uNight: { value: 0 }
+    uNight: { value: 0 },
+    uTime: { value: 0 }
   };
   // 청크 땅(NamsanTerrainMat)과 같은 거칠기 → 같은 조명·안개·톤매핑을 받음
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, metalness: 0 });
   material.onBeforeCompile = (shader) => patchShader(shader, uniforms);
-  material.customProgramCacheKey = () => 'seoul-backdrop-v3';
+  material.customProgramCacheKey = () => 'seoul-backdrop-v4';
 
   let mesh = null;
   let meta = null;
@@ -336,27 +364,35 @@ export function createSeoulBackdrop() {
   }
 
   // 청크 땅에서 가장자리 근처 꼭짓점의 (높이 차, 땅색) 수집
+  // 이음새 위치·높이는 backdrop 그룹 로컬(=Seoul 좌표계)로 변환해
+  // demAt 조회와 버킷 공간 인덱스를 backdrop 꼭짓점과 같은 좌표계에서 맞춤.
+  // (이전 버전: model-local 좌표를 그대로 써서 cx≠0 청크에서 이음새 미스매치 발생)
   function collectSeam(id, model) {
     const r = rects.get(id);
     if (!r) return;
     const out = [];
     model.updateMatrixWorld(true);
+    group.updateMatrixWorld(true);
     const modelInv = model.matrixWorld.clone().invert();
+    const backdropInv = group.matrixWorld.clone().invert();
     const v = new THREE.Vector3();
+    const vSeo = new THREE.Vector3();
     model.traverse((o) => {
       if (!o.isMesh || !/Terrain/.test(o.name)) return;
       const relMat = modelInv.clone().multiply(o.matrixWorld);
       const pa = o.geometry.getAttribute('position');
       const ca = o.geometry.getAttribute('color');
       for (let k = 0; k < pa.count; k++) {
+        // model-local: 청크 직사각형 가장자리 거리 판정용
         v.fromBufferAttribute(pa, k).applyMatrix4(relMat);
-        const x = v.x;
-        const z = v.z;
-        const edge = Math.min(x - r[0], r[2] - x, z - r[1], r[3] - z);
+        const mx = v.x, mz = v.z;
+        const edge = Math.min(mx - r[0], r[2] - mx, mz - r[1], r[3] - mz);
         if (edge > SEAM_EDGE) continue;
-        const dy = v.y - (demAt(x, -z) - meta.baseElev);
-        if (ca) out.push(x, z, dy, ca.getX(k), ca.getY(k), ca.getZ(k), 1);
-        else out.push(x, z, dy, 0, 0, 0, 0);
+        // world → backdrop-local(Seoul 좌표): demAt 조회 + 버킷 공간 인덱스
+        vSeo.fromBufferAttribute(pa, k).applyMatrix4(o.matrixWorld).applyMatrix4(backdropInv);
+        const dy = vSeo.y - (demAt(vSeo.x, -vSeo.z) - meta.baseElev);
+        if (ca) out.push(vSeo.x, vSeo.z, dy, ca.getX(k), ca.getY(k), ca.getZ(k), 1);
+        else out.push(vSeo.x, vSeo.z, dy, 0, 0, 0, 0);
       }
     });
     seamSamples.set(id, new Float32Array(out));
@@ -517,6 +553,9 @@ export function createSeoulBackdrop() {
     setTime(mode) {
       const night = mode === 'night';
       uniforms.uNight.value = night ? 1 : 0;
+    },
+    tick(dt) {
+      uniforms.uTime.value += dt;
     },
     isReady: () => !!mesh
   };

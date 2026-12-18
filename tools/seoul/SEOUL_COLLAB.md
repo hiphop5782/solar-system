@@ -69,19 +69,21 @@ from joseon_gates import make_gate_materials, add_ornate_joseon_gate
    - `tools/seoul/seoul_coords.json`의 `covered_elevation_grids` 바운딩 박스와 겹치지 않게 새 청크의 `x_min..x_max`, `y_min..y_max`를 설정하세요.
    - 인접 청크와 맞닿는 경계(약 `40m` 마진)는 인접 청크 표고 그리드와 선형 보간(blend)하여 이음새 틈이나 단차를 없애세요.
    - `Terrain`, `RiverWater`, `Road` 메시만 클리핑(`clip_polyline_to_rect`)하고, 건물 폴리곤은 centroid 기준으로 소유 청크에만 한 번 배치해 중복 생성을 방지하세요.
+5. **청크 회전/변환 및 바탕 지형 정합 규약**
+   - 새 청크는 가능하면 Blender 오브젝트 로컬 변환을 항등(identity, 회전 `0`)으로 export해 사각 바운딩 박스가 서울 바탕 지형(`src/seoul-terrain.js`)의 축 정렬 경계 블렌딩(`COLOR_0`)과 정확히 일치하도록 유지하세요.
+   - GLTF 노드에 회전/스케일/이동이 포함된 경우에도 `seoul-terrain.js`의 `addChunk`는 `modelInv * o.matrixWorld`로 `model`-local 공간을 계산해야 합니다.
 
 ---
 
-## 3. Git & 파일 충돌 방지 (협업 규칙)
+## 3. Git & 파일 충돌 방지 (Gemini 주도 CLI 협업 규약)
 
-1. **별도 브랜치/워크트리 작업**:
-   - Claude는 전용 브랜치/워크트리(예: `git worktree add ../solar-system-seoul -b seoul-claude`)에서 작업하고 완료 후 `main`으로 병합합니다.
+1. **별도 브랜치/워크트리 + Gemini 통합**:
+   - Claude는 `seoul-terrain` 전용 워크트리(`../solar-system-ocean`, 브랜치 `seoul-terrain`)에서 작업하며, Gemini가 CLI로 Claude 작업을 지휘·취합한 뒤 `main` 통합, 브라우저 검수, `deploy` 배포를 담당합니다.
 2. **기존 GLB 파일 소유권**:
-   - 기존 `src/assets/models/` 내 41개 GLB(`seoul-tower.glb`, `namsan-*.glb`, `kr-*.glb` 및 기존 `city-*.glb` 31종)는 Gemini가 관리하므로 사전 합의 없이 덮어쓰지 마세요.
+   - 기존 `src/assets/models/` 내 Gemini 관리 GLB(`seoul-tower.glb`, `namsan-*.glb`, `kr-*.glb` 및 기존 `city-*.glb`)는 사전 합의 없이 덮어쓰지 않습니다.
    - 새 지역은 새 청크 파일 `src/assets/models/city-<region>-<district>.glb` 로 추가하세요.
-3. **`src/city.js` 수정 최소화**:
-   - `SEOUL_STREAM_CHUNKS` 끝에 새 `{ id, cx, cz, loadR }` 항목만 추가하고, `CITY_FAST_SPOTS['seoul-tower']` 끝에 새 명소 1~2개만 추가하세요.
-   - 캐시 무효화 쿼리(`?v=132` → `?v=133` 등)는 `index.html`, `src/main.js`, `src/city.js`에 함께 반영하세요.
+3. **`src/city.js`·`index.html`·`src/main.js` 수정 일원화**:
+   - Claude는 새 청크 GLB 및 `src/seoul-terrain.js`만 수정·커밋하고, `SEOUL_STREAM_CHUNKS`·`CITY_FAST_SPOTS` 등록과 캐시 무효화 쿼리(`?v=134` → `?v=137` 등)는 통합 단계에서 Gemini가 일괄 반영합니다.
 4. **최종 검증 필수**:
    - `node --check src/city.js` 및 `node --check src/main.js`
    - 로컬 HTTP 서버(`python -m http.server`)로 새 청크 주간·야간 로딩 및 콘솔 에러 0건, 도로 매립 0건 확인.
