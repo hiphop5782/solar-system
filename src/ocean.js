@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=161';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=161';
-import * as DECOR from './ocean-decor.js?v=161';
-import { createOceanAudio } from './ocean-audio.js?v=161';
-import { SITE_EVENTS, EVENT_INFO, createEventStage } from './ocean-events.js?v=161';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=162';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=162';
+import * as DECOR from './ocean-decor.js?v=162';
+import { createOceanAudio } from './ocean-audio.js?v=162';
+import { SITE_EVENTS, EVENT_INFO, createEventStage } from './ocean-events.js?v=162';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=162';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -244,6 +245,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     showBtn: $('btn-ocean-show'),
     resetBtn: $('btn-ocean-reset'),
     caption: $('ocean-caption'),
+    fact: $('ocean-fact'),
     title: $('ocean-site'),
     depth: $('ocean-depth'),
     zone: $('ocean-zone'),
@@ -730,6 +732,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   // 특별한 순간을 다이버 앞쪽(잘 보이는 곳)에서 시작. kind 가 없으면 저절로 일어나는(auto) 것 중에서 차례로
   function startEvent(kind) {
     if (!stage || stage.current) return;
+    hideFactCard();
     if (!kind) {
       const list = SITE_EVENTS[site.id].filter((k) => EVENT_INFO[k].auto);
       if (!list.length) return;
@@ -868,6 +871,79 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   function showCreature(id, isNew = false) {
     const d = SEA_CREATURES[id];
     showInfo(`${d.emoji} ${isNew ? '새 친구 발견! ' : ''}${d.name}`, d.desc);
+    showFactCard(id, isNew);
+  }
+
+  // ---------- 🪪 정보 카드: 친구를 발견하거나 따라갈 때 화면 오른쪽에 ----------
+  let factId = null;
+  let factTimer = 0;
+  const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+  // 다이버(1.75m)와 나란히 그린 크기 비교
+  function sizeSvg(len, emoji) {
+    const W = 230;
+    const H = 66;
+    const DIVER = 1.75;
+    const k = Math.min((H - 10) / DIVER, (W - 70) / len);
+    const dh = DIVER * k;
+    const cw = Math.max(4, len * k);
+    const ch = Math.max(3, Math.min(cw * 0.42, H - 14));
+    const base = H - 4;
+    const dx = 22;
+    const head = dh * 0.075;
+    const cx = 52 + cw / 2;
+    const emo = cw > 26 ? `<text x="${cx}" y="${base - ch / 2 + Math.min(ch, 30) * 0.32}" font-size="${Math.min(ch * 0.9, 26)}" text-anchor="middle">${emoji}</text>` : '';
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" aria-hidden="true">
+      <line x1="2" y1="${base}" x2="${W - 2}" y2="${base}" stroke="rgba(255,255,255,0.25)" stroke-dasharray="3 4"/>
+      <g fill="rgba(255,255,255,0.85)">
+        <circle cx="${dx}" cy="${base - dh + head}" r="${head}"/>
+        <rect x="${dx - dh * 0.11}" y="${base - dh + head * 2.1}" width="${dh * 0.22}" height="${dh * 0.45}" rx="${dh * 0.06}"/>
+        <rect x="${dx - dh * 0.1}" y="${base - dh * 0.48}" width="${dh * 0.085}" height="${dh * 0.48}" rx="${dh * 0.03}"/>
+        <rect x="${dx + dh * 0.015}" y="${base - dh * 0.48}" width="${dh * 0.085}" height="${dh * 0.48}" rx="${dh * 0.03}"/>
+      </g>
+      <ellipse cx="${cx}" cy="${base - ch / 2}" rx="${cw / 2}" ry="${ch / 2}" fill="rgba(120,220,255,0.35)" stroke="#8fe3ff" stroke-width="1.5"/>
+      ${emo}
+    </svg>`;
+  }
+  function showFactCard(id, isNew = false) {
+    const d = SEA_CREATURES[id];
+    const f = SEA_FACTS[id];
+    if (!d || !f) return;
+    factTimer = 14;
+    if (factId === id && el.fact.classList.contains('show')) return;
+    factId = id;
+    const st = f.status && STATUS_LABEL[f.status];
+    const rows = [
+      ['🌊', '사는 깊이', f.depth],
+      ['🍽️', '먹이', f.food],
+      f.life && ['⏳', '수명', f.life]
+    ].filter(Boolean);
+    el.fact.innerHTML = `
+      <button type="button" class="ocean-fact-close" aria-label="정보 카드 닫기" title="닫기">✕</button>
+      ${isNew ? '<span class="ocean-fact-new">✨ 새 친구 발견!</span>' : ''}
+      <div class="ocean-fact-head"><span class="ocean-fact-emoji">${d.emoji}</span><div><strong>${esc(d.name)}</strong><em>${esc(f.sci)}</em></div></div>
+      ${st ? `<span class="ocean-fact-status" style="--c:${st[1]}">⚠️ ${st[0]} (${f.status})</span>` : ''}
+      <div class="ocean-fact-size">${sizeSvg(f.len, d.emoji)}<span>🧍 다이버 1.75m · ${d.emoji} ${esc(f.size)}</span></div>
+      <dl class="ocean-fact-rows">${rows.map(([i, k, v]) => `<div><dt>${i} ${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      <p class="ocean-fact-fun"><b>💡 알고 있었나요?</b> ${esc(f.fact)}</p>`;
+    el.fact.querySelector('.ocean-fact-close').addEventListener('click', (e) => {
+      e.stopPropagation();
+      hideFactCard();
+    });
+    el.fact.classList.remove('show');
+    void el.fact.offsetWidth; // 다시 미끄러져 들어오게
+    el.fact.classList.add('show');
+  }
+  function hideFactCard() {
+    factId = null;
+    factTimer = 0;
+    el.fact.classList.remove('show');
+  }
+  function updateFactCard(dt) {
+    if (!factId) return;
+    // 그 친구를 따라가는 동안은 계속 보여 줌
+    if (watch && watch.c.id === factId) factTimer = Math.max(factTimer, 4);
+    factTimer -= dt;
+    if (factTimer <= 0) hideFactCard();
   }
 
   function renderBook() {
@@ -998,6 +1074,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     if (pinned && found.has(c.id)) showInfo(`🎥 ${c.data.emoji} ${c.data.name} 따라가는 중`, `${c.data.desc} (도감에서 한 번 더 누르면 그만 따라가요)`);
     else if (pinned) showInfo('🎥 아직 못 만난 친구를 찾아가요', '카메라가 그 친구 쪽으로 데려다줄게요. 가까이 가면 누군지 알 수 있어요!');
     else if (found.has(c.id)) showInfo(`👀 ${c.data.emoji} ${c.data.name}`, c.data.desc);
+    if (found.has(c.id)) showFactCard(c.id);
     else showInfo('👀 앗, 저기 뭔가 있어요!', '천천히 따라가며 살펴볼게요…');
   }
 
@@ -1237,6 +1314,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     if (!active) return;
     active = false;
     setUiHidden(false);
+    hideFactCard();
     releaseInput();
     scene.remove(root);
     disposeObject(root);
@@ -1527,6 +1605,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   function update(dt) {
     if (!active) return;
     updateUiIdle(dt);
+    updateFactCard(dt);
     time += dt;
     diveTime += dt;
     const held = (...codes) => codes.some((c) => keysHeld.has(c));
