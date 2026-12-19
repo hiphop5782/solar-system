@@ -261,16 +261,25 @@ function fishGeo({
 const fishMat = (opts = {}) =>
   new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.08, side: THREE.DoubleSide, ...opts });
 
-// ---------- Blender 로 만든 실사풍 GLB (tools/ocean-creatures/build_fish.py) ----------
+// ---------- Blender 로 만든 실사풍 GLB (tools/ocean-creatures/build_fish.py · build_creatures.py) ----------
+const RIGGED = [
+  'turtle', 'manta', 'stingray', 'eagleray', 'batray', 'giantclam', 'octopus', 'moonjelly', 'dolphin', 'seahorse', 'sealion',
+  'otter', 'urchin', 'humpback', 'moray', 'gardeneel', 'cuttlefish', 'squid', 'nudibranch', 'crab', 'lobster', 'seacucumber',
+  'abalone', 'seasquirt'
+];
+const RIGGED_SET = new Set(RIGGED);
 // 미리 받아 두고, 받아졌으면 그 모델을, 아직이면 절차적 모델을 씁니다.
 const GLB_CREATURES = [
   'bluetang', 'emperorangel', 'butterfly', 'reefshark', 'whaleshark', 'stripedbeak',
   'clownfish', 'parrotfish', 'napoleon', 'moorishidol', 'triggerfish', 'grouper', 'seabass', 'barracuda', 'trevally',
   'rockfish', 'filefish', 'sheephead', 'garibaldi', 'kobudai', 'leopardshark', 'hammerhead',
-  'damsel', 'anthias', 'mackerel', 'sardine'
+  'damsel', 'anthias', 'mackerel', 'sardine', 'lionfish', 'boxfish', 'puffer', 'sunfish',
+  // 물고기가 아닌 생물 (tools/ocean-creatures/build_creatures.py): 움직이는 부위가 이름 붙은 노드로 나뉘어 있음
+  ...RIGGED
 ];
-const GLB_VERSION = 2;
+const GLB_VERSION = 3;
 const glbParts = {};
+const glbNodes = {};
 let glbPromise = null;
 let glbDone = false;
 
@@ -284,10 +293,21 @@ export function loadCreatureModels() {
         .then((gltf) => {
           gltf.scene.updateMatrixWorld(true);
           const parts = [];
+          const nodes = {};
+          const local = new THREE.Matrix4();
           gltf.scene.traverse((o) => {
-            if (o.isMesh) parts.push({ geometry: o.geometry.clone().applyMatrix4(o.matrixWorld), material: o.material });
+            if (!o.isMesh) return;
+            parts.push({ geometry: o.geometry.clone().applyMatrix4(o.matrixWorld), material: o.material });
+            if (!RIGGED_SET.has(id)) return;
+            // 맨 위 노드(Blender 오브젝트) 기준으로 묶음: 노드 원점이 관절
+            let top = o;
+            while (top.parent && top.parent !== gltf.scene) top = top.parent;
+            const n = nodes[top.name] || (nodes[top.name] = { position: top.getWorldPosition(new THREE.Vector3()), parts: [] });
+            local.copy(top.matrixWorld).invert().multiply(o.matrixWorld);
+            n.parts.push({ geometry: o.geometry.clone().applyMatrix4(local), material: o.material });
           });
           glbParts[id] = parts;
+          if (RIGGED_SET.has(id)) glbNodes[id] = nodes;
         })
         .catch((err) => console.warn('[ocean] GLB 생물 모델을 못 불러왔어요:', id, err))
     )
@@ -307,6 +327,59 @@ function glbCopy(id) {
     if (m.map) m.map = m.map.clone();
     return { geometry: geometry.clone(), material: m };
   });
+}
+
+// 부위별 노드가 살아 있는 복제본: { group, parts: { 노드이름: Group } } (노드 원점이 관절)
+function glbRig(id, fx = null) {
+  const nodes = glbNodes[id];
+  if (!nodes) return null;
+  const group = new THREE.Group();
+  const parts = {};
+  for (const [name, n] of Object.entries(nodes)) {
+    const g = new THREE.Group();
+    g.name = name;
+    g.position.copy(n.position);
+    for (const { geometry, material } of n.parts) {
+      const m = material.clone();
+      if (m.map) m.map = m.map.clone();
+      const mesh = new THREE.Mesh(geometry.clone(), m);
+      if (fx) mesh.userData.fx = fx;
+      g.add(mesh);
+    }
+    group.add(g);
+    parts[name] = g;
+  }
+  return { group, parts };
+}
+
+function setFx(obj, fx) {
+  obj.traverse((o) => {
+    if (o.isMesh) o.userData.fx = fx;
+  });
+}
+
+function meshMaterials(obj, skip = /iris|pupil/) {
+  const out = [];
+  obj.traverse((o) => {
+    if (o.isMesh && !skip.test(o.material.name)) out.push(o.material);
+  });
+  return out;
+}
+
+// 가오리 날갯짓: 메시 꼭짓점을 원래 자리에서 fn(x, z, t) 만큼 위아래로
+function wingFlap(obj, fn) {
+  const list = [];
+  obj.traverse((o) => {
+    if (o.isMesh) list.push([o.geometry, o.geometry.attributes.position, o.geometry.attributes.position.array.slice()]);
+  });
+  return (t) => {
+    for (const [geo, pos, rest] of list) {
+      const a = pos.array;
+      for (let i = 0; i < pos.count; i++) a[i * 3 + 1] = rest[i * 3 + 1] + fn(rest[i * 3], rest[i * 3 + 2], t);
+      pos.needsUpdate = true;
+      geo.computeVertexNormals();
+    }
+  };
 }
 
 function glbMeshGroup(parts, fx) {
@@ -554,6 +627,22 @@ function buildReefShark() {
 }
 
 function buildTurtle() {
+  const rig = glbRig('turtle');
+  if (rig) {
+    const { group, parts: p } = rig;
+    group.scale.setScalar(0.85);
+    const flips = [[p.flipFR, p.flipBR, 1], [p.flipFL, p.flipBL, -1]];
+    return {
+      group,
+      animate(t) {
+        for (const [front, back, s] of flips) {
+          front.rotation.z = s * Math.sin(t * 1.5) * 0.6;
+          front.rotation.y = s * Math.cos(t * 1.5) * 0.22;
+          back.rotation.y = s * Math.sin(t * 1.5 + 1) * 0.2;
+        }
+      }
+    };
+  }
   const group = new THREE.Group();
   const shell = [paint(ball(22, 14), '#6b8a3a', { scale: [0.82, 0.36, 1.02], belly: '#efe3b0' })];
   for (const [x, z, r] of [[0, -0.55, 0.22], [0, 0, 0.27], [0, 0.55, 0.22], [0.42, -0.3, 0.2], [-0.42, -0.3, 0.2], [0.42, 0.3, 0.2], [-0.42, 0.3, 0.2]]) {
@@ -586,6 +675,8 @@ function buildTurtle() {
 }
 
 function buildManta() {
+  const rig = glbRig('manta');
+  if (rig) return { group: rig.group, animate: wingFlap(rig.group, (x, z, t) => Math.sin(t * 1.3 - z * 0.9) * 0.26 * x * x) };
   const group = new THREE.Group();
   const flat = new THREE.PlaneGeometry(4.8, 2.6, 36, 18).rotateX(-Math.PI / 2);
   const shape = flat.attributes.position;
@@ -624,6 +715,20 @@ function buildManta() {
 }
 
 function buildGiantClam() {
+  const rig = glbRig('giantclam');
+  if (rig) {
+    const { group, parts: p } = rig;
+    group.scale.setScalar(1.1);
+    return {
+      group,
+      animate(t) {
+        const open = 0.22 + Math.sin(t * 0.35) * 0.06;
+        p.shellR.rotation.z = -open;
+        p.shellL.rotation.z = open;
+        p.mantle.scale.set(1 + Math.sin(t * 0.35) * 0.08, 1 + Math.sin(t * 0.35) * 0.25, 1);
+      }
+    };
+  }
   const group = new THREE.Group();
   const halves = [];
   for (const s of [-1, 1]) {
@@ -699,6 +804,27 @@ function buildKobudai() {
 }
 
 function buildOctopus() {
+  const rig = glbRig('octopus');
+  if (rig) {
+    const { group, parts: p } = rig;
+    const mats = meshMaterials(group);
+    const arms = Array.from({ length: 8 }, (_, i) => [p['arm' + i], (i / 8) * Math.PI * 2 + 0.2]);
+    const sand = new THREE.Color('#b8ab90');
+    const white = new THREE.Color('#ffffff');
+    return {
+      group,
+      animate(t) {
+        // 바위 색으로 몸 색을 바꿨다가 돌아옴
+        const k = THREE.MathUtils.smoothstep(Math.sin(t * 0.35), 0.2, 0.9) * 0.8;
+        for (const m of mats) m.color.lerpColors(white, sand, k);
+        p.body.scale.setScalar(1 + Math.sin(t * 1.4) * 0.04);
+        for (const [arm, a] of arms) {
+          arm.rotation.y = Math.sin(t * 0.8 + a * 2) * 0.1;
+          arm.rotation.x = Math.sin(t * 1.1 + a * 3) * 0.04;
+        }
+      }
+    };
+  }
   const group = new THREE.Group();
   const body = mesh([
     paint(ball(20, 14), '#b4533a', { pos: [0, 0.38, 0.12], scale: [0.26, 0.3, 0.36], rot: [0.5, 0, 0], belly: '#d9886f' }),
@@ -735,6 +861,38 @@ function buildOctopus() {
 }
 
 function buildMoonJelly() {
+  if (glbNodes.moonjelly) {
+    const group = new THREE.Group();
+    const jellies = [];
+    for (let j = 0; j < 6; j++) {
+      const { group: jelly, parts: p } = glbRig('moonjelly');
+      jelly.traverse((o) => {
+        if (!o.isMesh) return;
+        const m = o.material;
+        m.transparent = true;
+        m.opacity = o.parent.name === 'bell' ? 0.5 : 0.62;
+        m.depthWrite = false;
+        m.side = THREE.DoubleSide;
+      });
+      jelly.position.set(Math.cos(j * 2.4) * (0.6 + j * 0.35), Math.sin(j * 1.7) * 1.2, Math.sin(j * 2.4) * (0.6 + j * 0.35));
+      jelly.rotation.y = j * 1.3;
+      jelly.scale.setScalar(0.8 + (j % 3) * 0.3);
+      group.add(jelly);
+      jellies.push([jelly, p.bell, p.tent, j * 1.3, jelly.position.y]);
+    }
+    return {
+      group,
+      animate(t) {
+        for (const [jelly, bell, tent, ph, y0] of jellies) {
+          const q = Math.sin(t * 1.6 + ph);
+          bell.scale.set(1 + q * 0.12, 1 - q * 0.15, 1 + q * 0.12);
+          tent.scale.set(1 + q * 0.1, 1 - q * 0.06, 1 + q * 0.1);
+          tent.position.y = -q * 0.02;
+          jelly.position.y = y0 + Math.sin(t * 0.4 + ph) * 0.3;
+        }
+      }
+    };
+  }
   const group = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({
     color: 0xe0f2fe,
@@ -795,6 +953,27 @@ function streamlined(len, radius, profile, color, belly) {
 }
 
 function buildDolphin() {
+  if (glbNodes.dolphin) {
+    const group = new THREE.Group();
+    const pod = [];
+    for (let i = 0; i < 3; i++) {
+      const m = glbRig('dolphin', { swim: 0.14, swimLen: 2.4, swimFreq: 4.5, swimAxis: 'y' }).group;
+      m.position.set((i - 1) * 1.6, i === 1 ? 0.6 : -0.3 * i, i * 1.2);
+      if (i === 2) m.scale.setScalar(0.65);
+      group.add(m);
+      pod.push([m, i, m.position.y]);
+    }
+    return {
+      group,
+      animate(t) {
+        for (const [m, i, y0] of pod) {
+          m.position.y = y0 + Math.sin(t * 0.9 + i * 2) * 0.5;
+          m.rotation.x = Math.cos(t * 0.9 + i * 2) * 0.12;
+          m.rotation.z = Math.sin(t * 0.3 + i) * 0.12;
+        }
+      }
+    };
+  }
   const group = new THREE.Group();
   const prof = (k) => (k < 0.08 ? 0.18 + k * 4 : k < 0.15 ? 0.5 + (k - 0.08) * 7 : k < 0.45 ? 1 : Math.max(0.12, 1 - (k - 0.45) * 1.6));
   const parts = [
@@ -852,8 +1031,10 @@ function buildSeahorse() {
   parts.push(paint(new THREE.CylinderGeometry(0.012, 0.02, 0.12, 8), '#eab308', { pos: [0, 0.49, -0.06], rot: [Math.PI / 2, 0, 0] }));
   parts.push(paint(new THREE.ConeGeometry(0.02, 0.06, 6), '#d39e06', { pos: [0, 0.56, 0.03] }));
   parts.push(...eyes(0.035, 0.51, -0.005, 0.014));
-  const body = mesh(parts, { roughness: 0.5 });
-  const fin = mesh([paint(finGeo([[0, 0], [0.05, 0.03], [0.04, 0.08], [0, 0.07]], 0.006), '#fde68a', { rot: [0, Math.PI / 2, 0], pos: [0, 0.26, 0.07] })]);
+  const rig = glbRig('seahorse');
+  const body = rig ? rig.parts.body : mesh(parts, { roughness: 0.5 });
+  const fin = rig ? rig.parts.fin : mesh([paint(finGeo([[0, 0], [0.05, 0.03], [0.04, 0.08], [0, 0.07]], 0.006), '#fde68a', { rot: [0, Math.PI / 2, 0], pos: [0, 0.26, 0.07] })]);
+  if (rig) parts.forEach((g) => g.dispose());
   // 잡고 있는 해초
   const grass = [];
   for (let i = 0; i < 6; i++) {
@@ -871,7 +1052,8 @@ function buildSeahorse() {
     animate(t) {
       horse.position.y = Math.sin(t * 0.8) * 0.03;
       horse.rotation.z = Math.sin(t * 0.6) * 0.06;
-      fin.scale.x = 1 + Math.sin(t * 20) * 0.3;
+      if (rig) fin.rotation.y = Math.sin(t * 20) * 0.35;
+      else fin.scale.x = 1 + Math.sin(t * 20) * 0.3;
     }
   };
 }
@@ -921,6 +1103,19 @@ function buildSardine() {
 }
 
 function buildSeaLion() {
+  const rig = glbRig('sealion');
+  if (rig) {
+    const { group, parts: p } = rig;
+    setFx(p.body, { swim: 0.1, swimLen: 1.9, swimFreq: 3, swimAxis: 'y' });
+    const flips = [[p.flipR, 1], [p.flipL, -1]];
+    return {
+      group,
+      animate(t) {
+        for (const [f, s] of flips) f.rotation.z = s * Math.sin(t * 2.4) * 0.55;
+        group.rotation.z = Math.sin(t * 0.7) * 0.6; // 빙글빙글 장난
+      }
+    };
+  }
   const group = new THREE.Group();
   const prof = (k) => (k < 0.1 ? 0.45 + k * 4 : k < 0.18 ? 0.62 + (k - 0.1) * 4.5 : k < 0.5 ? 1 : Math.max(0.2, 1 - (k - 0.5) * 1.5));
   const parts = [
@@ -951,6 +1146,18 @@ function buildSeaLion() {
 }
 
 function buildOtter() {
+  const rig = glbRig('otter');
+  if (rig) {
+    const body = rig.parts.body;
+    return {
+      group: rig.group,
+      animate(t) {
+        body.position.y = Math.sin(t * 1.2) * 0.04;
+        body.rotation.z = Math.sin(t * 0.9) * 0.12;
+        body.rotation.x = Math.sin(t * 0.7) * 0.06;
+      }
+    };
+  }
   const group = new THREE.Group();
   // 배를 하늘로 하고 누워 떠 있음(아래에서 보면 등이 보임)
   const parts = [
@@ -992,6 +1199,20 @@ export function urchinGeo(color = '#4c1d95', spines = 70) {
 }
 
 function buildUrchins() {
+  if (glbNodes.urchin) {
+    const group = new THREE.Group();
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.2;
+      const r = 0.25 + (i % 4) * 0.22;
+      const u = glbRig('urchin').group;
+      u.position.set(Math.cos(a) * r, 0.04, Math.sin(a) * r);
+      u.rotation.y = i * 1.7;
+      u.scale.setScalar(0.8 + (i % 3) * 0.25);
+      if (i % 3 === 0) for (const m of meshMaterials(u)) m.color.set('#d9b3ff');
+      group.add(u);
+    }
+    return { group, animate() {} };
+  }
   const parts = [];
   for (let i = 0; i < 9; i++) {
     const a = i * 2.2;
@@ -1060,6 +1281,8 @@ function buildWhaleShark() {
 }
 
 function buildLionfish() {
+  const g = glbSingle('lionfish', { swim: 0.015, swimLen: 0.36, swimFreq: 3 }, 1.3);
+  if (g) return g;
   const geo = fishGeo({
     len: 0.36,
     height: 0.15,
@@ -1259,11 +1482,26 @@ function buildBoxfish() {
   return fishSingle({
     len: 0.24, height: 0.12, width: 0.11, taper: 0.45, tailH: 0.05, dorsal: 0.02, pectoral: 0.03, eye: 0.14,
     finColor: '#facc15',
-    colorAt: (u, v, t) => (Math.sin(t * 34) * Math.sin(v * 22 + u * 10) > 0.72 ? '#111827' : '#fde047')
+    colorAt: (u, v, t) => (Math.sin(t * 34) * Math.sin(v * 22 + u * 10) > 0.72 ? '#111827' : '#fde047'),
+    glb: 'boxfish'
   }, [0.01, 8], 1.4);
 }
 
 function buildPuffer() {
+  const pf = glbCopy('puffer');
+  if (pf) {
+    const group = new THREE.Group();
+    const body = glbMeshGroup(pf, { swim: 0.01, swimLen: 0.55, swimFreq: 5 });
+    group.add(body);
+    return {
+      group,
+      animate(t) {
+        const puff = 1 + THREE.MathUtils.smoothstep(Math.sin(t * 0.25), 0.6, 1) * 0.4;
+        body.scale.set(puff, puff, 1 + (puff - 1) * 0.6);
+        body.rotation.z = Math.sin(t * 0.8) * 0.08;
+      }
+    };
+  }
   const group = new THREE.Group();
   const parts = [paintBy(ball(18, 12), (x, y, z, ny) => (ny < -0.2 ? '#f1ece0' : Math.sin(x * 40) * Math.sin(z * 40) > 0.6 ? '#3f3a2a' : '#b5a57a'), { scale: [0.2, 0.18, 0.24] })];
   for (let i = 0; i < 46; i++) {
@@ -1310,6 +1548,14 @@ function buildHammerhead() {
 }
 
 function buildSunfish() {
+  const sf = glbCopy('sunfish');
+  if (sf) {
+    const group = new THREE.Group();
+    const body = glbMeshGroup(sf, { swim: 0.03, swimLen: 1.9, swimFreq: 1.5 });
+    group.add(body);
+    group.scale.setScalar(1.3);
+    return { group, animate(t) { body.rotation.z = Math.sin(t * 0.9) * 0.18; } };
+  }
   const group = new THREE.Group();
   const parts = [
     paintBy(ball(22, 16), (x, y, z, ny) => (ny < -0.4 ? '#cfd5db' : Math.sin(x * 9 + z * 6) > 0.85 ? '#8b939b' : '#a4acb5'), { scale: [0.16, 0.75, 0.9] }),
@@ -1331,6 +1577,19 @@ function buildSunfish() {
 }
 
 function buildHumpback() {
+  const rig = glbRig('humpback');
+  if (rig) {
+    const { group, parts: p } = rig;
+    setFx(p.body, { swim: 0.55, swimLen: 12, swimFreq: 0.7, swimAxis: 'y' });
+    const fins = [[p.finR, 1], [p.finL, -1]];
+    return {
+      group,
+      animate(t) {
+        for (const [f, s] of fins) f.rotation.z = s * (-0.2 + Math.sin(t * 0.6) * 0.25);
+        p.body.rotation.z = Math.sin(t * 0.2) * 0.05;
+      }
+    };
+  }
   const group = new THREE.Group();
   const len = 12;
   const prof = (k) => (k < 0.06 ? 0.35 + k * 9 : k < 0.3 ? 0.9 + (k - 0.06) * 0.4 : Math.max(0.1, 1 - (k - 0.3) * 1.28));
@@ -1358,7 +1617,19 @@ function buildHumpback() {
 }
 
 // 가오리: round=true 면 둥근 원반(바닥 가오리), 아니면 날개형(헤엄치는 가오리)
-function buildRay({ span, length, color, spot = null, spotK = 0.7, round = false, tail = 1.6, scale = 1 }) {
+function buildRay({ id, span, length, color, spot = null, spotK = 0.7, round = false, tail = 1.6, scale = 1 }) {
+  const rig = id && glbRig(id);
+  if (rig) {
+    rig.group.scale.setScalar(scale);
+    const half = span / 2;
+    return {
+      group: rig.group,
+      animate: wingFlap(rig.group, (x, z, t) => {
+        const u = x / half;
+        return Math.sin(t * (round ? 2.2 : 1.4) - z * (round ? 6 : 1.4)) * (round ? 0.03 : 0.22 * span * 0.25) * u * u;
+      })
+    };
+  }
   const group = new THREE.Group();
   const flat = new THREE.PlaneGeometry(span, length, 28, 16).rotateX(-Math.PI / 2);
   const shape = flat.attributes.position;
@@ -1398,6 +1669,17 @@ function buildRay({ span, length, color, spot = null, spotK = 0.7, round = false
 }
 
 function buildMoray() {
+  const rig = glbRig('moray');
+  if (rig) {
+    const eel = rig.parts.eel;
+    return {
+      group: rig.group,
+      animate(t) {
+        eel.rotation.y = Math.sin(t * 0.5) * 0.25;
+        eel.rotation.x = Math.sin(t * 1.7) * 0.03;
+      }
+    };
+  }
   const group = new THREE.Group();
   const rock = paintBy(ball(14, 10), (x, y, z) => (Math.sin(x * 9 + z * 7) > 0.4 ? '#5d564b' : '#6f675a'), { pos: [0, 0.2, 0.25], scale: [0.7, 0.45, 0.6] });
   group.add(mesh([rock], { roughness: 0.95 }));
@@ -1419,6 +1701,32 @@ function buildMoray() {
 }
 
 function buildGardenEels() {
+  const one = glbParts.gardeneel;
+  if (one) {
+    // 한 마리 GLB 를 26 자리로 복제해 재질별로 하나로 합침
+    const group = new THREE.Group();
+    const meshes = one.map(({ geometry, material }) => {
+      const geos = [];
+      for (let i = 0; i < 26; i++) {
+        const a = i * 2.39996;
+        const r = Math.sqrt(i / 26) * 1.6;
+        const h = (0.35 + (i % 5) * 0.06) / 0.46;
+        tmpMatrix.compose(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), i * 2.1), new THREE.Vector3(1, h, 1));
+        geos.push(geometry.clone().applyMatrix4(tmpMatrix));
+      }
+      const m = new THREE.Mesh(mergeParts(geos), material.clone());
+      m.userData.fx = { sway: 0.06, swayH: 0.45 };
+      group.add(m);
+      return m;
+    });
+    return {
+      group,
+      animate(t) {
+        const k = 0.75 + 0.25 * THREE.MathUtils.smoothstep(Math.sin(t * 0.3), -0.8, 0.3);
+        for (const m of meshes) m.scale.y = k;
+      }
+    };
+  }
   const parts = [];
   for (let i = 0; i < 26; i++) {
     const a = i * 2.39996;
@@ -1443,6 +1751,20 @@ function buildGardenEels() {
 }
 
 function buildCuttlefish() {
+  const rig = glbRig('cuttlefish');
+  if (rig) {
+    const { group, parts: p } = rig;
+    group.scale.setScalar(1.6);
+    const skin = meshMaterials(p.body).filter((m) => /skin/.test(m.name));
+    return {
+      group,
+      animate(t) {
+        p.skirt.scale.x = 1 + Math.sin(t * 6) * 0.08;
+        for (const m of skin) m.emissive.setHSL(0.08, 0.6, 0.06 + 0.07 * Math.max(0, Math.sin(t * 2.5)));
+        group.position.y = Math.sin(t * 0.7) * 0.05;
+      }
+    };
+  }
   const group = new THREE.Group();
   const zebra = (x, y, z) => (Math.sin(x * 70 + z * 30) > 0.3 ? '#6b4a32' : '#d8c3a0');
   const body = mesh([
@@ -1468,6 +1790,14 @@ function buildCuttlefish() {
 }
 
 function buildSquid() {
+  const squid = glbCopy('squid');
+  if (squid) {
+    for (const { material } of squid) {
+      material.transparent = true;
+      material.opacity = 0.88;
+    }
+    return buildSchool(squid, 7, { spread: [1.6, 0.6, 1.6], len: 0.4, freq: 3, amp: 0.01, swirl: 0.3 });
+  }
   const parts = [
     paint(new THREE.ConeGeometry(0.06, 0.42, 12).rotateX(Math.PI / 2), '#f3d6c8', { pos: [0, 0, 0.12], belly: '#fff1ea' }),
     paint(finGeo([[0, 0.22], [0.12, 0.34], [0, 0.4], [-0.12, 0.34]], 0.006), '#f0c7b4'),
@@ -1483,6 +1813,17 @@ function buildSquid() {
 }
 
 function buildNudibranch() {
+  const rig = glbRig('nudibranch');
+  if (rig) {
+    const list = ['n0', 'n1', 'n2'].map((n, k) => {
+      const m = rig.parts[n];
+      m.position.set(k * 0.25 - 0.25, 0, Math.sin(k * 2) * 0.2);
+      m.rotation.y = k * 1.3;
+      return m;
+    });
+    rig.group.scale.setScalar(2.4);
+    return { group: rig.group, animate(t) { list.forEach((m, i) => (m.position.z += Math.sin(t * 0.2 + i) * 0.0004)); } };
+  }
   const group = new THREE.Group();
   const colors = [['#4f46e5', '#f97316', '#fde68a'], ['#f8fafc', '#f97316', '#a855f7'], ['#1d4ed8', '#facc15', '#f8fafc']];
   colors.forEach(([body, gill, rim], k) => {
@@ -1505,6 +1846,18 @@ function buildNudibranch() {
 }
 
 function buildCrab() {
+  const rig = glbRig('crab');
+  if (rig) {
+    const body = rig.parts.body;
+    rig.group.scale.setScalar(1.5);
+    return {
+      group: rig.group,
+      animate(t) {
+        body.position.x = Math.sin(t * 0.5) * 0.25;
+        body.position.y = Math.abs(Math.sin(t * 6)) * 0.01;
+      }
+    };
+  }
   const group = new THREE.Group();
   const shell = '#c2410c';
   const parts = [paint(ball(16, 10), shell, { pos: [0, 0.1, 0], scale: [0.16, 0.06, 0.12], belly: '#fdba74' }), ...eyes(0.04, 0.17, -0.1, 0.015)];
@@ -1529,6 +1882,12 @@ function buildCrab() {
 }
 
 function buildLobster() {
+  const rig = glbRig('lobster');
+  if (rig) {
+    const ant = rig.parts.ant;
+    rig.group.scale.setScalar(1.4);
+    return { group: rig.group, animate(t) { ant.rotation.y = Math.sin(t * 1.2) * 0.12; ant.rotation.x = Math.sin(t * 0.9) * 0.05; } };
+  }
   const group = new THREE.Group();
   const col = (x, y, z) => (Math.sin(z * 40) > 0.6 ? '#f8e2b0' : '#8a3a1e');
   const parts = [paintBy(ball(18, 10), col, { pos: [0, 0.08, -0.05], scale: [0.08, 0.07, 0.17] })];
@@ -1547,6 +1906,17 @@ function buildLobster() {
 }
 
 function buildSeaCucumber() {
+  if (glbNodes.seacucumber) {
+    const group = new THREE.Group();
+    for (let k = 0; k < 3; k++) {
+      const m = glbRig('seacucumber').group;
+      m.position.set(k * 0.5 - 0.5, 0, Math.sin(k * 3) * 0.4);
+      m.rotation.y = k * 1.1;
+      group.add(m);
+    }
+    group.scale.setScalar(1.6);
+    return { group, animate(t) { group.children.forEach((m, i) => (m.scale.z = 1 + Math.sin(t * 0.4 + i) * 0.06)); } };
+  }
   const group = new THREE.Group();
   for (let k = 0; k < 3; k++) {
     const g = ball(20, 10);
@@ -1566,6 +1936,18 @@ function buildSeaCucumber() {
 }
 
 function buildAbalone() {
+  if (glbNodes.abalone) {
+    const group = new THREE.Group();
+    for (let k = 0; k < 4; k++) {
+      const m = glbRig('abalone').group;
+      m.position.set(Math.cos(k * 1.7) * 0.4, 0, Math.sin(k * 1.7) * 0.4);
+      m.rotation.y = k * 1.9;
+      m.scale.setScalar(0.85 + (k % 3) * 0.12);
+      group.add(m);
+    }
+    group.scale.setScalar(1.8);
+    return { group, animate() {} };
+  }
   const group = new THREE.Group();
   for (let k = 0; k < 4; k++) {
     const g = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2);
@@ -1582,6 +1964,18 @@ function buildAbalone() {
 }
 
 function buildSeaSquirt() {
+  if (glbNodes.seasquirt) {
+    const group = new THREE.Group();
+    for (let k = 0; k < 6; k++) {
+      const m = glbRig('seasquirt').group;
+      m.position.set(Math.cos(k * 2.4) * (0.1 + k * 0.05), 0, Math.sin(k * 2.4) * (0.1 + k * 0.05));
+      m.rotation.y = k * 1.3;
+      m.scale.setScalar(0.8 + (k % 3) * 0.15);
+      group.add(m);
+    }
+    group.scale.setScalar(1.8);
+    return { group, animate(t) { group.children.forEach((m, i) => (m.scale.y = (0.8 + (i % 3) * 0.15) * (1 + Math.sin(t * 0.8 + i) * 0.04))); } };
+  }
   const group = new THREE.Group();
   const parts = [];
   for (let k = 0; k < 6; k++) {
@@ -1646,9 +2040,9 @@ export const CREATURE_BUILDERS = {
   hammerhead: buildHammerhead,
   sunfish: buildSunfish,
   humpback: buildHumpback,
-  stingray: () => buildRay({ span: 0.6, length: 0.65, color: '#b08a52', spot: '#2563eb', spotK: 0.75, round: true, tail: 0.5, scale: 1.2 }),
-  eagleray: () => buildRay({ span: 2.4, length: 1.2, color: '#2a2f3a', spot: '#f8fafc', spotK: 0.8, tail: 2.6 }),
-  batray: () => buildRay({ span: 1.5, length: 0.9, color: '#3a3530', tail: 1.2 }),
+  stingray: () => buildRay({ id: 'stingray', span: 0.6, length: 0.65, color: '#b08a52', spot: '#2563eb', spotK: 0.75, round: true, tail: 0.5, scale: 1.2 }),
+  eagleray: () => buildRay({ id: 'eagleray', span: 2.4, length: 1.2, color: '#2a2f3a', spot: '#f8fafc', spotK: 0.8, tail: 2.6 }),
+  batray: () => buildRay({ id: 'batray', span: 1.5, length: 0.9, color: '#3a3530', tail: 1.2 }),
   moray: buildMoray,
   gardeneel: buildGardenEels,
   cuttlefish: buildCuttlefish,
