@@ -14,6 +14,7 @@ import sys
 import bpy
 import bmesh
 import numpy as np
+from mathutils import Vector
 
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 REPO = os.path.abspath(ARGS[0] if ARGS else '.')
@@ -530,6 +531,70 @@ SPECIES.update({
 })
 
 
+# ---------------------------------------------------------------- 3차: 쏠배감펭·거북복·가시복·개복치
+def lion_body(U, K, up, side, N):
+    col = full(K.shape, C('#f7e8de'))
+    band = np.sin(K * 3.1415 * 15 + up * 1.2 + N * 0.8) > 0.05
+    col = np.where(band[..., None], mix(C('#9c2a1e'), C('#6e1a12'), smooth(0, 1, up) * 0.6), col)
+    thin = np.abs(np.sin(K * 3.1415 * 15 + up * 1.2 + N * 0.8 + 1.57)) < 0.12
+    col = np.where((thin & ~band)[..., None], C('#d88a74'), col)
+    return mix(col, C('#fff6ee'), smooth(-0.5, -0.95, up) * 0.5)
+
+
+def lion_fin(slot, U, V):
+    col = full(U.shape, C('#f6e2d6'))
+    bands = np.sin(V * 34 + U * 4) > 0.35
+    col = np.where(bands[..., None], C('#a3301f'), col)
+    if slot == 2:
+        dots = np.sin(U * 60) * np.sin(V * 50) > 0.6
+        col = np.where(dots[..., None], C('#7a2418'), full(U.shape, C('#f3e3d8')))
+    return col
+
+
+def box_body(U, K, up, side, N):
+    col = mix(C('#f6d21b'), C('#e9b80c'), smooth(-0.3, 0.8, up) * 0.5)
+    dots = ((np.sin(K * 42) * np.sin(U * 56 + 0.6) > 0.86) | (np.sin(K * 42 + 1.6) * np.sin(U * 56 + 2.2) > 0.9))
+    col = np.where(dots[..., None], C('#15151a'), col)
+    return col * (0.95 + 0.1 * N[..., None])
+
+
+def puffer_body(U, K, up, side, N):
+    col = mix(C('#b9a675'), C('#8f7d4f'), smooth(-0.2, 0.7, up))
+    spots = (np.sin(K * 70) * np.sin(U * 90) > 0.55) & (up > -0.3)
+    col = np.where(spots[..., None], C('#3d3423'), col)
+    col = mix(col, C('#f2eee2'), smooth(-0.25, -0.6, up))
+    return col * (0.92 + 0.16 * N[..., None])
+
+
+def sunfish_body(U, K, up, side, N):
+    col = mix(C('#d8dde2'), mix(C('#9aa3ad'), C('#7b8590'), smooth(0.2, 0.9, up)), smooth(-0.6, -0.1, up))
+    blot = fbm(K.shape[0], K.shape[1], (5, 9), seed=41)
+    col = np.where((blot > 0.62)[..., None], mix(col, C('#e8ecef'), 0.5), col)
+    return col * (0.9 + 0.2 * N[..., None])
+
+
+SPECIES.update({
+    'lionfish': dict(len=0.36, H=0.068, W=0.04, peak=0.36, ped=0.2, nose=0.75, belly=1.0, mouth=0.01, eye=0.16, eyeK=0.12,
+                     dorsal=[(0.14, 0), (0.15, 0.48), (0.17, 0.02), (0.21, 0.55), (0.23, 0.02), (0.27, 0.5), (0.29, 0.02), (0.33, 0.44),
+                             (0.35, 0.02), (0.4, 0.36), (0.42, 0.02), (0.47, 0.25), (0.49, 0.02), (0.56, 0.17), (0.8, 0.14), (0.86, 0)],
+                     anal=[(0.6, 0), (0.64, 0.12), (0.82, 0.1), (0.86, 0)], tail=TAIL_ROUND, pect=(0.3, 0.2, 1.0),
+                     body=lion_body, fin=lion_fin, tex=512, iris='#7a1a10'),
+    'boxfish': dict(len=0.24, H=0.05, W=0.052, peak=0.5, ped=0.3, nose=1.2, belly=1.0, mouth=-0.02, eye=0.16, eyeK=0.18, nexp=5.0,
+                    dorsal=[(0.7, 0), (0.73, 0.06), (0.78, 0.05), (0.8, 0)], anal=[(0.7, 0), (0.73, 0.05), (0.78, 0.04), (0.8, 0)],
+                    tail=TAIL_ROUND, pect=(0.33, 0.03, 0.5), body=box_body, fin=fin_simple('#f2c814', '#d9a90a', 0.85),
+                    tex=256, iris='#1a1a10'),
+    'puffer': dict(len=0.55, H=0.15, W=0.16, peak=0.42, ped=0.18, nose=1.4, belly=1.0, mouth=0.0, eye=0.13, eyeK=0.17,
+                   dorsal=[(0.74, 0), (0.77, 0.06), (0.82, 0.05), (0.84, 0)], anal=[(0.74, 0), (0.77, 0.05), (0.82, 0.04), (0.84, 0)],
+                   tail=TAIL_ROUND, pect=(0.36, 0.06, 0.5), body=puffer_body, fin=fin_simple('#a89665', '#6f6040', 0.85),
+                   tex=512, iris='#20402a', spines=90, spineLen=0.07),
+    'sunfish': dict(len=1.9, H=0.62, W=0.17, peak=0.42, ped=0.58, nose=0.9, belly=1.0, mouth=0.0, eye=0.06, eyeK=0.12,
+                    dorsal=[(0.62, 0), (0.7, 0.55), (0.8, 0.52), (0.86, 0)], anal=[(0.62, 0), (0.7, 0.5), (0.8, 0.48), (0.86, 0)],
+                    tail=[(0, -0.36), (0.05, -0.38), (0.08, -0.25), (0.1, -0.1), (0.1, 0.1), (0.08, 0.25), (0.05, 0.38), (0, 0.36)],
+                    tailk=1.0, pect=(0.32, 0.12, 0.4), body=sunfish_body, fin=fin_simple('#8f99a3', '#c9d0d6', 0.9),
+                    tex=1024, iris='#1a1f24', rough=0.7),
+})
+
+
 # ---------------------------------------------------------------- 몸통 단면
 BODY_FRAC = 0.8  # 몸통이 차지하는 길이 비율(나머지는 꼬리지느러미)
 RING = 40
@@ -565,7 +630,7 @@ def build_body(sp, name):
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new('UVMap')
     rings = []
-    n_exp = 2.3
+    n_exp = sp.get('nexp', 2.3)
     RING = sp.get('ring', 40)
     STATIONS = sp.get('stations', 56)
     for s in range(1, STATIONS + 1):
@@ -844,6 +909,25 @@ def build(species_id, sp):
         for e in eyes:  # 눈은 망치 양 끝으로
             for v in e.data.vertices:
                 v.co.x += math.copysign(sp['hammer'] * 0.92, v.co.x) - math.copysign(abs(v.co.x) * 0, v.co.x)
+    if sp.get('spines'):
+        # 가시복: 몸 표면에서 바깥으로 뻗은 가시
+        sm = make_material(f'{species_id}_spine', color=sp.get('spineColor', '#d8cba4'), rough=0.6)
+        n = sp['spines']
+        for i in range(n):
+            k = 0.1 + 0.75 * ((i * 0.618034) % 1)
+            a = 2 * math.pi * ((i * 0.381966 + i / n) % 1)
+            hu, hl, w, cz = profile(sp, k)
+            c, sn = math.cos(a), math.sin(a)
+            x, z = w * c, cz + (hu if sn > 0 else hl) * sn
+            d = Vector((c / max(w, 1e-4), 0.15, sn / max(hu if sn > 0 else hl, 1e-4))).normalized()
+            ln = sp['spineLen'] * (0.7 + 0.3 * ((i * 0.77) % 1))
+            loc = Vector((x, body_y(sp, k), z)) + d * ln * 0.45
+            bpy.ops.mesh.primitive_cone_add(vertices=5, radius1=ln * 0.14, radius2=0, depth=ln, location=loc,
+                                            rotation=Vector((0, 0, 1)).rotation_difference(d).to_euler())
+            sc = bpy.context.active_object
+            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+            sc.data.materials.append(sm)
+            extra.append(sc)
     bpy.ops.object.select_all(action='DESELECT')
     for o in [body, *fins, *eyes, *extra]:
         o.select_set(True)
@@ -867,7 +951,8 @@ def build(species_id, sp):
     print(f'[ocean-fish] {species_id}: {tris} tris, {os.path.getsize(path) // 1024} KB')
 
 
-for sid, params in SPECIES.items():
-    if ONLY and sid not in ONLY:
-        continue
-    build(sid, params)
+if __name__ == '__main__':  # build_creatures.py 가 도우미만 가져다 쓸 때는 실행 안 함
+    for sid, params in SPECIES.items():
+        if ONLY and sid not in ONLY:
+            continue
+        build(sid, params)
