@@ -1817,10 +1817,14 @@ body.ocean-diving .ocean-close {
   color: var(--accent);
   font-weight: 700;
 }
+.ocean-actions .globe-city-btn[hidden] {
+  display: none;
+}
 .ocean-actions .globe-city-btn {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   justify-content: center;
   text-align: center;
+  white-space: nowrap; /* 버튼이 4개라 좁으면 글자를 쪼개지 말고 줄을 바꿈 */
 }
 @media (max-width: 480px) {
   .ocean-actions .globe-city-btn {
