@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=114';
-import { CREATURE_BUILDERS, disposeObject, patchOceanMaterial } from './ocean-models.js?v=114';
-import * as DECOR from './ocean-decor.js?v=114';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=150';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=150';
+import * as DECOR from './ocean-decor.js?v=150';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -14,6 +14,27 @@ const SWIM_SPEED = 1.5;
 const HEAD_CLEAR = 0.7;
 const SURFACE_Y = -0.45;
 const SUN_DIR = new THREE.Vector3(0.35, 1, 0.22).normalize();
+const AUTO_SPEED = 1.05;
+// 큰 생물은 바닥에서 더 떨어져 헤엄침
+// 종마다 움직이는 방식 (data 의 r > 0 이면 헤엄, r = 0 이면 제자리 — crawl 은 r = 0 이어도 바닥을 기어다님)
+const MOVE = {
+  wander: ['bluetang', 'butterfly', 'parrotfish', 'emperorangel', 'stripedbeak', 'garibaldi', 'kobudai', 'napoleon', 'sheephead', 'grouper', 'seabass', 'rockfish', 'filefish', 'moorishidol', 'cuttlefish', 'boxfish', 'lionfish'],
+  dart: ['triggerfish', 'puffer'],
+  patrol: ['reefshark', 'hammerhead', 'eagleray'],
+  cruise: ['whaleshark', 'manta', 'sunfish'],
+  breathe: ['turtle', 'humpback', 'sealion', 'dolphin'],
+  bottom: ['leopardshark', 'stingray', 'batray'],
+  drift: ['moonjelly', 'squid'],
+  crawl: ['crab', 'lobster', 'octopus', 'nudibranch', 'seacucumber']
+};
+const MOVE_OF = Object.fromEntries(Object.entries(MOVE).flatMap(([m, ids]) => ids.map((id) => [id, m])));
+const CRAWL_SPEED = { crab: 0.12, lobster: 0.07, octopus: 0.1, nudibranch: 0.012, seacucumber: 0.01 };
+const AGENT = { wander: [1, 1], dart: [2.4, 0.7], bottom: [0.6, 0.8], drift: [0.25, 0.6], crawl: [1.2, 1] }; // [돌기 빠르기, 속도 배율]
+const BURROW = new Set(['gardeneel', 'moray']); // 일부러 모래·바위 구멍에 몸을 묻는 친구
+const _box = new THREE.Box3();
+const _size = new THREE.Vector3();
+
+const CLEARANCE = { whaleshark: 2.6, humpback: 4, manta: 1.6, dolphin: 1.6, eagleray: 1.2, hammerhead: 1.4, sunfish: 1.8, barracuda: 1.2, trevally: 1.2 };
 
 function hash2(x, z) {
   const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
@@ -69,7 +90,48 @@ const TERRAIN = {
   },
   kelp(x, z) {
     return fbm(x * 0.045, z * 0.045) * 2.2 + Math.max(0, fbm(x * 0.12 + 5, z * 0.12)) * 3 + Math.abs(noise2(x * 0.6, z * 0.6)) * 0.25;
+  },
+  lagoon(x, z) {
+    // 하얀 모래 평원에 둥근 산호 덩어리가 띄엄띄엄, 북쪽은 깊은 물길
+    const ripple = Math.sin(x * 0.9 + fbm(x * 0.05, z * 0.05) * 6) * 0.06;
+    const patch = Math.max(0, fbm(x * 0.085 + 11, z * 0.085 - 4) - 0.18);
+    const head = Math.pow(patch, 0.7) * 5.5 * (0.8 + 0.4 * noise2(x * 0.4, z * 0.4));
+    return fbm(x * 0.03, z * 0.03) * 0.8 + ripple + head - smooth(-z, 62, 100) * 9;
+  },
+  wall(x, z) {
+    // 서쪽(-x)은 위가 평평한 산호 절벽, 동쪽은 점점 깊어지는 파란 바다
+    const edge = -x + Math.sin(z * 0.08) * 5 + fbm(x * 0.05, z * 0.05) * 5;
+    const cliff = smooth(edge, 4, 15);
+    const top = cliff * (11 + fbm(x * 0.1, z * 0.1) * 1.5);
+    const buttress = cliff * (1 - cliff) * 4 * Math.max(0, noise2(z * 0.18, 3)) * 5;
+    const knobs = Math.max(0, fbm(x * 0.12 + 3, z * 0.12) - 0.25) * 6 * (1 - cliff);
+    return top + buttress + knobs + fbm(x * 0.06, z * 0.06) * 0.7 - smooth(x, 20, 70) * 10;
+  },
+  lava(x, z) {
+    // 굳은 용암이 손가락처럼 뻗은 능선과 모래 골짜기
+    const ridge = 1 - Math.abs(noise2(x * 0.055 + fbm(x * 0.02, z * 0.02) * 1.5, z * 0.022));
+    const lobes = Math.pow(Math.max(0, ridge), 3.2) * 6.5;
+    const blocky = Math.abs(noise2(x * 0.35, z * 0.35)) * 0.6 * smooth(lobes, 0.5, 2);
+    return lobes + blocky + fbm(x * 0.04, z * 0.04) * 1.2 - smooth(-z, 60, 100) * 8;
+  },
+  dokdo(x, z) {
+    // 서쪽은 섬 뿌리 바위 절벽, 바닥엔 큰 화산 바위가 흩어짐
+    const wall = smooth(-x + Math.sin(z * 0.1) * 4 + fbm(x * 0.05, z * 0.05) * 5, 10, 26);
+    const boulders = Math.pow(Math.abs(fbm(x * 0.09, z * 0.09)), 0.8) * 5;
+    return boulders + fbm(x * 0.03, z * 0.03) * 2 + wall * 14 * (0.85 + 0.3 * fbm(x * 0.2, z * 0.2)) + Math.abs(noise2(x * 0.5, z * 0.5)) * 0.5 - smooth(-z, 60, 100) * 8;
   }
+};
+
+// 지형별 바위색·얼룩 산호색·바위가 드러나는 정도
+const CORAL_MOTTLE = ['#7d7a4f', '#7b5d6b', '#a0644a', '#5f7d78', '#8f8a5a', '#6e5a7e'];
+const TERRAIN_STYLE = {
+  reef: { rock: '#8a7656', mottle: CORAL_MOTTLE, rocky: (rel, steep) => smooth(rel, 1.2, 3) },
+  jeju: { rock: '#625c51', mottle: ['#9a5470', '#b0646a', '#7a5f94', '#a87a4c', '#5e6f6a', '#c06a86'], rocky: (rel, steep) => Math.max(steep * 1.4, smooth(rel, 2, 5)) },
+  kelp: { rock: '#57503f', mottle: null, rocky: (rel, steep) => steep * 1.3 + smooth(rel, 2.2, 4) },
+  lagoon: { rock: '#b49a72', mottle: ['#c58a6a', '#9a7fb0', '#7fa6a0', '#c4b26c', '#d08aa0'], rocky: (rel, steep) => smooth(rel, 0.9, 2.2) },
+  wall: { rock: '#7a6a52', mottle: ['#7d5a5e', '#8a6648', '#665a74', '#5a7066', '#86784a', '#8a5a64'], rocky: (rel, steep) => Math.max(steep * 1.2, smooth(rel, 2, 4)) },
+  lava: { rock: '#2b2a29', mottle: ['#5c5a3e', '#4d5a52', '#6a5848'], rocky: (rel, steep) => Math.max(steep * 1.5, smooth(rel, 1, 2.5)) },
+  dokdo: { rock: '#5d5a55', mottle: ['#6b5a3a', '#7a4f5a', '#5a6a4a', '#8a6a4a'], rocky: (rel, steep) => Math.max(steep * 1.4, smooth(rel, 2, 5)) }
 };
 
 const moteVertex = `
@@ -168,7 +230,11 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   const canvas = controls.domElement;
   const hud = document.getElementById('ocean-hud');
   const $ = (id) => document.getElementById(id);
+  loadCreatureModels(); // Blender GLB 생물 미리 받기
   const el = {
+    hideBtn: $('btn-ocean-hide'),
+    resetBtn: $('btn-ocean-reset'),
+    caption: $('ocean-caption'),
     title: $('ocean-site'),
     depth: $('ocean-depth'),
     zone: $('ocean-zone'),
@@ -177,7 +243,9 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     infoText: $('ocean-info-text'),
     book: $('ocean-book'),
     auto: $('btn-ocean-auto'),
-    find: $('btn-ocean-find')
+    find: $('btn-ocean-find'),
+    sitesBtn: $('btn-ocean-sites'),
+    sites: $('ocean-sites')
   };
 
   let active = false;
@@ -193,8 +261,14 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   let kick = 0;
   let breath = 0;
   let autoSwim = false;
-  let autoTarget = null;
-  let autoRetarget = 0;
+  // 자동헤엄: tour = 바다를 이리저리 둘러보며 헤엄, watch = 발견한 생물을 카메라로 따라가며 보여줌
+  let autoMode = 'tour';
+  let waypoint = null;
+  let wpTimer = 0;
+  let travelYaw = 0;
+  let watch = null;
+  let scanTimer = 0;
+  const watchedAt = new Map();
   let turnGoal = null;
   let hudTimer = 0;
   let pointer = null;
@@ -265,12 +339,10 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     const n = geo.attributes.normal;
     const colors = new Float32Array(p.count * 3);
     const [sandA, sandB] = site.sand.map((c) => new THREE.Color(c));
-    const rock = new THREE.Color(site.terrain === 'reef' ? '#8a7656' : site.terrain === 'jeju' ? '#625c51' : '#57503f');
+    const style = TERRAIN_STYLE[site.terrain];
+    const rock = new THREE.Color(style.rock);
     // 산호초 바위는 살아 있는 산호와 해조류로 얼룩덜룩
-    const mottle = (site.terrain === 'jeju'
-      ? ['#9a5470', '#b0646a', '#7a5f94', '#a87a4c', '#5e6f6a', '#c06a86']
-      : ['#7d7a4f', '#7b5d6b', '#a0644a', '#5f7d78', '#8f8a5a', '#6e5a7e']
-    ).map((h) => new THREE.Color(h));
+    const mottle = (style.mottle || []).map((h) => new THREE.Color(h));
     const c = new THREE.Color();
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i);
@@ -279,9 +351,9 @@ export function createOceanController({ scene, camera, controls, ambientLight })
       const rel = p.getY(i) + site.depth;
       const speck = noise2(x * 0.7, z * 0.7) * 0.18 + 0.12;
       c.lerpColors(sandA, sandB, THREE.MathUtils.clamp(speck + steep * 0.4, 0, 1));
-      const rocky = site.terrain === 'reef' ? smooth(rel, 1.2, 3) : site.terrain === 'jeju' ? Math.max(steep * 1.4, smooth(rel, 2, 5)) : steep * 1.3 + smooth(rel, 2.2, 4);
+      const rocky = style.rocky(rel, steep);
       c.lerp(rock, THREE.MathUtils.clamp(rocky, 0, 0.9));
-      if (site.terrain !== 'kelp' && rocky > 0.05) {
+      if (mottle.length && rocky > 0.05) {
         const m = mottle[Math.floor(hash2(Math.floor(x * 0.9), Math.floor(z * 0.9)) * mottle.length)];
         c.lerp(m, THREE.MathUtils.clamp(rocky, 0, 1) * (0.55 + 0.4 * noise2(x * 1.3, z * 1.3)));
       }
@@ -369,6 +441,51 @@ export function createOceanController({ scene, camera, controls, ambientLight })
       scatter(DECOR.grassGeo(), swaying(0.1, 0.9), 750, { where: (x, z, i) => (i.rel < 3 ? 0.9 : 0.2), scale: [0.8, 1.5], colors: ['#8a6d1f', '#9c7d2a', '#6f5a18'], tilt: 0.3, avoidStart: 2 });
       scatter(DECOR.spongeGeo(), oceanMat({ roughness: 0.8, side: THREE.DoubleSide }), 30, { where: () => 0.5, scale: [0.5, 1], colors: ['#f59e0b', '#fb923c'] });
       scatter(DECOR.urchinGeo('#ffffff'), rigid(), 50, { where: (x, z, i) => (i.slope > 0.15 ? 0.8 : 0.2), scale: [1, 1.6], colors: ['#3b1f4a', '#1f1f2e'], sink: 0 });
+    } else if (t === 'lagoon') {
+      const onHead = (lo, hi = 1) => (x, z, i) => (i.rel > lo ? hi : 0.015);
+      scatter(DECOR.clumpGeo(), rigid(), 650, { where: onHead(0.8), scale: [0.35, 1], colors: ['#e2725b', '#c084fc', '#60a5fa', '#fbbf24', '#f472b6', '#34d399'], sink: 0.2, tilt: 0.5 });
+      scatter(DECOR.staghornGeo(), oceanMat({ roughness: 0.75, side: THREE.DoubleSide }), 320, { where: onHead(0.7, 0.9), scale: [0.6, 1.4], colors: ['#f2c879', '#b794f4', '#7dd3c0', '#f08a6c'] });
+      scatter(DECOR.tableGeo(), rigid(), 70, { where: (x, z, i) => (i.rel > 1.5 && i.slope < 0.7 ? 0.9 : 0), scale: [1, 2.1], colors: ['#a7c4a0', '#d1b48c', '#8fb8c9'] });
+      scatter(DECOR.brainGeo(), rigid(), 90, { where: onHead(0.5, 0.7), scale: [0.5, 1.3], colors: ['#d4b36a', '#9bc27a', '#e8a87c'], sink: 0.15 });
+      scatter(DECOR.anemoneGeo('#ffffff', '#ffffff', 0.5, 50), swaying(0.12, 0.6), 10, { where: onHead(0.5, 0.6), scale: [0.6, 1.1], colors: ['#fda4af', '#a3e635'] });
+      scatter(DECOR.grassGeo(), swaying(0.1, 0.9), 1500, { where: (x, z, i) => (i.rel < 0.5 && fbm(x * 0.05 + 7, z * 0.05) > 0.05 ? 1 : 0), scale: [0.8, 1.4], colors: ['#6f9a46', '#5b8a3a', '#82a852'], tilt: 0.3, avoidStart: 2 });
+      scatter(DECOR.starGeo(), rigid(), 40, { where: (x, z, i) => (i.rel < 0.6 ? 1 : 0), scale: [0.8, 1.3], colors: ['#f97316', '#dc2626', '#2563eb'], sink: 0, tilt: 0.1 });
+      rocks(25, ['#e8dcc0', '#d6c8a6'], [0.2, 0.6]);
+    } else if (t === 'wall') {
+      const onReef = (x, z, i) => (i.rel > 1.5 || i.slope > 0.35 ? 1 : 0.03);
+      scatter(DECOR.clumpGeo(), rigid(), 950, { where: onReef, scale: [0.35, 1.1], colors: ['#e2725b', '#c084fc', '#fbbf24', '#f472b6', '#34d399', '#fb923c', '#60a5fa'], sink: 0.2, tilt: 0.6 });
+      scatter(DECOR.softCoralGeo(), swaying(0.05, 0.8), 500, { where: (x, z, i) => (i.slope > 0.3 ? 0.95 : i.rel > 3 ? 0.4 : 0.02), scale: [0.6, 1.6], colors: ['#ff5c8a', '#ff8a3d', '#c77dff', '#ffd23f', '#ff9ecf'], tilt: 0.4 });
+      scatter(DECOR.staghornGeo(), oceanMat({ roughness: 0.75, side: THREE.DoubleSide }), 300, { where: (x, z, i) => (i.rel > 8 ? 0.9 : 0.02), scale: [0.6, 1.5], colors: ['#f08a6c', '#b794f4', '#6ea8fe', '#f2c879'] });
+      scatter(DECOR.fanGeo(), fanMat(DECOR.fanTexture()), 140, { where: (x, z, i) => (i.slope > 0.45 ? 0.9 : 0.01), scale: [0.8, 1.8], colors: ['#c026d3', '#e11d48', '#f97316'], tilt: 0.25 });
+      scatter(DECOR.tableGeo(), rigid(), 60, { where: (x, z, i) => (i.rel > 8 && i.slope < 0.6 ? 0.8 : 0), scale: [1, 2], colors: ['#a7c4a0', '#d1b48c', '#c4a7d8'] });
+      scatter(DECOR.anemoneGeo('#ffffff', '#ffffff', 0.5, 50), swaying(0.12, 0.6), 12, { where: onReef, scale: [0.6, 1.1], colors: ['#fda4af', '#f0abfc'] });
+      scatter(DECOR.spongeGeo(), oceanMat({ roughness: 0.8, side: THREE.DoubleSide }), 50, { where: onReef, scale: [0.6, 1.3], colors: ['#a855f7', '#f59e0b', '#ef4444'] });
+      scatter(DECOR.grassGeo(), swaying(0.1, 0.9), 400, { where: (x, z, i) => (i.rel < 0.8 && i.slope < 0.2 ? 0.6 : 0), scale: [0.7, 1.2], colors: ['#8a9a46', '#6e8a3a'], tilt: 0.3, avoidStart: 2 });
+      rocks(40, ['#d9c9a2', '#c2b088'], [0.3, 0.9]);
+    } else if (t === 'lava') {
+      rocks(220, ['#2f2e2c', '#3a3835', '#25241f', '#45423c'], [0.6, 2.2]);
+      scatter(DECOR.staghornGeo(), oceanMat({ roughness: 0.75, side: THREE.DoubleSide }), 380, { where: (x, z, i) => (i.rel > 1.2 ? 0.9 : 0.05), scale: [0.5, 1.2], colors: ['#c9b458', '#b8a65a', '#d4c27a', '#9fae6a'] });
+      scatter(DECOR.brainGeo(), rigid(), 150, { where: (x, z, i) => (i.rel > 0.8 ? 0.8 : 0.05), scale: [0.5, 1.6], colors: ['#c9b458', '#9bc27a', '#a8b46a', '#7a9c8a'], sink: 0.2 });
+      scatter(DECOR.clumpGeo(), rigid(), 300, { where: (x, z, i) => (i.slope > 0.3 ? 0.8 : 0.1), scale: [0.3, 0.8], colors: ['#d4c27a', '#a78bfa', '#94a3b8', '#e2725b'], sink: 0.2, tilt: 0.6 });
+      scatter(DECOR.urchinGeo('#ffffff'), rigid(), 120, { where: (x, z, i) => (i.slope > 0.15 ? 0.9 : 0.3), scale: [0.9, 1.5], colors: ['#7f1d1d', '#1f1f2e', '#4c1d95'], sink: 0 });
+      scatter(DECOR.grassGeo(), swaying(0.1, 0.9), 300, { where: (x, z, i) => (i.rel < 0.6 ? 0.5 : 0), scale: [0.6, 1.1], colors: ['#7a8a3a', '#5f6e2e'], tilt: 0.3, avoidStart: 2 });
+    } else if (t === 'dokdo') {
+      rocks(190, ['#6e6a62', '#5a5650', '#7c776d', '#4f4b45'], [0.8, 2.8]);
+      // 감태 숲: 바위 위로 1~2m 자라는 갈색 해조류
+      scatter(DECOR.kelpGeo(), swaying(0.35, 1), 360, {
+        where: (x, z, i) => (i.rel > 1 || i.slope > 0.25 ? 0.85 : 0.25),
+        scale: [1.1, 1.6],
+        colors: ['#8a6a2a', '#7a5c22', '#9a7a34'],
+        stretch: () => 1.2 + Math.random() * 1.2,
+        tilt: 0.15,
+        sink: 0,
+        avoidStart: 3
+      });
+      scatter(DECOR.grassGeo(), swaying(0.12, 0.9), 650, { where: () => 0.8, scale: [0.8, 1.5], colors: ['#9b3b4a', '#7a2e3a', '#a8744a'], tilt: 0.3 });
+      scatter(DECOR.clumpGeo(), rigid(), 260, { where: (x, z, i) => (i.slope > 0.3 ? 0.8 : 0.1), scale: [0.4, 1], colors: ['#ff7a9a', '#f3a86a', '#c9a0dc'], sink: 0.2, tilt: 0.6 });
+      scatter(DECOR.urchinGeo('#ffffff'), rigid(), 90, { where: (x, z, i) => (i.rel > 0.5 ? 0.9 : 0.4), scale: [1, 1.5], colors: ['#3b1f4a', '#1f1f2e'], sink: 0 });
+      scatter(DECOR.starGeo(), rigid(), 40, { where: () => 1, scale: [0.8, 1.4], colors: ['#f97316', '#7c3aed', '#facc15'], sink: 0, tilt: 0.2 });
+      scatter(DECOR.anemoneGeo('#ffffff', '#ffffff', 0.4, 40), swaying(0.1, 0.5), 30, { where: (x, z, i) => (i.rel > 0.8 ? 0.9 : 0.1), scale: [0.4, 0.8], colors: ['#f472b6', '#fde68a', '#fb7185'] });
     } else {
       // 다시마 숲: 바닥에서 수면까지 닿는 줄기
       scatter(DECOR.kelpGeo(), swaying(0.9, 1), 460, {
@@ -515,6 +632,9 @@ export function createOceanController({ scene, camera, controls, ambientLight })
         });
       });
       model.group.rotation.order = 'YXZ';
+      model.animate(0);
+      _box.setFromObject(model.group);
+      _box.getSize(_size);
       root.add(model.group);
       const c = {
         id: place.id,
@@ -526,11 +646,26 @@ export function createOceanController({ scene, camera, controls, ambientLight })
         seed: i * 2.7,
         seen: 0,
         y: null,
-        center: new THREE.Vector3(place.x, 0, place.z)
+        center: new THREE.Vector3(place.x, 0, place.z),
+        // 몸이 차지하는 반지름과 몸 가운데에서 아래 끝까지 거리 (땅에 묻히지 않게)
+        foot: THREE.MathUtils.clamp(Math.max(_size.x, _size.z) / 2, 0.05, 7),
+        below: Number.isFinite(_box.min.y) ? Math.max(0, -_box.min.y) : 0.2,
+        mode: place.r > 0 ? MOVE_OF[place.id] || 'circle' : MOVE_OF[place.id] === 'crawl' ? 'crawl' : 'still',
+        px: place.x + Math.cos((i * 2.39) % (Math.PI * 2)) * (place.r || 0),
+        pz: place.z + Math.sin((i * 2.39) % (Math.PI * 2)) * (place.r || 0),
+        heading: Math.random() * Math.PI * 2,
+        spd: 0,
+        tgt: null,
+        tgtTimer: 0,
+        pause: 0,
+        burst: 0,
+        burstTimer: 2 + Math.random() * 3
       };
       if (place.r === 0) {
-        model.group.position.set(place.x, floorY(place.x, place.z) + place.h, place.z);
+        const ground = BURROW.has(place.id) ? floorY(place.x, place.z) : groundUnder(place.x, place.z, c.foot * 0.8);
+        model.group.position.set(place.x, ground + place.h, place.z);
         model.group.rotation.y = c.seed;
+        c.heading = c.seed;
       }
       return c;
     });
@@ -553,6 +688,59 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   function showInfo(title, text) {
     el.infoTitle.textContent = title;
     el.infoText.textContent = text;
+    showCaption(title);
+  }
+
+  // ---------- 🙈 메뉴 숨기기: 버튼, 한동안 입력이 없을 때, 자동헤엄을 켤 때 ----------
+  const IDLE_HIDE = 12;
+  let uiHidden = false;
+  let idle = 0;
+  let captionTimer = 0;
+  function setUiHidden(on) {
+    uiHidden = on;
+    document.body.classList.toggle('ocean-ui-hidden', on);
+    if (on) showCaption('👆 화면을 클릭하면 메뉴가 다시 보여요', 3);
+    else el.caption.classList.remove('show');
+  }
+  function showCaption(text, secs = 5) {
+    if (!uiHidden) return;
+    el.caption.textContent = text;
+    el.caption.classList.add('show');
+    captionTimer = secs;
+  }
+  // 메뉴는 화면을 클릭(터치)해야만 다시 보임. 키보드·휠은 숨김 타이머만 미룸
+  window.addEventListener('pointerdown', () => {
+    idle = 0;
+    if (uiHidden && active) setUiHidden(false);
+  }, { passive: true });
+  for (const type of ['keydown', 'wheel']) window.addEventListener(type, () => { if (!uiHidden) idle = 0; }, { passive: true });
+  // 🔄 도감 초기화: 만난 친구 기록을 지우고 처음부터 다시 찾기
+  el.resetBtn.addEventListener('click', () => {
+    el.resetBtn.blur();
+    if (!active) return;
+    if (!window.confirm('지금까지 만난 바다 친구 기록을 모두 지우고 처음부터 다시 찾을까요?')) return;
+    found.clear();
+    saveFound();
+    for (const c of creatures) c.seen = 0;
+    if (watch) endWatch();
+    watchedAt.clear();
+    renderBook();
+    if (!el.sites.hidden) setSitePicker(true);
+    showInfo('🔄 도감을 처음부터!', '만난 친구 기록을 모두 지웠어요. 바다 친구들을 다시 찾아봐요!');
+    notifyChange();
+  });
+  el.hideBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    el.hideBtn.blur();
+    setUiHidden(true);
+  });
+  function updateUiIdle(dt) {
+    idle += dt;
+    if (!uiHidden && idle > IDLE_HIDE) setUiHidden(true);
+    if (captionTimer > 0) {
+      captionTimer -= dt;
+      if (captionTimer <= 0) el.caption.classList.remove('show');
+    }
   }
 
   function showCreature(id, isNew = false) {
@@ -562,19 +750,19 @@ export function createOceanController({ scene, camera, controls, ambientLight })
 
   function renderBook() {
     el.book.replaceChildren(
-      ...site.creatures.map(({ id }) => {
+      ...site.creatures.map(({ id }, i) => {
         const d = SEA_CREATURES[id];
         const ok = found.has(id);
         const b = document.createElement('button');
         b.type = 'button';
         b.className = `ocean-book-item${ok ? ' found' : ''}`;
         b.textContent = ok ? d.emoji : '?';
-        b.title = ok ? d.name : '아직 못 만난 친구';
+        b.title = ok ? `${d.name} — 눌러서 따라가기` : '아직 못 만난 친구 — 눌러서 찾아가기';
         b.setAttribute('aria-label', b.title);
+        if (watch?.pinned && watch.c === creatures[i]) b.classList.add('tracking');
         b.addEventListener('click', () => {
           b.blur();
-          if (found.has(id)) showCreature(id);
-          else showInfo('🔍 아직 못 만난 친구', '🧭 친구 찾기를 누르면 어느 쪽에 있는지 알려줘요!');
+          followCreature(creatures[i]);
         });
         return b;
       })
@@ -616,17 +804,164 @@ export function createOceanController({ scene, camera, controls, ambientLight })
 
   function setAutoSwim(on) {
     autoSwim = on;
-    autoTarget = null;
-    autoRetarget = 0;
+    autoMode = 'tour';
+    waypoint = null;
+    watch = null;
+    travelYaw = yaw;
     el.auto.classList.toggle('active', on);
+    markTracking();
+    if (on) idle = IDLE_HIDE - 3; // 자동헤엄을 켜면 잠시 뒤 메뉴를 숨김
     el.auto.textContent = on ? '⏸️ 그만 헤엄치기' : '🏊 자동으로 헤엄치기';
-    if (on) showInfo('🏊 자동으로 헤엄쳐요', '아직 못 만난 친구에게 천천히 헤엄쳐 가요. 움직이면 직접 조종으로 바뀌어요.');
+    if (on) showInfo('🏊 바다를 둘러보며 헤엄쳐요', '이쪽저쪽 구경하며 천천히 헤엄쳐요. 바다 친구를 발견하면 그쪽을 따라가며 보여줄게요. 움직이면 직접 조종으로 바뀌어요.');
+  }
+
+  // 다음 구경할 곳: 지금 가는 방향에서 좌우로 꺾고, 가끔은 아직 못 만난 친구 쪽으로
+  function pickWaypoint() {
+    let heading;
+    const target = Math.random() < 0.45 ? nearestUnfound() : null;
+    if (target) {
+      const tp = target.model.group.position;
+      heading = Math.atan2(-(tp.x - pos.x), -(tp.z - pos.z)) + (Math.random() - 0.5) * 0.7;
+    } else {
+      const turn = (0.5 + Math.random() * 1.4) * (Math.random() < 0.5 ? -1 : 1);
+      heading = travelYaw + turn;
+    }
+    let dist = 12 + Math.random() * 12;
+    let x = pos.x - Math.sin(heading) * dist;
+    let z = pos.z - Math.cos(heading) * dist;
+    // 탐험 구역 밖이면 가운데 쪽으로 돌림
+    if (Math.hypot(x - AREA.x, z - AREA.z) > AREA.r - 8) {
+      heading = Math.atan2(-(AREA.x - pos.x), -(AREA.z - pos.z)) + (Math.random() - 0.5) * 1.2;
+      dist = 14;
+      x = pos.x - Math.sin(heading) * dist;
+      z = pos.z - Math.cos(heading) * dist;
+    }
+    // 가는 길의 가장 높은 바닥보다 위로
+    let maxFloor = -Infinity;
+    for (let k = 1; k <= 6; k++) maxFloor = Math.max(maxFloor, floorY(pos.x + ((x - pos.x) * k) / 6, pos.z + ((z - pos.z) * k) / 6));
+    const y = THREE.MathUtils.clamp(Math.max(floorY(x, z) + 1.6 + Math.random() * 3.5, maxFloor + 1.4), -site.depth + 1, -1.6);
+    waypoint = new THREE.Vector3(x, y, z);
+    wpTimer = 30;
+  }
+
+  // 근처에서 눈에 띄는 생물 고르기(아직 못 만난 친구가 먼저, 최근에 본 친구는 잠시 건너뜀)
+  function spotCreature() {
+    let best = null;
+    let bestScore = Infinity;
+    for (const c of creatures) {
+      const p = c.model.group.position;
+      const d = p.distanceTo(pos);
+      const isNew = !found.has(c.id);
+      const reach = c.data.see * (isNew ? 1.25 : 0.75);
+      if (d > reach) continue;
+      if (time - (watchedAt.get(c.id) ?? -1e9) < (isNew ? 6 : 50)) continue;
+      // 정면 뒤쪽은 살짝 불리하게, 그래도 옆은 고개 돌려 봄
+      const a = aimAt(p);
+      const off = Math.abs(wrapAngle(a.yaw - yaw));
+      if (off > 2.2) continue;
+      const score = d / reach + off * 0.25 - (isNew ? 1 : 0);
+      if (score < bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  function startWatch(c, pinned = false) {
+    autoMode = 'watch';
+    watch = { c, left: pinned ? Infinity : found.has(c.id) ? 5 : 8, lost: 0, pinned };
+    watchedAt.set(c.id, time);
+    markTracking();
+    if (pinned && found.has(c.id)) showInfo(`🎥 ${c.data.emoji} ${c.data.name} 따라가는 중`, `${c.data.desc} (도감에서 한 번 더 누르면 그만 따라가요)`);
+    else if (pinned) showInfo('🎥 아직 못 만난 친구를 찾아가요', '카메라가 그 친구 쪽으로 데려다줄게요. 가까이 가면 누군지 알 수 있어요!');
+    else if (found.has(c.id)) showInfo(`👀 ${c.data.emoji} ${c.data.name}`, c.data.desc);
+    else showInfo('👀 앗, 저기 뭔가 있어요!', '천천히 따라가며 살펴볼게요…');
+  }
+
+  // 도감에서 누른 친구를 카메라가 계속 따라감 (같은 친구를 다시 누르면 그만)
+  function followCreature(c) {
+    if (!active || !c) return;
+    if (autoSwim && watch?.pinned && watch.c === c) {
+      endWatch();
+      showInfo('🏊 바다를 둘러보며 헤엄쳐요', '다시 이쪽저쪽 구경하며 헤엄쳐요.');
+      return;
+    }
+    if (!autoSwim) setAutoSwim(true);
+    startWatch(c, true);
+  }
+
+  function markTracking() {
+    [...el.book.children].forEach((b, i) => b.classList.toggle('tracking', !!(watch?.pinned && watch.c === creatures[i])));
+  }
+
+  function endWatch() {
+    if (watch) watchedAt.set(watch.c.id, time);
+    autoMode = 'tour';
+    watch = null;
+    travelYaw = yaw;
+    waypoint = null;
+    scanTimer = 4; // 하나 보고 나면 잠시 둘러보며 헤엄
+    markTracking();
+  }
+
+  // 자동헤엄 한 프레임: 원하는 속도(wish)를 채우고 고개(yaw·pitch)를 돌림
+  function updateAutoSwim(dt) {
+    scanTimer -= dt;
+    if (autoMode === 'tour' && scanTimer < 0) {
+      scanTimer = 0.25;
+      const c = spotCreature();
+      if (c) startWatch(c);
+    }
+
+    if (autoMode === 'watch') {
+      const c = watch.c;
+      const p = c.model.group.position;
+      const aim = aimAt(p);
+      // 카메라는 생물을 따라 돌림
+      if (!pointer) steer(aim.yaw, aim.pitch, 2.6, dt);
+      const keep = watch.pinned ? THREE.MathUtils.clamp(c.data.see * 0.26, 1.3, 8) : THREE.MathUtils.clamp(c.data.see * 0.38, 2.2, 9);
+      tmp.copy(p).sub(pos);
+      const d = tmp.length();
+      const k = THREE.MathUtils.clamp((d - keep) * 0.6, -0.5, watch.pinned ? 2.6 : 1.5);
+      wish.copy(tmp).normalize().multiplyScalar(k);
+      // 언덕에 가려 안 보이면 위로 떠올라 넘겨다봄
+      for (let k = 1; k < 6; k++) {
+        const f = k / 6;
+        const ly = pos.y + (p.y - pos.y) * f;
+        if (floorY(pos.x + (p.x - pos.x) * f, pos.z + (p.z - pos.z) * f) > ly - 0.25) {
+          wish.y = Math.max(wish.y, 1.2);
+          break;
+        }
+      }
+      // 따라가는 길에 바닥에 부딪히지 않게
+      const under = floorY(pos.x, pos.z) + 1.2;
+      if (pos.y < under) wish.y = Math.max(wish.y, (under - pos.y) * 1.5);
+      watch.left -= dt;
+      watch.lost = !watch.pinned && d > c.data.see * 2 ? watch.lost + dt : 0;
+      if (watch.left < 0 || watch.lost > 1.5) endWatch();
+      return;
+    }
+
+    wpTimer -= dt;
+    if (!waypoint || wpTimer < 0 || Math.hypot(waypoint.x - pos.x, waypoint.z - pos.z) < 3) pickWaypoint();
+    tmp.copy(waypoint).sub(pos);
+    const goalYaw = Math.atan2(-tmp.x, -tmp.z);
+    travelYaw += wrapAngle(goalYaw - travelYaw) * (1 - Math.exp(-0.9 * dt));
+    // 바닥이 앞에서 솟아 있으면 미리 떠오름
+    const ahead = floorY(pos.x - Math.sin(travelYaw) * 4, pos.z - Math.cos(travelYaw) * 4) + 1.5;
+    const vy = THREE.MathUtils.clamp((Math.max(waypoint.y, ahead) - pos.y) * 0.4, -0.5, 0.7);
+    wish.set(-Math.sin(travelYaw) * AUTO_SPEED, vy, -Math.cos(travelYaw) * AUTO_SPEED);
+    // 헤엄치는 쪽을 기본으로 보며 좌우·위아래를 천천히 둘러봄
+    const glance = Math.sin(time * 0.19) * 0.65 + Math.sin(time * 0.071 + 1.3) * 0.45;
+    const lookUp = Math.sin(time * 0.13) * 0.18 + THREE.MathUtils.smoothstep(Math.sin(time * 0.045), 0.85, 1) * 0.55;
+    if (!pointer) steer(travelYaw + glance, -0.12 + lookUp + vy * 0.25, 1.1, dt);
   }
 
   function findFriend() {
     const c = nearestUnfound();
     if (!c) {
-      showInfo('🎉 모두 만났어요!', `${site.shortName}의 친구를 모두 찾았어요! 지구본으로 나가서 다른 바다에도 가 봐요.`);
+      showInfo('🎉 모두 만났어요!', `${site.shortName}의 친구를 모두 찾았어요! 🗺️ 다른 바다 보기로 다른 바다에도 가 봐요.`);
       return;
     }
     const goal = aimAt(c.model.group.position);
@@ -638,6 +973,38 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   el.auto.addEventListener('click', () => {
     el.auto.blur();
     if (active) setAutoSwim(!autoSwim);
+  });
+  // 🗺️ 다른 바다 보기: 바닷속에서 바로 다른 바다로 이동
+  function setSitePicker(open) {
+    el.sites.hidden = !open;
+    el.sitesBtn.classList.toggle('active', open);
+    el.sitesBtn.setAttribute('aria-expanded', String(open));
+    if (!open) return;
+    el.sites.replaceChildren(
+      ...DIVE_SITES.filter((s) => s.id !== site.id).map((s) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'globe-city-btn';
+        const total = s.creatures.length;
+        const met = s.creatures.filter((c) => found.has(c.id)).length;
+        b.textContent = `${s.emoji} ${s.shortName} (${met}/${total})`;
+        b.title = s.name;
+        b.addEventListener('click', () => {
+          b.blur();
+          const wasAuto = autoSwim;
+          setSitePicker(false);
+          if (enter(s.id)) {
+            if (wasAuto) setAutoSwim(true);
+            notifyChange();
+          }
+        });
+        return b;
+      })
+    );
+  }
+  el.sitesBtn.addEventListener('click', () => {
+    el.sitesBtn.blur();
+    if (active) setSitePicker(el.sites.hidden);
   });
   el.find.addEventListener('click', () => {
     el.find.blur();
@@ -656,7 +1023,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     breath = 2.5;
     pos.copy(START);
     vel.set(0, 0, 0);
-    yaw = site.terrain === 'jeju' ? -0.55 : 0;
+    yaw = site.terrain === 'jeju' ? -0.55 : site.terrain === 'wall' || site.terrain === 'dokdo' ? 0.4 : 0;
     pitch = -0.22;
     kick = 0;
     turnGoal = null;
@@ -678,7 +1045,22 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     camera.updateProjectionMatrix();
     scene.fog = new THREE.FogExp2(site.water.mid, site.water.fog);
     buildScene();
+    if (!creatureModelsReady()) {
+      // GLB 가 아직이면 받는 대로 생물만 다시 만듦
+      const entered = site;
+      loadCreatureModels().then(() => {
+        if (!active || site !== entered) return;
+        for (const c of creatures) {
+          root.remove(c.model.group);
+          disposeObject(c.model.group);
+        }
+        if (watch) endWatch();
+        buildCreatures();
+      });
+    }
     setAutoSwim(false);
+    setSitePicker(false);
+    watchedAt.clear();
     el.title.textContent = `${site.emoji} ${site.name}`;
     hud.classList.remove('hidden');
     renderBook();
@@ -691,6 +1073,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   function exit() {
     if (!active) return;
     active = false;
+    setUiHidden(false);
     releaseInput();
     scene.remove(root);
     disposeObject(root);
@@ -805,29 +1188,144 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     sizeAttr.needsUpdate = true;
   }
 
+  // 몸 아래 바닥 중 가장 높은 곳 (가운데 + 몸 둘레 6곳)
+  function groundUnder(x, z, R) {
+    let g = floorY(x, z);
+    if (R > 0.12) {
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI) / 3;
+        g = Math.max(g, floorY(x + Math.cos(a) * R, z + Math.sin(a) * R));
+      }
+    }
+    return g;
+  }
+
+  // 목표 지점을 골라 방향을 천천히 틀며 헤엄 (wander·dart·bottom·drift·crawl)
+  function steerAgent(c, dt, radius, speed) {
+    const [turnRate, speedK] = AGENT[c.mode];
+    c.tgtTimer -= dt;
+    const near = c.tgt && Math.hypot(c.tgt.x - c.px, c.tgt.z - c.pz) < Math.max(0.25, radius * 0.12);
+    if (!c.tgt || c.tgtTimer < 0 || near) {
+      const a = Math.random() * Math.PI * 2;
+      const d = Math.sqrt(Math.random()) * radius;
+      c.tgt = { x: c.center.x + Math.cos(a) * d, z: c.center.z + Math.sin(a) * d };
+      c.tgtTimer = 5 + Math.random() * 8;
+      const pauseChance = c.mode === 'crawl' ? 0.5 : c.mode === 'wander' ? 0.3 : c.mode === 'bottom' ? 0.25 : 0;
+      if (Math.random() < pauseChance) c.pause = 1.5 + Math.random() * 3.5; // 멈춰서 둘러보기
+    }
+    const goal = Math.atan2(-(c.tgt.x - c.px), -(c.tgt.z - c.pz));
+    const turn = THREE.MathUtils.clamp(wrapAngle(goal - c.heading), -turnRate * dt, turnRate * dt);
+    c.heading += turn;
+    let want = speed * speedK;
+    if (c.pause > 0) {
+      c.pause -= dt;
+      want = speed * 0.08;
+    }
+    if (c.mode === 'dart') {
+      // 가만히 있다가 휙! 하고 짧게 튀어 나감
+      c.burstTimer -= dt;
+      if (c.burstTimer < 0) {
+        c.burst = 0.6;
+        c.burstTimer = 2.5 + Math.random() * 3.5;
+      }
+      if (c.burst > 0) {
+        c.burst -= dt;
+        want = speed * 3.2;
+      }
+    }
+    c.spd = THREE.MathUtils.damp(c.spd, want, c.mode === 'dart' ? 6 : 1.8, dt);
+    // 직선으로 너무 멀리 가지 않게: 집에서 멀어지면 집 쪽으로 돌림
+    const away = Math.hypot(c.px - c.center.x, c.pz - c.center.z);
+    if (away > radius * 1.3) c.tgt = { x: c.center.x, z: c.center.z };
+    c.px += -Math.sin(c.heading) * c.spd * dt;
+    c.pz += -Math.cos(c.heading) * c.spd * dt;
+    return turn / Math.max(dt, 1e-3);
+  }
+
   function updateCreatures(dt) {
     for (const c of creatures) {
       const g = c.model.group;
       const pl = c.place;
-      if (pl.r > 0) {
+      if (pl.r > 0 || c.mode === 'crawl') {
         if (pl.follow) {
           c.center.x = THREE.MathUtils.damp(c.center.x, pos.x, 0.6, dt);
           c.center.z = THREE.MathUtils.damp(c.center.z, pos.z, 0.6, dt);
         }
-        c.angle += (c.dir * pl.speed * dt) / pl.r;
-        const rr = pl.r * (1 + 0.15 * Math.sin(time * 0.13 + c.seed));
-        const x = c.center.x + Math.cos(c.angle) * rr;
-        const z = c.center.z + Math.sin(c.angle) * rr;
+        let x;
+        let z;
+        let yawRate = 0;
+        const bob = Math.sin(time * 0.3 + c.seed);
+        if (c.mode === 'patrol') {
+          // 8자로 순찰
+          c.angle += (c.dir * pl.speed * dt) / (pl.r * 1.25);
+          const lx = pl.r * Math.sin(c.angle);
+          const lz = pl.r * 0.7 * Math.sin(c.angle) * Math.cos(c.angle) * 2;
+          const ca = Math.cos(c.seed);
+          const sa = Math.sin(c.seed);
+          x = c.center.x + lx * ca - lz * sa;
+          z = c.center.z + lx * sa + lz * ca;
+        } else if (c.mode === 'cruise') {
+          // 넓은 타원으로 느긋하게
+          c.angle += (c.dir * pl.speed * dt) / pl.r;
+          const lx = Math.cos(c.angle) * pl.r;
+          const lz = Math.sin(c.angle) * pl.r * 0.6;
+          const ca = Math.cos(c.seed);
+          const sa = Math.sin(c.seed);
+          x = c.center.x + lx * ca - lz * sa;
+          z = c.center.z + lx * sa + lz * ca;
+        } else if (c.mode in AGENT) {
+          const radius = c.mode === 'crawl' ? 0.9 : pl.r;
+          const speed = c.mode === 'crawl' ? CRAWL_SPEED[pl.id] ?? 0.05 : pl.speed;
+          yawRate = steerAgent(c, dt, radius, speed);
+          x = c.px;
+          z = c.pz;
+        } else {
+          // circle · breathe: 둥글게 돌되 반지름이 천천히 커졌다 작아졌다
+          c.angle += (c.dir * pl.speed * dt) / pl.r;
+          const rr = pl.r * (1 + 0.15 * Math.sin(time * 0.13 + c.seed));
+          x = c.center.x + Math.cos(c.angle) * rr;
+          z = c.center.z + Math.sin(c.angle) * rr;
+        }
         const ground = floorY(x, z);
-        const clear = pl.id === 'manta' || pl.id === 'dolphin' ? 1.6 : 0.5;
+        const floorTop = BURROW.has(pl.id) ? ground : groundUnder(x, z, c.foot);
+        const low = Math.max(floorTop + c.below + 0.12, ground + (CLEARANCE[pl.id] ?? 0.3));
+        let top = pl.id === 'otter' ? -0.12 : -0.8;
         let want;
-        if (pl.follow) want = pos.y + Math.sin(time * 0.6 + c.seed) * 1.5;
-        else if (pl.y !== undefined) want = pl.y + (pl.id === 'otter' ? 0 : Math.sin(time * 0.3 + c.seed) * 0.5);
-        else want = ground + pl.h + Math.sin(time * 0.3 + c.seed) * 0.4;
-        want = THREE.MathUtils.clamp(want, ground + clear, pl.id === 'otter' ? -0.12 : -0.8);
-        c.y = c.y === null ? want : Math.max(ground + clear, THREE.MathUtils.damp(c.y, want, 1.2, dt));
+        if (c.mode === 'crawl') want = floorTop + pl.h;
+        else if (pl.follow) want = pos.y + Math.sin(time * 0.6 + c.seed) * 1.5;
+        else if (pl.y !== undefined) want = pl.y + (pl.id === 'otter' ? 0 : bob * 0.5);
+        else if (c.mode === 'bottom') want = ground + pl.h + bob * 0.1;
+        else if (c.mode === 'cruise') want = ground + pl.h + Math.sin(time * 0.11 + c.seed) * 1.6;
+        else if (c.mode === 'drift') want = ground + pl.h + Math.sin(time * 0.45 + c.seed) * 1.1;
+        else want = ground + pl.h + bob * 0.4;
+        if (c.mode === 'breathe' && !pl.follow) {
+          // 가끔 수면으로 올라가 숨을 쉬고 다시 내려감
+          const period = 34 + (c.seed % 9);
+          const ph = ((time + c.seed * 7) % period) / period;
+          const up = THREE.MathUtils.smoothstep(ph, 0.72, 0.8) * (1 - THREE.MathUtils.smoothstep(ph, 0.9, 0.98));
+          top = -0.3;
+          want = THREE.MathUtils.lerp(want, -Math.max(0.35, c.below * 0.7), up);
+        }
+        want = THREE.MathUtils.clamp(want, low, Math.max(top, low));
+        const prevY = c.y;
+        c.y = c.y === null ? want : Math.max(low, THREE.MathUtils.damp(c.y, want, 1.2, dt));
+        // 움직인 방향을 보고, 오르내리면 고개를 들거나 숙이고, 돌 때는 살짝 기울임
+        const vx = (x - g.position.x) / Math.max(dt, 1e-3);
+        const vz = (z - g.position.z) / Math.max(dt, 1e-3);
+        const vh = Math.hypot(vx, vz);
+        const vy = prevY === null ? 0 : (c.y - prevY) / Math.max(dt, 1e-3);
+        if (prevY === null) {
+          g.rotation.y = c.mode in AGENT ? c.heading : Math.atan2(c.dir * Math.sin(c.angle), -c.dir * Math.cos(c.angle));
+        } else if (vh > 0.01) {
+          const yawGoal = Math.atan2(-vx, -vz);
+          const before = g.rotation.y;
+          g.rotation.y += wrapAngle(yawGoal - g.rotation.y) * (1 - Math.exp(-5 * dt));
+          if (!yawRate) yawRate = wrapAngle(g.rotation.y - before) / Math.max(dt, 1e-3);
+        }
+        const flat = c.mode === 'crawl';
+        g.rotation.x = THREE.MathUtils.damp(g.rotation.x, flat ? 0 : THREE.MathUtils.clamp(Math.atan2(vy, Math.max(vh, 0.05)), -0.45, 0.45), 3, dt);
+        g.rotation.z = THREE.MathUtils.damp(g.rotation.z, flat ? 0 : THREE.MathUtils.clamp(yawRate * 0.25, -0.35, 0.35), 3, dt);
         g.position.set(x, c.y, z);
-        g.rotation.y = Math.atan2(c.dir * Math.sin(c.angle), -c.dir * Math.cos(c.angle));
       }
       c.model.animate(time + c.seed);
 
@@ -840,7 +1338,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
           saveFound();
           renderBook();
           showCreature(c.id, true);
-          if (autoSwim) autoTarget = null;
+          if (autoSwim && watch?.c === c) watch.left = Math.max(watch.left, 4);
         }
       }
     }
@@ -854,6 +1352,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
 
   function update(dt) {
     if (!active) return;
+    updateUiIdle(dt);
     time += dt;
     diveTime += dt;
     const held = (...codes) => codes.some((c) => keysHeld.has(c));
@@ -871,28 +1370,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     wish.set(0, 0, 0);
 
     if (autoSwim) {
-      autoRetarget -= dt;
-      if (!autoTarget || autoRetarget < 0) {
-        autoTarget = nearestUnfound();
-        autoRetarget = 2;
-      }
-      let goal;
-      let stop = 2.5;
-      if (autoTarget) {
-        goal = autoTarget.model.group.position;
-        stop = Math.max(2.5, autoTarget.data.see * 0.35);
-      } else {
-        // 모두 만났으면 산호 사이를 천천히 한 바퀴
-        tmp.set(AREA.x + Math.cos(time * 0.03) * 25, 0, AREA.z + Math.sin(time * 0.03) * 25);
-        tmp.y = Math.min(-2, floorY(tmp.x, tmp.z) + 4);
-        goal = tmp.clone();
-        stop = 0;
-      }
-      const aim = aimAt(goal);
-      if (!pointer) steer(aim.yaw, aim.pitch * 0.8, 1.4, dt);
-      const facing = Math.max(0, Math.cos(wrapAngle(aim.yaw - yaw)));
-      if (pointer) wish.set(0, 0, 0);
-      else wish.copy(lookDir).multiplyScalar(THREE.MathUtils.clamp((aim.dist - stop) * 0.5, 0, 1.2) * facing);
+      updateAutoSwim(dt);
     } else {
       if (turnGoal) {
         steer(turnGoal.yaw, turnGoal.pitch, 3, dt);

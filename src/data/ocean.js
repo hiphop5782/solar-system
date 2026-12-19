@@ -28,7 +28,19 @@ export const DIVE_SITES = [
       { id: 'turtle', x: 0, z: -18, r: 16, h: 4, speed: 0.7 },
       { id: 'manta', x: -4, z: -30, r: 20, y: -5, speed: 1.3 },
       { id: 'reefshark', x: 6, z: -42, r: 24, h: 2.5, speed: 1.5 },
-      { id: 'giantclam', x: 12, z: -8, r: 0, h: 0 }
+      { id: 'giantclam', x: 12, z: -8, r: 0, h: 0 },
+      { id: 'emperorangel', x: -16, z: -28, r: 3, h: 1.8, speed: 0.6 },
+      { id: 'grouper', x: -2, z: -48, r: 4, h: 1.5, speed: 0.3 },
+      { id: 'barracuda', x: 18, z: -30, r: 10, h: 5, speed: 1.2 },
+      { id: 'puffer', x: 22, z: -12, r: 3, h: 1.2, speed: 0.3 },
+      { id: 'boxfish', x: -20, z: -14, r: 2.5, h: 1, speed: 0.4 },
+      { id: 'moray', x: -18, z: -32, r: 0, h: 0 },
+      { id: 'stingray', x: 6, z: -4, r: 3, h: 0.15, speed: 0.4 },
+      { id: 'cuttlefish', x: -10, z: -20, r: 2.5, h: 1.2, speed: 0.3 },
+      { id: 'nudibranch', x: 3, z: -26, r: 0, h: 0.5 },
+      { id: 'seacucumber', x: 14, z: 0, r: 0, h: 0 },
+      { id: 'anthias', x: 12, z: -24, r: 3, h: 4, speed: 0.5 },
+      { id: 'hammerhead', x: 0, z: -60, r: 26, h: 8, speed: 1.4 }
     ]
   },
   {
@@ -51,7 +63,16 @@ export const DIVE_SITES = [
       { id: 'octopus', x: 9, z: -9, r: 0, h: 0 },
       { id: 'moonjelly', x: -3, z: -8, r: 4, y: -6, speed: 0.25 },
       { id: 'dolphin', x: 0, z: -14, r: 26, y: -3, speed: 4.5 },
-      { id: 'seahorse', x: -12, z: -10, r: 0, h: 0.9 }
+      { id: 'seahorse', x: -12, z: -10, r: 0, h: 0.9 },
+      { id: 'stripedbeak', x: 2, z: -24, r: 6, h: 2, speed: 0.8 },
+      { id: 'filefish', x: -6, z: -18, r: 4, h: 2.5, speed: 0.5 },
+      { id: 'rockfish', x: 12, z: -20, r: 2, h: 2, speed: 0.2 },
+      { id: 'abalone', x: 6, z: -4, r: 0, h: 0 },
+      { id: 'seasquirt', x: 14, z: -14, r: 0, h: 0 },
+      { id: 'nudibranch', x: -4, z: -4, r: 0, h: 0.3 },
+      { id: 'cuttlefish', x: -10, z: -28, r: 3, h: 1.5, speed: 0.3 },
+      { id: 'crab', x: -14, z: -16, r: 0, h: 0 },
+      { id: 'moray', x: 16, z: -26, r: 0, h: 0 }
     ]
   },
   {
@@ -74,7 +95,151 @@ export const DIVE_SITES = [
       { id: 'sealion', x: 0, z: 0, r: 7, h: 4, speed: 3, follow: true },
       { id: 'otter', x: 3, z: -10, r: 2, y: -0.15, speed: 0.25 },
       { id: 'urchin', x: -9, z: -7, r: 0, h: 0 },
-      { id: 'leopardshark', x: 2, z: -22, r: 14, h: 1.2, speed: 1 }
+      { id: 'leopardshark', x: 2, z: -22, r: 14, h: 1.2, speed: 1 },
+      { id: 'sheephead', x: -8, z: -16, r: 6, h: 2, speed: 0.7 },
+      { id: 'seabass', x: 10, z: -30, r: 8, h: 2.5, speed: 0.4 },
+      { id: 'batray', x: -4, z: -34, r: 10, h: 0.8, speed: 0.6 },
+      { id: 'lobster', x: 12, z: -6, r: 0, h: 0 },
+      { id: 'crab', x: -12, z: -24, r: 0, h: 0 },
+      { id: 'nudibranch', x: 4, z: -4, r: 0, h: 0.3 },
+      { id: 'rockfish', x: -14, z: -10, r: 2, h: 2.5, speed: 0.2 }
+    ]
+  },
+  {
+    id: 'maldives',
+    name: '몰디브 산호섬 라군',
+    shortName: '몰디브 라군',
+    emoji: '🏝️',
+    lat: 4.17,
+    lon: 73.51,
+    depth: 14,
+    temp: 29,
+    visibility: 35,
+    terrain: 'lagoon',
+    water: { top: '#c8fbff', mid: '#33cfe0', low: '#0a7fa3', fog: 0.015 },
+    sand: ['#fbf4e2', '#e9dcc0'],
+    intro: '하얀 모래 위로 물빛이 에메랄드처럼 빛나는 산호섬 바다예요. 버스보다 큰 고래상어가 천천히 지나간대요!',
+    creatures: [
+      { id: 'whaleshark', x: 0, z: -24, r: 22, y: -4.5, speed: 1.1 },
+      { id: 'manta', x: 8, z: -36, r: 14, y: -6, speed: 1.2 },
+      { id: 'turtle', x: -10, z: -12, r: 10, h: 2.5, speed: 0.6 },
+      { id: 'reefshark', x: -6, z: -40, r: 18, h: 1.5, speed: 1.4 },
+      { id: 'bluetang', x: 12, z: -14, r: 5, h: 1.8, speed: 1.2 },
+      { id: 'clownfish', x: -4, z: -22, r: 0, h: 0.6 },
+      { id: 'butterfly', x: 16, z: -28, r: 4, h: 1.4, speed: 0.9 },
+      { id: 'gardeneel', x: 6, z: -6, r: 0, h: 0 },
+      { id: 'eagleray', x: -12, z: -30, r: 16, y: -5, speed: 1.4 },
+      { id: 'anthias', x: -8, z: -26, r: 3, h: 3.5, speed: 0.5 },
+      { id: 'trevally', x: 14, z: -40, r: 12, h: 4, speed: 1.6 },
+      { id: 'puffer', x: -16, z: -18, r: 3, h: 1, speed: 0.3 },
+      { id: 'moray', x: 10, z: -26, r: 0, h: 0 },
+      { id: 'emperorangel', x: 2, z: -16, r: 3, h: 1.5, speed: 0.6 },
+      { id: 'triggerfish', x: -20, z: -30, r: 4, h: 1.2, speed: 0.6 },
+      { id: 'stingray', x: 2, z: -4, r: 3, h: 0.15, speed: 0.4 },
+      { id: 'nudibranch', x: -6, z: -10, r: 0, h: 0.3 },
+      { id: 'hammerhead', x: 4, z: -62, r: 22, h: 7, speed: 1.4 }
+    ]
+  },
+  {
+    id: 'redsea',
+    name: '이집트 홍해 라스모하메드',
+    shortName: '홍해 산호 절벽',
+    emoji: '🐫',
+    lat: 27.73,
+    lon: 34.25,
+    depth: 18,
+    temp: 25,
+    visibility: 30,
+    terrain: 'wall',
+    water: { top: '#bdf3ff', mid: '#1fa6d6', low: '#0a4f8c', fog: 0.017 },
+    sand: ['#efe2c2', '#d3c29a'],
+    intro: '사막 옆에 숨은 산호 왕국이에요! 왼쪽은 산호가 빽빽한 절벽, 오른쪽은 끝없이 파란 바다예요. 절벽을 따라 헤엄쳐 봐요.',
+    creatures: [
+      { id: 'lionfish', x: -12, z: -12, r: 0.6, h: 1.2, speed: 0.1 },
+      { id: 'napoleon', x: -6, z: -26, r: 9, h: 3, speed: 0.6 },
+      { id: 'clownfish', x: -15, z: -34, r: 0, h: 0.6 },
+      { id: 'giantclam', x: -13, z: -20, r: 0, h: 0 },
+      { id: 'reefshark', x: 4, z: -30, r: 20, h: 3, speed: 1.5 },
+      { id: 'dolphin', x: 8, z: -18, r: 24, y: -3, speed: 4 },
+      { id: 'parrotfish', x: -9, z: -6, r: 6, h: 1.5, speed: 1 },
+      { id: 'turtle', x: 2, z: -44, r: 12, h: 4, speed: 0.7 },
+      { id: 'anthias', x: -12, z: -26, r: 3, h: 4, speed: 0.5 },
+      { id: 'triggerfish', x: -8, z: -40, r: 4, h: 2, speed: 0.6 },
+      { id: 'emperorangel', x: -14, z: -8, r: 3, h: 2, speed: 0.6 },
+      { id: 'puffer', x: -4, z: -16, r: 3, h: 1.5, speed: 0.3 },
+      { id: 'moray', x: -16, z: -44, r: 0, h: 0 },
+      { id: 'gardeneel', x: 10, z: -10, r: 0, h: 0 },
+      { id: 'barracuda', x: 10, z: -36, r: 10, h: 6, speed: 1.2 },
+      { id: 'hammerhead', x: 16, z: -50, r: 22, h: 6, speed: 1.4 },
+      { id: 'cuttlefish', x: 2, z: -6, r: 2.5, h: 1, speed: 0.3 },
+      { id: 'nudibranch', x: -10, z: -16, r: 0, h: 0.3 }
+    ]
+  },
+  {
+    id: 'hawaii',
+    name: '하와이 빅아일랜드 코나',
+    shortName: '하와이 용암 바다',
+    emoji: '🌺',
+    lat: 19.64,
+    lon: -156.0,
+    depth: 12,
+    temp: 25,
+    visibility: 28,
+    terrain: 'lava',
+    water: { top: '#c4f5ff', mid: '#27b3d6', low: '#0b5f8e', fog: 0.02 },
+    sand: ['#6b6760', '#45433f'],
+    intro: '화산에서 흘러내린 검은 용암이 바닷속에 굳어 골짜기를 만들었어요. 바다거북 "호누"와 돌고래가 사는 바다예요!',
+    creatures: [
+      { id: 'turtle', x: -4, z: -14, r: 9, h: 2, speed: 0.6 },
+      { id: 'moorishidol', x: 8, z: -18, r: 4, h: 1.6, speed: 0.8 },
+      { id: 'butterfly', x: -12, z: -24, r: 5, h: 1.3, speed: 1 },
+      { id: 'parrotfish', x: 6, z: -32, r: 8, h: 1.4, speed: 1.1 },
+      { id: 'octopus', x: -8, z: -6, r: 0, h: 0 },
+      { id: 'urchin', x: 10, z: -6, r: 0, h: 0 },
+      { id: 'manta', x: 0, z: -34, r: 16, y: -4, speed: 1.2 },
+      { id: 'dolphin', x: 4, z: -20, r: 26, y: -2.5, speed: 4.5 },
+      { id: 'humpback', x: 10, z: -40, r: 34, y: -6, speed: 1.6 },
+      { id: 'triggerfish', x: 12, z: -10, r: 4, h: 1.2, speed: 0.6 },
+      { id: 'eagleray', x: -14, z: -32, r: 14, y: -5, speed: 1.3 },
+      { id: 'moray', x: -14, z: -14, r: 0, h: 0 },
+      { id: 'boxfish', x: 4, z: -8, r: 2.5, h: 1, speed: 0.4 },
+      { id: 'puffer', x: -2, z: -26, r: 3, h: 1.2, speed: 0.3 },
+      { id: 'lobster', x: 16, z: -24, r: 0, h: 0 },
+      { id: 'seacucumber', x: -4, z: -2, r: 0, h: 0 },
+      { id: 'trevally', x: -6, z: -44, r: 12, h: 4, speed: 1.6 }
+    ]
+  },
+  {
+    id: 'dokdo',
+    name: '독도 바다',
+    shortName: '독도 바다',
+    emoji: '🌊',
+    lat: 37.24,
+    lon: 131.87,
+    depth: 18,
+    temp: 18,
+    visibility: 15,
+    terrain: 'dokdo',
+    water: { top: '#c6f0ee', mid: '#2a9fb0', low: '#0e5468', fog: 0.03 },
+    sand: ['#a9a497', '#6e6a60'],
+    intro: '우리 땅 독도의 바닷속이에요! 화산 바위 위로 감태 숲이 흔들리고, 따뜻한 물과 차가운 물이 만나 물고기가 아주 많아요.',
+    creatures: [
+      { id: 'kobudai', x: -6, z: -20, r: 8, h: 2, speed: 0.6 },
+      { id: 'damsel', x: 6, z: -14, r: 6, h: 3.5, speed: 1 },
+      { id: 'octopus', x: 10, z: -8, r: 0, h: 0 },
+      { id: 'urchin', x: -9, z: -6, r: 0, h: 0 },
+      { id: 'sardine', x: 0, z: -28, r: 9, h: 5, speed: 2.2 },
+      { id: 'moonjelly', x: -2, z: -10, r: 4, y: -5, speed: 0.25 },
+      { id: 'stripedbeak', x: 4, z: -24, r: 6, h: 2, speed: 0.8 },
+      { id: 'filefish', x: -4, z: -14, r: 4, h: 2.5, speed: 0.5 },
+      { id: 'rockfish', x: -12, z: -18, r: 2, h: 2.5, speed: 0.2 },
+      { id: 'squid', x: 8, z: -34, r: 8, h: 6, speed: 0.8 },
+      { id: 'mackerel', x: -6, z: -40, r: 10, h: 7, speed: 2 },
+      { id: 'abalone', x: -14, z: -8, r: 0, h: 0 },
+      { id: 'seasquirt', x: 12, z: -18, r: 0, h: 0 },
+      { id: 'crab', x: 2, z: -4, r: 0, h: 0 },
+      { id: 'nudibranch', x: 6, z: -12, r: 0, h: 0.3 },
+      { id: 'sunfish', x: 12, z: -46, r: 12, y: -3, speed: 0.5 }
     ]
   }
 ];
@@ -194,6 +359,210 @@ export const SEA_CREATURES = {
     emoji: '🟣',
     see: 6,
     desc: '뾰족한 가시로 몸을 지켜요. 너무 많아지면 다시마를 다 먹어 버려서 해달이 꼭 필요해요!'
+  },
+  whaleshark: {
+    name: '고래상어',
+    emoji: '🐋',
+    see: 32,
+    desc: '세상에서 가장 큰 물고기예요! 버스보다 길지만 이빨은 거의 안 쓰고 커다란 입으로 플랑크톤만 걸러 먹는 순한 상어예요.'
+  },
+  lionfish: {
+    name: '쏠배감펭(라이언피시)',
+    emoji: '🦁',
+    see: 8,
+    desc: '사자 갈기 같은 지느러미를 활짝 펼치고 떠 있어요. 가시에 독이 있으니 눈으로만 봐요!'
+  },
+  napoleon: {
+    name: '나폴레옹피시',
+    emoji: '👑',
+    see: 16,
+    desc: '어른 키만큼 자라는 커다란 놀래기예요. 이마가 볼록하고 호기심이 많아서 다이버에게 먼저 다가와요!'
+  },
+  moorishidol: {
+    name: '깃대돔',
+    emoji: '🎏',
+    see: 10,
+    desc: '하양·검정·노랑 줄무늬에, 머리 위로 깃발처럼 긴 지느러미가 휘날리는 물고기예요.'
+  },
+  emperorangel: {
+    name: '황제엔젤피시',
+    emoji: '👑',
+    see: 11,
+    desc: '파란 몸에 노란 줄무늬가 왕의 옷처럼 화려해요. 어릴 땐 무늬가 완전히 달라서 다른 물고기처럼 보여요!'
+  },
+  triggerfish: {
+    name: '트리거피시',
+    emoji: '🎨',
+    see: 10,
+    desc: '등지느러미 가시를 방아쇠처럼 세워 바위 틈에 몸을 고정해요. 하와이에선 "후무후무누쿠누쿠아푸아아"라는 긴 이름으로 불려요!'
+  },
+  grouper: {
+    name: '자이언트그루퍼(대왕바리)',
+    emoji: '🐡',
+    see: 18,
+    desc: '사람보다 크게 자라는 바리 종류예요. 입을 크게 벌려 물과 함께 먹이를 순식간에 빨아들여요.'
+  },
+  seabass: {
+    name: '자이언트 블랙시배스',
+    emoji: '🐟',
+    see: 18,
+    desc: '다시마 숲에 사는 거대한 농어예요. 100년 가까이 살 수 있고 덩치가 냉장고만 해요!'
+  },
+  barracuda: {
+    name: '꼬치고기(바라쿠다) 떼',
+    emoji: '🗡️',
+    see: 20,
+    desc: '은빛 창처럼 길쭉한 물고기 떼가 소용돌이치듯 함께 헤엄쳐요. 이빨이 날카롭지만 사람은 건드리지 않아요.'
+  },
+  trevally: {
+    name: '전갱이(트레발리) 떼',
+    emoji: '🐟',
+    see: 20,
+    desc: '은빛으로 번쩍이는 빠른 물고기 떼예요. 사냥할 땐 무리 지어 작은 물고기를 몰아요.'
+  },
+  anthias: {
+    name: '안티아스 떼',
+    emoji: '🧡',
+    see: 12,
+    desc: '산호 위에 주황빛 꽃가루처럼 흩날리는 작은 물고기들이에요. 무리의 대장 암컷이 사라지면 수컷으로 바뀌기도 해요!'
+  },
+  mackerel: {
+    name: '고등어 떼',
+    emoji: '🐟',
+    see: 18,
+    desc: '등에 푸른 물결무늬가 있는 고등어예요. 쉬지 않고 헤엄치며 큰 무리를 지어 다녀요.'
+  },
+  rockfish: {
+    name: '볼락',
+    emoji: '👀',
+    see: 9,
+    desc: '눈이 커서 "눈볼대"라고도 해요. 바위 근처에서 머리를 위로 들고 둥둥 떠 있어요.'
+  },
+  stripedbeak: {
+    name: '돌돔',
+    emoji: '🦓',
+    see: 11,
+    desc: '몸에 굵은 검은 줄무늬 7개가 있어요. 새부리 같은 단단한 이빨로 성게와 소라도 깨 먹어요!'
+  },
+  filefish: {
+    name: '쥐치',
+    emoji: '🐟',
+    see: 9,
+    desc: '몸이 납작하고 까칠까칠한 물고기예요. 해파리를 먹어서 바다를 지켜 주는 고마운 친구예요.'
+  },
+  sheephead: {
+    name: '캘리포니아 쉽스헤드',
+    emoji: '🐏',
+    see: 14,
+    desc: '머리와 꼬리는 검고 몸통은 빨개요. 암컷으로 태어나 자라면서 수컷으로 바뀌어요!'
+  },
+  boxfish: {
+    name: '노랑거북복',
+    emoji: '📦',
+    see: 8,
+    desc: '몸이 네모난 상자처럼 단단한 껍질로 덮여 있어요. 노란 몸에 검은 점이 귀여운 물고기예요.'
+  },
+  puffer: {
+    name: '가시복',
+    emoji: '🐡',
+    see: 9,
+    desc: '위험하면 물을 꿀꺽 삼켜 공처럼 부풀고 가시를 세워요. 지켜보면 몸이 커지는 걸 볼 수 있어요!'
+  },
+  hammerhead: {
+    name: '귀상어(망치상어)',
+    emoji: '🔨',
+    see: 24,
+    desc: '머리가 망치처럼 양옆으로 넓어요. 양 끝에 달린 눈으로 주위를 넓게 둘러보며 무리 지어 다녀요.'
+  },
+  sunfish: {
+    name: '개복치',
+    emoji: '🌞',
+    see: 16,
+    desc: '꼬리가 잘린 듯 둥근 커다란 물고기예요. 햇볕을 쬐러 수면 근처에 옆으로 눕기도 해요.'
+  },
+  humpback: {
+    name: '혹등고래',
+    emoji: '🐋',
+    see: 45,
+    desc: '버스 세 대만큼 긴 고래예요! 겨울이면 하와이 따뜻한 바다로 와서 노래를 부르고 아기를 낳아요.'
+  },
+  stingray: {
+    name: '푸른점가오리',
+    emoji: '🔵',
+    see: 8,
+    desc: '모래 바닥에 사는 작은 가오리예요. 갈색 몸에 파란 물방울무늬가 반짝여요. 꼬리 가시는 조심!'
+  },
+  eagleray: {
+    name: '점박이매가오리',
+    emoji: '🦅',
+    see: 22,
+    desc: '날개를 펄럭이며 새처럼 날아다니는 가오리예요. 검은 등에 하얀 점이 별처럼 박혀 있어요.'
+  },
+  batray: {
+    name: '박쥐가오리',
+    emoji: '🦇',
+    see: 16,
+    desc: '박쥐 날개처럼 생긴 가오리예요. 모래를 파헤쳐 조개를 찾아 먹어요.'
+  },
+  moray: {
+    name: '곰치',
+    emoji: '🐍',
+    see: 8,
+    desc: '바위 구멍에서 머리만 내밀고 입을 뻐끔거려요. 무서워 보이지만 숨 쉬려고 입을 여는 거예요.'
+  },
+  gardeneel: {
+    name: '정원장어',
+    emoji: '🌱',
+    see: 9,
+    desc: '모래 구멍에서 몸을 쏙 내밀고 흔들흔들 플랑크톤을 먹어요. 놀라면 구멍 속으로 숨어 버려요!'
+  },
+  cuttlefish: {
+    name: '갑오징어',
+    emoji: '🦑',
+    see: 8,
+    desc: '몸 색깔과 무늬를 순식간에 바꿔요. 몸 가장자리 지느러미를 물결처럼 흔들며 헤엄쳐요.'
+  },
+  squid: {
+    name: '오징어 떼',
+    emoji: '🦑',
+    see: 12,
+    desc: '울릉도·독도는 오징어로 유명해요! 투명한 몸으로 무리 지어 다니고 위험하면 먹물을 뿜어요.'
+  },
+  nudibranch: {
+    name: '갯민숭달팽이',
+    emoji: '🐌',
+    see: 4,
+    desc: '껍데기 없는 바다 달팽이예요. 화려한 색은 "나 맛없어!"라는 경고예요. 등에 꽃 같은 아가미가 있어요.'
+  },
+  crab: {
+    name: '게',
+    emoji: '🦀',
+    see: 6,
+    desc: '옆으로 걸어 다니는 게예요. 집게발로 먹이를 잘게 찢어 먹어요.'
+  },
+  lobster: {
+    name: '닭새우(스파이니 랍스터)',
+    emoji: '🦞',
+    see: 7,
+    desc: '바위 틈에 숨어 긴 더듬이만 내밀고 있어요. 더듬이를 비벼 "끼익" 소리를 내요!'
+  },
+  seacucumber: {
+    name: '해삼',
+    emoji: '🥒',
+    see: 5,
+    desc: '바닥의 모래를 먹고 깨끗한 모래를 내보내요. 바다 청소부 역할을 해요.'
+  },
+  abalone: {
+    name: '전복',
+    emoji: '🐚',
+    see: 5,
+    desc: '바위에 꽉 붙어 미역과 다시마를 먹고 살아요. 껍데기 안쪽은 무지갯빛으로 반짝여요.'
+  },
+  seasquirt: {
+    name: '멍게',
+    emoji: '🔴',
+    see: 5,
+    desc: '울퉁불퉁한 빨간 몸으로 바위에 붙어 살아요. 구멍 두 개로 물을 빨아들이고 내뿜어요.'
   },
   leopardshark: {
     name: '표범상어',

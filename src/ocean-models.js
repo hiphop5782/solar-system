@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 // 다이버 바닷속 생물 절차적 모델. 모든 모델은 -Z 방향이 앞이고 단위는 m 입니다.
 // 각 build 함수는 { group, animate(t) } 를 돌려줍니다.
@@ -260,11 +261,92 @@ function fishGeo({
 const fishMat = (opts = {}) =>
   new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.08, side: THREE.DoubleSide, ...opts });
 
-// 무리: 여러 마리가 무리 중심 주위에서 함께 움직임
+// ---------- Blender 로 만든 실사풍 GLB (tools/ocean-creatures/build_fish.py) ----------
+// 미리 받아 두고, 받아졌으면 그 모델을, 아직이면 절차적 모델을 씁니다.
+const GLB_CREATURES = [
+  'bluetang', 'emperorangel', 'butterfly', 'reefshark', 'whaleshark', 'stripedbeak',
+  'clownfish', 'parrotfish', 'napoleon', 'moorishidol', 'triggerfish', 'grouper', 'seabass', 'barracuda', 'trevally',
+  'rockfish', 'filefish', 'sheephead', 'garibaldi', 'kobudai', 'leopardshark', 'hammerhead',
+  'damsel', 'anthias', 'mackerel', 'sardine'
+];
+const GLB_VERSION = 2;
+const glbParts = {};
+let glbPromise = null;
+let glbDone = false;
+
+export function loadCreatureModels() {
+  if (glbPromise) return glbPromise;
+  const loader = new GLTFLoader();
+  glbPromise = Promise.all(
+    GLB_CREATURES.map((id) =>
+      loader
+        .loadAsync(new URL(`./assets/models/ocean/${id}.glb?v=${GLB_VERSION}`, import.meta.url).href)
+        .then((gltf) => {
+          gltf.scene.updateMatrixWorld(true);
+          const parts = [];
+          gltf.scene.traverse((o) => {
+            if (o.isMesh) parts.push({ geometry: o.geometry.clone().applyMatrix4(o.matrixWorld), material: o.material });
+          });
+          glbParts[id] = parts;
+        })
+        .catch((err) => console.warn('[ocean] GLB 생물 모델을 못 불러왔어요:', id, err))
+    )
+  ).then(() => {
+    glbDone = true;
+  });
+  return glbPromise;
+}
+export const creatureModelsReady = () => glbDone;
+
+// 생물마다 따로 지울 수 있게 복제본을 줌 (disposeObject 가 지오메트리·재질·질감을 지움)
+function glbCopy(id) {
+  const parts = glbParts[id];
+  if (!parts) return null;
+  return parts.map(({ geometry, material }) => {
+    const m = material.clone();
+    if (m.map) m.map = m.map.clone();
+    return { geometry: geometry.clone(), material: m };
+  });
+}
+
+function glbMeshGroup(parts, fx) {
+  const group = new THREE.Group();
+  for (const { geometry, material } of parts) {
+    const m = new THREE.Mesh(geometry, material);
+    m.userData.fx = fx;
+    group.add(m);
+  }
+  return group;
+}
+
+// GLB 가 있으면 GLB 부품 묶음, 없으면 절차적 메시 하나
+function singleOrGlb(id, geo, fx, matOpts) {
+  const parts = glbCopy(id);
+  return parts ? glbMeshGroup(parts, fx) : single(geo, fx, matOpts);
+}
+
+function glbSingle(id, fx, scale = 1) {
+  const parts = glbCopy(id);
+  if (!parts) return null;
+  const group = new THREE.Group();
+  for (const { geometry, material } of parts) {
+    const m = new THREE.Mesh(geometry, material);
+    m.userData.fx = fx;
+    group.add(m);
+  }
+  group.scale.setScalar(scale);
+  return { group, animate() {} };
+}
+
+// 무리: 여러 마리가 무리 중심 주위에서 함께 움직임 (geo 는 지오메트리 하나 또는 [{geometry, material}] GLB 부품)
 function buildSchool(geo, count, { spread = [2.5, 1.2, 2.5], len = 0.3, freq = 9, amp = 0.05, scale = [0.8, 1.25], mat = fishMat(), swirl = 0.35 } = {}) {
-  const im = new THREE.InstancedMesh(geo, mat, count);
-  im.frustumCulled = false;
-  im.userData.fx = { swim: amp, swimLen: len, swimFreq: freq };
+  const list = Array.isArray(geo) ? geo : [{ geometry: geo, material: mat }];
+  const ims = list.map((p) => {
+    const im = new THREE.InstancedMesh(p.geometry, p.material, count);
+    im.frustumCulled = false;
+    im.userData.fx = { swim: amp, swimLen: len, swimFreq: freq };
+    return im;
+  });
   const seeds = Array.from({ length: count }, () => {
     const u = Math.random() * Math.PI * 2;
     const v = Math.acos(2 * Math.random() - 1);
@@ -279,7 +361,7 @@ function buildSchool(geo, count, { spread = [2.5, 1.2, 2.5], len = 0.3, freq = 9
   });
   const d = new THREE.Object3D();
   const group = new THREE.Group();
-  group.add(im);
+  group.add(...ims);
   return {
     group,
     animate(t) {
@@ -290,9 +372,9 @@ function buildSchool(geo, count, { spread = [2.5, 1.2, 2.5], len = 0.3, freq = 9
         d.rotation.set(Math.sin(t * 0.5 + f.a) * 0.08, Math.cos(t * swirl + f.a) * 0.35, 0);
         d.scale.setScalar(f.s);
         d.updateMatrix();
-        im.setMatrixAt(i, d.matrix);
+        for (const im of ims) im.setMatrixAt(i, d.matrix);
       }
-      im.instanceMatrix.needsUpdate = true;
+      for (const im of ims) im.instanceMatrix.needsUpdate = true;
     }
   };
 }
@@ -356,8 +438,10 @@ function buildClownfish() {
   const fish = [];
   const mat = fishMat();
   for (let i = 0; i < 3; i++) {
-    const m = new THREE.Mesh(i === 0 ? geo : geo.clone(), mat);
-    m.userData.fx = { swim: 0.018, swimLen: 0.2, swimFreq: 14 };
+    const fx = { swim: 0.018, swimLen: 0.2, swimFreq: 14 };
+    const parts = glbCopy('clownfish');
+    const m = parts ? glbMeshGroup(parts, fx) : new THREE.Mesh(i === 0 ? geo : geo.clone(), mat);
+    m.userData.fx = fx;
     m.scale.setScalar(i === 0 ? 1.25 : 0.85);
     group.add(m);
     fish.push([m, i * 2.1]);
@@ -375,6 +459,8 @@ function buildClownfish() {
 }
 
 function buildBlueTang() {
+  const g = glbCopy('bluetang');
+  if (g) return buildSchool(g, 14, { spread: [1.6, 0.9, 1.6], len: 0.3, freq: 11, amp: 0.025 });
   const geo = fishGeo({
     len: 0.3,
     height: 0.13,
@@ -395,6 +481,8 @@ function buildBlueTang() {
 }
 
 function buildButterfly() {
+  const g = glbCopy('butterfly');
+  if (g) return buildSchool(g, 6, { spread: [1.2, 0.5, 1.2], len: 0.2, freq: 10, amp: 0.02, swirl: 0.5 });
   const geo = fishGeo({
     len: 0.2,
     height: 0.15,
@@ -432,10 +520,12 @@ function buildParrotfish() {
       return scale ? '#f9a8d4' : v > 0.3 ? '#0f9488' : '#2dd4bf';
     }
   });
-  return buildSchool(geo, 3, { spread: [1.4, 0.4, 1.4], len: 0.65, freq: 6, amp: 0.05, swirl: 0.25 });
+  return buildSchool(glbCopy('parrotfish') || geo, 3, { spread: [1.4, 0.4, 1.4], len: 0.65, freq: 6, amp: 0.05, swirl: 0.25 });
 }
 
 function buildReefShark() {
+  const g = glbSingle('reefshark', { swim: 0.16, swimLen: 1.6, swimFreq: 3.2 });
+  if (g) return g;
   const geo = fishGeo({
     len: 1.6,
     height: 0.24,
@@ -586,7 +676,7 @@ function buildDamsel() {
     finColor: '#334155',
     colorAt: (u, v, t) => (t > 0.55 ? '#cbd5e1' : v > 0.2 ? '#334155' : '#64748b')
   });
-  return buildSchool(geo, 140, { spread: [4, 2, 4], len: 0.15, freq: 14, amp: 0.015, scale: [0.85, 1.2], swirl: 0.3 });
+  return buildSchool(glbCopy('damsel') || geo, 140, { spread: [4, 2, 4], len: 0.15, freq: 14, amp: 0.015, scale: [0.85, 1.2], swirl: 0.3 });
 }
 
 function buildKobudai() {
@@ -604,7 +694,7 @@ function buildKobudai() {
     colorAt: (u, v, t) => (t < -0.7 && v < -0.1 ? '#f1f5f9' : v > 0.35 ? '#b45f6a' : '#d98a8a')
   });
   const group = new THREE.Group();
-  group.add(single(geo, { swim: 0.05, swimLen: 0.95, swimFreq: 4 }));
+  group.add(singleOrGlb('kobudai', geo, { swim: 0.05, swimLen: 0.95, swimFreq: 4 }));
   return { group, animate() {} };
 }
 
@@ -801,7 +891,7 @@ function buildGaribaldi() {
     colorAt: (u, v) => (v > 0.4 ? '#f45d0b' : '#ff7a1a')
   });
   const group = new THREE.Group();
-  group.add(single(geo, { swim: 0.025, swimLen: 0.32, swimFreq: 9 }, { emissive: 0x5a1e00, emissiveIntensity: 0.3 }));
+  group.add(singleOrGlb('garibaldi', geo, { swim: 0.025, swimLen: 0.32, swimFreq: 9 }, { emissive: 0x5a1e00, emissiveIntensity: 0.3 }));
   group.scale.setScalar(1.3);
   return { group, animate() {} };
 }
@@ -819,7 +909,7 @@ function buildSardine() {
     finColor: '#94a3b8',
     colorAt: (u, v) => (v > 0.35 ? '#1e3a5f' : v > 0.1 ? '#6b8fb3' : '#e8eef4')
   });
-  return buildSchool(geo, 260, {
+  return buildSchool(glbCopy('sardine') || geo, 260, {
     spread: [3.2, 1.8, 3.2],
     len: 0.2,
     freq: 16,
@@ -934,8 +1024,584 @@ function buildLeopardShark() {
     }
   });
   const group = new THREE.Group();
-  group.add(single(geo, { swim: 0.14, swimLen: 1.5, swimFreq: 3 }));
+  group.add(singleOrGlb('leopardshark', geo, { swim: 0.14, swimLen: 1.5, swimFreq: 3 }));
   return { group, animate() {} };
+}
+
+// ---------- 새 바다 친구들 ----------
+function buildWhaleShark() {
+  const g = glbSingle('whaleshark', { swim: 0.42, swimLen: 5.6, swimFreq: 1.1 });
+  if (g) return g;
+  const len = 5.6;
+  const z0 = (len / 2) * 0.78;
+  const geo = fishGeo({
+    len,
+    height: 0.62,
+    width: 0.78,
+    taper: 0.8,
+    snout: 0.35,
+    dorsal: 0.7,
+    dorsalPts: [[0, -0.55], [0.75, -0.05], [0.2, 0.25], [0, 0.4]],
+    tail: [[0, z0 - 0.15], [1.25, z0 + 1.05], [0.95, z0 + 1.15], [0.1, z0 + 0.45], [-0.7, z0 + 0.85], [-0.5, z0 + 0.7]],
+    pectoral: 0.95,
+    eye: 0.05,
+    finColor: '#3a4a5c',
+    colorAt: (u, v, t) => {
+      if (v < -0.3) return '#e6ebee';
+      // 별처럼 흩어진 흰 점과 옅은 세로줄
+      const spot = Math.sin(t * 46) * Math.sin(u * 13 + v * 15) > 0.78;
+      const line = Math.abs(Math.sin(t * 22)) > 0.96;
+      return spot ? '#f1f5f9' : line ? '#5b6b7e' : '#3a4a5c';
+    }
+  });
+  const group = new THREE.Group();
+  group.add(single(geo, { swim: 0.42, swimLen: len, swimFreq: 1.1 }));
+  return { group, animate() {} };
+}
+
+function buildLionfish() {
+  const geo = fishGeo({
+    len: 0.36,
+    height: 0.15,
+    width: 0.07,
+    taper: 0.7,
+    dorsal: 0.24,
+    dorsalPts: [[0, -0.14], [0.24, -0.11], [0.08, -0.06], [0.22, -0.02], [0.07, 0.03], [0.18, 0.07], [0.05, 0.11], [0, 0.15]],
+    tailH: 0.07,
+    pectoral: 0.2,
+    eye: 0.14,
+    finColor: '#f2c4b6',
+    colorAt: (u, v, t) => (Math.sin(t * 30 + v * 3) > 0.15 ? '#a3241c' : '#fbe8e2')
+  });
+  const group = new THREE.Group();
+  group.add(single(geo, { swim: 0.015, swimLen: 0.36, swimFreq: 3 }));
+  group.scale.setScalar(1.3);
+  return { group, animate() {} };
+}
+
+function buildNapoleon() {
+  const geo = fishGeo({
+    len: 1.4,
+    height: 0.44,
+    width: 0.2,
+    taper: 0.74,
+    hump: 0.55,
+    dorsal: 0.16,
+    tailH: 0.3,
+    pectoral: 0.2,
+    eye: 0.08,
+    finColor: '#2d6b74',
+    colorAt: (u, v, t) => {
+      if (t < -0.55) return Math.sin(t * 60 + v * 20) > 0.6 ? '#1f4f6b' : '#4f9c92';
+      return Math.sin(t * 34 + v * 12) > 0.72 ? '#1e566e' : '#327f7b';
+    }
+  });
+  const group = new THREE.Group();
+  group.add(singleOrGlb('napoleon', geo, { swim: 0.1, swimLen: 1.4, swimFreq: 2 }));
+  return { group, animate() {} };
+}
+
+function buildMoorishIdol() {
+  const geo = fishGeo({
+    len: 0.22,
+    height: 0.2,
+    width: 0.03,
+    taper: 0.7,
+    snout: 0.5,
+    dorsal: 0.1,
+    dorsalPts: [[0, -0.07], [0.12, -0.04], [0.36, 0.16], [0.33, 0.19], [0.06, 0.04], [0, 0.07]],
+    tailH: 0.05,
+    pectoral: 0.03,
+    eye: 0.08,
+    finColor: '#111827',
+    colorAt: (u, v, t) => {
+      if (t < -0.42) return Math.abs(t + 0.6) < 0.1 ? '#111827' : '#f8fafc';
+      if (t < -0.12) return v > 0.35 ? '#fde047' : '#f8fafc';
+      if (t < 0.22) return '#111827';
+      if (t < 0.62) return '#fde047';
+      return '#111827';
+    }
+  });
+  return buildSchool(glbCopy('moorishidol') || geo, 3, { spread: [0.9, 0.4, 0.9], len: 0.22, freq: 9, amp: 0.02, swirl: 0.45 });
+}
+
+// ---------- 더 많은 바다 친구들 ----------
+function fishSingle(opts, swim, scale = 1, matOpts) {
+  const group = new THREE.Group();
+  const fx = { swim: swim[0], swimLen: opts.len, swimFreq: swim[1] };
+  const parts = opts.glb && glbCopy(opts.glb);
+  group.add(parts ? glbMeshGroup(parts, fx) : single(fishGeo(opts), fx, matOpts));
+  group.scale.setScalar(scale);
+  return { group, animate() {} };
+}
+
+function buildEmperorAngel() {
+  const g = glbSingle('emperorangel', { swim: 0.02, swimLen: 0.38, swimFreq: 6 }, 1.25);
+  if (g) return g;
+  return fishSingle({
+    len: 0.36, height: 0.3, width: 0.05, taper: 0.62, tailH: 0.08, dorsal: 0.08, pectoral: 0.05, eye: 0.08,
+    finColor: '#1e40af', tailColor: '#facc15',
+    colorAt: (u, v, t) => {
+      if (t < -0.55) return Math.abs(t + 0.62) < 0.07 ? '#0b1020' : '#93c5fd';
+      if (t < -0.35) return v > -0.2 ? '#0b1020' : '#1e3a8a';
+      return Math.sin(v * 26 + t * 4) > 0.25 ? '#fde047' : '#1d4ed8';
+    }
+  }, [0.02, 6], 1.3);
+}
+
+function buildTriggerfish() {
+  return fishSingle({
+    glb: 'triggerfish',
+    len: 0.3, height: 0.17, width: 0.06, taper: 0.66, snout: 0.3, tailH: 0.06, dorsal: 0.05, pectoral: 0.04, eye: 0.1,
+    finColor: '#e5e7eb',
+    colorAt: (u, v, t) => {
+      if (t < -0.85) return '#f59e0b';
+      if (Math.abs(t + 0.45 + v * 0.3) < 0.08) return '#0b1020';
+      if (t > -0.1 && t < 0.5 && v < 0.1 && Math.sin(t * 30 - v * 10) > 0.5) return '#2563eb';
+      if (t > 0.25 && Math.abs(v) < 0.35) return '#111827';
+      return v < -0.3 ? '#f8fafc' : '#e7dcc4';
+    }
+  }, [0.015, 7], 1.4);
+}
+
+function buildGrouper(dark = false) {
+  return fishSingle({
+    glb: dark ? 'seabass' : 'grouper',
+    len: 1.8, height: 0.55, width: 0.42, taper: 0.76, tailH: 0.3, dorsal: 0.16, pectoral: 0.24, eye: 0.06,
+    finColor: dark ? '#262a2f' : '#5b4a36',
+    colorAt: (u, v, t) => {
+      const blot = Math.sin(t * 18 + v * 4) * Math.sin(u * 9 + v * 11) > 0.45;
+      if (dark) return blot ? '#14171a' : v < -0.4 ? '#4b5057' : '#30353b';
+      return blot ? '#3d3122' : v < -0.4 ? '#a08a68' : '#6d5a42';
+    }
+  }, [0.12, 1.8]);
+}
+
+function buildBarracuda() {
+  const geo = fishGeo({
+    len: 0.95, height: 0.1, width: 0.08, taper: 0.7, snout: 0.7, tailH: 0.12, dorsal: 0.05, pectoral: 0.05, eye: 0.16,
+    finColor: '#94a3b8',
+    colorAt: (u, v, t) => (v > 0.4 ? '#475569' : Math.sin(t * 24) > 0.75 && v > -0.1 ? '#64748b' : '#dfe6ee')
+  });
+  return buildSchool(glbCopy('barracuda') || geo, 18, { spread: [3, 1, 3], len: 0.95, freq: 4, amp: 0.03, swirl: 0.12, mat: fishMat({ metalness: 0.55, roughness: 0.3 }) });
+}
+
+function buildTrevally() {
+  const geo = fishGeo({
+    len: 0.6, height: 0.22, width: 0.07, taper: 0.7, tailH: 0.14, dorsal: 0.06, pectoral: 0.06, eye: 0.11,
+    finColor: '#3b82f6',
+    colorAt: (u, v) => (v > 0.35 ? '#4a6b8a' : v > -0.1 ? '#a9bfd4' : '#eef2f6')
+  });
+  return buildSchool(glbCopy('trevally') || geo, 30, { spread: [3.5, 1.4, 3.5], len: 0.6, freq: 6, amp: 0.03, swirl: 0.4, mat: fishMat({ metalness: 0.6, roughness: 0.25 }) });
+}
+
+function buildAnthias() {
+  const geo = fishGeo({
+    len: 0.11, height: 0.045, width: 0.018, taper: 0.62, tailH: 0.035, dorsal: 0.02, pectoral: 0.015, eye: 0.2,
+    finColor: '#fb7185',
+    colorAt: (u, v) => (v > 0.3 ? '#f97316' : '#fb923c')
+  });
+  return buildSchool(glbCopy('anthias') || geo, 110, { spread: [3, 1.6, 3], len: 0.11, freq: 15, amp: 0.01, swirl: 0.5, mat: fishMat({ emissive: 0x401000, emissiveIntensity: 0.25 }) });
+}
+
+function buildMackerel() {
+  const geo = fishGeo({
+    len: 0.35, height: 0.07, width: 0.045, taper: 0.66, tailH: 0.06, dorsal: 0.03, pectoral: 0.025, eye: 0.16,
+    finColor: '#64748b',
+    colorAt: (u, v, t) => (v > 0.15 ? (Math.sin(t * 30 + v * 12) > 0.2 ? '#0f3b3a' : '#2f7a6e') : '#e3eaf0')
+  });
+  return buildSchool(glbCopy('mackerel') || geo, 140, { spread: [3.5, 1.6, 3.5], len: 0.35, freq: 12, amp: 0.014, swirl: 0.7, mat: fishMat({ metalness: 0.55, roughness: 0.3 }) });
+}
+
+function buildRockfish() {
+  const geo = fishGeo({
+    len: 0.28, height: 0.09, width: 0.05, taper: 0.66, tailH: 0.06, dorsal: 0.05, pectoral: 0.04, eye: 0.24,
+    finColor: '#7c5a3a',
+    colorAt: (u, v, t) => (Math.sin(t * 14) > 0.4 && v > -0.2 ? '#4a3323' : v < -0.4 ? '#c8ad8a' : '#8a6845')
+  });
+  return buildSchool(glbCopy('rockfish') || geo, 10, { spread: [1.6, 0.6, 1.6], len: 0.28, freq: 5, amp: 0.01, swirl: 0.15 });
+}
+
+function buildStripedBeak() {
+  const g = glbSingle('stripedbeak', { swim: 0.03, swimLen: 0.45, swimFreq: 5 }, 1.2);
+  if (g) return g;
+  return fishSingle({
+    len: 0.45, height: 0.22, width: 0.08, taper: 0.66, tailH: 0.08, dorsal: 0.07, pectoral: 0.05, eye: 0.1,
+    finColor: '#334155',
+    colorAt: (u, v, t) => (t < -0.75 ? '#1f2937' : Math.sin(t * 20 + 1) > 0.35 ? '#1f2937' : '#d6d3d1')
+  }, [0.03, 5], 1.2);
+}
+
+function buildFilefish() {
+  const geo = fishGeo({
+    len: 0.32, height: 0.22, width: 0.03, taper: 0.6, snout: 0.45, tailH: 0.06, dorsal: 0.05,
+    dorsalPts: [[0, -0.12], [0.14, -0.1], [0.02, -0.08]], pectoral: 0.02, eye: 0.1,
+    finColor: '#8a7a4a',
+    colorAt: (u, v, t) => (Math.sin(t * 16 + v * 9) * Math.sin(v * 7) > 0.35 ? '#6b6340' : '#a39a6c')
+  });
+  return buildSchool(glbCopy('filefish') || geo, 4, { spread: [1, 0.5, 1], len: 0.32, freq: 5, amp: 0.012, swirl: 0.25 });
+}
+
+function buildSheephead() {
+  return fishSingle({
+    glb: 'sheephead',
+    len: 0.7, height: 0.24, width: 0.11, taper: 0.7, hump: 0.25, tailH: 0.14, dorsal: 0.07, pectoral: 0.08, eye: 0.08,
+    finColor: '#1f1f22',
+    colorAt: (u, v, t) => {
+      if (t < -0.75 && v < -0.2) return '#f8fafc';
+      if (t < -0.35 || t > 0.4) return '#1c1c20';
+      return '#d9463a';
+    }
+  }, [0.05, 4]);
+}
+
+function buildBoxfish() {
+  return fishSingle({
+    len: 0.24, height: 0.12, width: 0.11, taper: 0.45, tailH: 0.05, dorsal: 0.02, pectoral: 0.03, eye: 0.14,
+    finColor: '#facc15',
+    colorAt: (u, v, t) => (Math.sin(t * 34) * Math.sin(v * 22 + u * 10) > 0.72 ? '#111827' : '#fde047')
+  }, [0.01, 8], 1.4);
+}
+
+function buildPuffer() {
+  const group = new THREE.Group();
+  const parts = [paintBy(ball(18, 12), (x, y, z, ny) => (ny < -0.2 ? '#f1ece0' : Math.sin(x * 40) * Math.sin(z * 40) > 0.6 ? '#3f3a2a' : '#b5a57a'), { scale: [0.2, 0.18, 0.24] })];
+  for (let i = 0; i < 46; i++) {
+    const y = 1 - (i / 45) * 2;
+    const r = Math.sqrt(1 - y * y);
+    const a = i * 2.39996;
+    const dir = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
+    const g = new THREE.ConeGeometry(0.01, 0.07, 4).translate(0, 0.035, 0);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
+    parts.push(paint(g, '#d6c9a2', { pos: [dir.x * 0.19, dir.y * 0.17, dir.z * 0.23] }));
+  }
+  parts.push(paint(finGeo([[0, 0.2], [0.07, 0.32], [-0.07, 0.32]], 0.01), '#b5a57a', { rot: VERTICAL }));
+  parts.push(...eyes(0.12, 0.06, -0.16, 0.045));
+  const body = mesh(parts, { roughness: 0.6 });
+  group.add(body);
+  return {
+    group,
+    animate(t) {
+      const puff = 1 + THREE.MathUtils.smoothstep(Math.sin(t * 0.25), 0.6, 1) * 0.45;
+      body.scale.setScalar(puff);
+      body.rotation.z = Math.sin(t * 0.8) * 0.08;
+    }
+  };
+}
+
+function buildHammerhead() {
+  const len = 2.6;
+  const half = len / 2;
+  const body = fishGeo({
+    len, height: 0.32, width: 0.26, taper: 0.82, snout: 0.5,
+    dorsal: 0.55, dorsalPts: [[0, -0.35], [0.58, -0.1], [0.12, 0.05], [0, 0.2]],
+    tail: [[0, half * 0.75], [0.65, half * 0.78 + 0.7], [0.52, half * 0.78 + 0.76], [0.02, half * 0.85], [-0.3, half * 0.78 + 0.35], [-0.2, half * 0.78 + 0.25]],
+    pectoral: 0.38, eye: 0,
+    finColor: '#7d8792', colorAt: (u, v) => (v < -0.15 ? '#e9edf1' : '#8b95a1')
+  });
+  const hammer = mergeParts([
+    paint(ball(16, 8), '#8b95a1', { pos: [0, 0.02, -half * 0.97], scale: [0.48, 0.05, 0.13], belly: '#e9edf1' }),
+    ...eyes(0.46, 0.03, -half * 0.97, 0.035)
+  ]);
+  const geo = mergeGeometries([body, hammer]);
+  body.dispose();
+  hammer.dispose();
+  return buildSchool(glbCopy('hammerhead') || geo, 3, { spread: [3, 1.2, 3], len, freq: 2.6, amp: 0.2, swirl: 0.1, scale: [0.85, 1.1] });
+}
+
+function buildSunfish() {
+  const group = new THREE.Group();
+  const parts = [
+    paintBy(ball(22, 16), (x, y, z, ny) => (ny < -0.4 ? '#cfd5db' : Math.sin(x * 9 + z * 6) > 0.85 ? '#8b939b' : '#a4acb5'), { scale: [0.16, 0.75, 0.9] }),
+    paint(finGeo([[0, -0.15], [1.0, 0.25], [0.85, 0.42], [0, 0.35]], 0.05), '#8b939b', { rot: VERTICAL, pos: [0, 0.55, 0] }),
+    paint(finGeo([[0, -0.15], [-1.0, 0.25], [-0.85, 0.42], [0, 0.35]], 0.05), '#8b939b', { rot: VERTICAL, pos: [0, -0.55, 0] }),
+    paint(finGeo([[0.6, 0.75], [0.3, 0.95], [0, 1.0], [-0.3, 0.95], [-0.6, 0.75], [0, 0.6]], 0.05), '#9aa2ab', { rot: VERTICAL }),
+    paint(ball(10, 8), '#cfd5db', { pos: [0, -0.05, -0.9], scale: [0.06, 0.06, 0.05] }),
+    ...eyes(0.13, 0.15, -0.6, 0.07)
+  ];
+  const body = mesh(parts, { roughness: 0.7 });
+  group.add(body);
+  group.scale.setScalar(1.3);
+  return {
+    group,
+    animate(t) {
+      body.rotation.z = Math.sin(t * 0.9) * 0.18;
+    }
+  };
+}
+
+function buildHumpback() {
+  const group = new THREE.Group();
+  const len = 12;
+  const prof = (k) => (k < 0.06 ? 0.35 + k * 9 : k < 0.3 ? 0.9 + (k - 0.06) * 0.4 : Math.max(0.1, 1 - (k - 0.3) * 1.28));
+  const body = streamlined(len, 1.55, prof, '#2b3138', '#e7eaee');
+  // 배의 주름(흰 줄)
+  const grooves = paintBy(ball(20, 10), (x) => (Math.sin(x * 30) > 0.3 ? '#cfd4da' : '#f3f4f6'), { pos: [0, -0.9, -2.6], scale: [1.0, 0.55, 2.8] });
+  const flukes = paint(finGeo([[0, -0.3], [2.0, 0.5], [1.7, 0.8], [0.3, 0.55], [0, 0.65], [-0.3, 0.55], [-1.7, 0.8], [-2.0, 0.5]], 0.12), '#2b3138', { pos: [0, 0, len / 2 - 0.4] });
+  const dorsal = paint(finGeo([[0, -0.3], [0.35, 0.2], [0, 0.4]], 0.1), '#2b3138', { rot: VERTICAL, pos: [0, 1.15, 1.6] });
+  const torso = mesh([body, grooves, flukes, dorsal, ...eyes(1.05, -0.1, -3.6, 0.07)], { roughness: 0.55 });
+  torso.userData.fx = { swim: 0.55, swimLen: len, swimFreq: 0.7, swimAxis: 'y' };
+  group.add(torso);
+  const fins = [-1, 1].map((s) => {
+    const f = mesh([paintBy(finGeo([[0, -0.4], [s * 4.2, 0.6], [s * 4.0, 1.0], [0, 0.5]], 0.12), (x) => (Math.abs(x) > 1.2 ? '#e7eaee' : '#3a4048'))]);
+    f.position.set(s * 1.15, -0.65, -2.4);
+    group.add(f);
+    return [f, s];
+  });
+  return {
+    group,
+    animate(t) {
+      for (const [f, s] of fins) f.rotation.z = s * (-0.35 + Math.sin(t * 0.6) * 0.25);
+      torso.rotation.z = Math.sin(t * 0.2) * 0.05;
+    }
+  };
+}
+
+// 가오리: round=true 면 둥근 원반(바닥 가오리), 아니면 날개형(헤엄치는 가오리)
+function buildRay({ span, length, color, spot = null, spotK = 0.7, round = false, tail = 1.6, scale = 1 }) {
+  const group = new THREE.Group();
+  const flat = new THREE.PlaneGeometry(span, length, 28, 16).rotateX(-Math.PI / 2);
+  const shape = flat.attributes.position;
+  for (let i = 0; i < shape.count; i++) {
+    const u = shape.getX(i) / (span / 2);
+    const v = shape.getZ(i) / (length / 2);
+    const w = round
+      ? Math.sqrt(Math.max(0, 1 - v * v)) * (1 - Math.max(0, v) * 0.2)
+      : Math.pow(Math.max(0, 1 - Math.abs(v + 0.25 * (1 - Math.abs(u)))), 0.9) * (1 - Math.max(0, v) * 0.35);
+    shape.setX(i, u * w * (span / 2));
+    shape.setZ(i, v * (length / 2) + (round ? 0 : u * u * length * 0.2));
+    shape.setY(i, length * 0.12 * Math.pow(Math.max(0, 1 - Math.abs(u)), 1.6) * w);
+  }
+  flat.computeVertexNormals();
+  const geo = paintBy(flat, (x, y, z) => (spot && Math.sin(x * 38) * Math.sin(z * 38) > spotK ? spot : color));
+  const rest = geo.attributes.position.array.slice();
+  const disc = new THREE.Mesh(geo, fishMat({ roughness: 0.5 }));
+  const extras = mesh([
+    paint(tube([[0, 0.02, length * 0.4], [0, 0.01, length * 0.4 + tail * 0.5], [0, 0, length * 0.4 + tail]], round ? 0.025 : 0.02), color),
+    ...eyes(span * 0.08, length * 0.1, -length * 0.22, 0.03)
+  ]);
+  group.add(disc, extras);
+  group.scale.setScalar(scale);
+  const pos = geo.attributes.position;
+  return {
+    group,
+    animate(t) {
+      for (let i = 0; i < pos.count; i++) {
+        const x = rest[i * 3] / (span / 2);
+        const z = rest[i * 3 + 2];
+        pos.setY(i, rest[i * 3 + 1] + Math.sin(t * (round ? 2.2 : 1.4) - z * (round ? 6 : 1.4)) * (round ? 0.03 : 0.22 * span * 0.25) * x * x);
+      }
+      pos.needsUpdate = true;
+      geo.computeVertexNormals();
+    }
+  };
+}
+
+function buildMoray() {
+  const group = new THREE.Group();
+  const rock = paintBy(ball(14, 10), (x, y, z) => (Math.sin(x * 9 + z * 7) > 0.4 ? '#5d564b' : '#6f675a'), { pos: [0, 0.2, 0.25], scale: [0.7, 0.45, 0.6] });
+  group.add(mesh([rock], { roughness: 0.95 }));
+  const color = (x, y, z) => (Math.sin(x * 60) * Math.sin(y * 50 + z * 40) > 0.5 ? '#2f3a1e' : '#6b7a35');
+  const neck = mesh([
+    paintBy(tube([[0, 0.3, 0.1], [0, 0.48, -0.05], [0, 0.6, -0.22], [0, 0.62, -0.38]], 0.07, 20, 8), color),
+    paintBy(ball(14, 10), color, { pos: [0, 0.63, -0.44], scale: [0.075, 0.08, 0.13] }),
+    paint(ball(10, 6), '#f1e6c8', { pos: [0, 0.59, -0.5], scale: [0.05, 0.02, 0.08] }),
+    ...eyes(0.05, 0.67, -0.47, 0.018, '#facc15')
+  ], { roughness: 0.4 });
+  group.add(neck);
+  return {
+    group,
+    animate(t) {
+      neck.rotation.y = Math.sin(t * 0.5) * 0.25;
+      neck.rotation.x = Math.sin(t * 1.7) * 0.03;
+    }
+  };
+}
+
+function buildGardenEels() {
+  const parts = [];
+  for (let i = 0; i < 26; i++) {
+    const a = i * 2.39996;
+    const r = Math.sqrt(i / 26) * 1.6;
+    const h = 0.35 + (i % 5) * 0.06;
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    const col = (px, py) => (Math.sin(py * 60) > 0.6 ? '#3f3f3a' : '#e8e2cf');
+    parts.push(paintBy(tube([[x, 0, z], [x, h * 0.6, z + 0.02], [x, h, z - 0.05], [x, h + 0.04, z - 0.09]], 0.012, 12, 5), col));
+    parts.push(...eyes(0.012, h + 0.04, -0.09, 0.006).map((g) => bake(g, { pos: [x, 0, z] })));
+  }
+  const eelMesh = mesh(parts, { roughness: 0.5 });
+  eelMesh.userData.fx = { sway: 0.06, swayH: 0.45 };
+  const group = new THREE.Group();
+  group.add(eelMesh);
+  return {
+    group,
+    animate(t) {
+      eelMesh.scale.y = 0.75 + 0.25 * THREE.MathUtils.smoothstep(Math.sin(t * 0.3), -0.8, 0.3);
+    }
+  };
+}
+
+function buildCuttlefish() {
+  const group = new THREE.Group();
+  const zebra = (x, y, z) => (Math.sin(x * 70 + z * 30) > 0.3 ? '#6b4a32' : '#d8c3a0');
+  const body = mesh([
+    paintBy(ball(20, 12), zebra, { scale: [0.11, 0.07, 0.26] }),
+    ...eyes(0.08, 0.04, -0.18, 0.03, '#0b1020')
+  ], { roughness: 0.5 });
+  const skirt = mesh([paintBy(ball(24, 4), (x) => (Math.abs(x) > 0.13 ? '#eadcc0' : '#9a7a5a'), { scale: [0.15, 0.012, 0.27] })], { roughness: 0.5 });
+  const arms = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    arms.push(paint(new THREE.ConeGeometry(0.014, 0.14, 5).rotateX(-Math.PI / 2), '#b8946a', { pos: [Math.cos(a) * 0.03, Math.sin(a) * 0.025, -0.3] }));
+  }
+  group.add(body, skirt, mesh(arms));
+  group.scale.setScalar(1.6);
+  return {
+    group,
+    animate(t) {
+      skirt.scale.x = 1 + Math.sin(t * 6) * 0.08;
+      body.material.emissive.setHSL(0.08, 0.6, 0.08 + 0.08 * Math.max(0, Math.sin(t * 2.5)));
+      group.position.y = Math.sin(t * 0.7) * 0.05;
+    }
+  };
+}
+
+function buildSquid() {
+  const parts = [
+    paint(new THREE.ConeGeometry(0.06, 0.42, 12).rotateX(Math.PI / 2), '#f3d6c8', { pos: [0, 0, 0.12], belly: '#fff1ea' }),
+    paint(finGeo([[0, 0.22], [0.12, 0.34], [0, 0.4], [-0.12, 0.34]], 0.006), '#f0c7b4'),
+    paint(ball(10, 8), '#f3d6c8', { pos: [0, 0, -0.1], scale: [0.05, 0.05, 0.05] }),
+    ...eyes(0.045, 0.01, -0.1, 0.02, '#111827')
+  ];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    parts.push(paint(new THREE.ConeGeometry(0.008, 0.2, 4).rotateX(-Math.PI / 2), '#e9b8a4', { pos: [Math.cos(a) * 0.02, Math.sin(a) * 0.02, -0.22] }));
+  }
+  const geo = mergeParts(parts);
+  return buildSchool(geo, 7, { spread: [1.6, 0.6, 1.6], len: 0.4, freq: 3, amp: 0.01, swirl: 0.3, mat: fishMat({ transparent: true, opacity: 0.85, emissive: 0x3a1a10, emissiveIntensity: 0.3 }) });
+}
+
+function buildNudibranch() {
+  const group = new THREE.Group();
+  const colors = [['#4f46e5', '#f97316', '#fde68a'], ['#f8fafc', '#f97316', '#a855f7'], ['#1d4ed8', '#facc15', '#f8fafc']];
+  colors.forEach(([body, gill, rim], k) => {
+    const parts = [
+      paintBy(ball(16, 8), (x) => (Math.abs(x) > 0.025 ? rim : body), { pos: [0, 0.015, 0], scale: [0.03, 0.018, 0.08] }),
+      paint(new THREE.ConeGeometry(0.006, 0.03, 5), gill, { pos: [0.01, 0.04, -0.06] }),
+      paint(new THREE.ConeGeometry(0.006, 0.03, 5), gill, { pos: [-0.01, 0.04, -0.06] })
+    ];
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      parts.push(paint(new THREE.ConeGeometry(0.005, 0.035, 4), gill, { pos: [Math.cos(a) * 0.012, 0.045, 0.05 + Math.sin(a) * 0.012], rot: [Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5] }));
+    }
+    const m = mesh(parts, { roughness: 0.4 });
+    m.position.set(k * 0.25 - 0.25, 0, Math.sin(k * 2) * 0.2);
+    m.rotation.y = k * 1.3;
+    group.add(m);
+  });
+  group.scale.setScalar(2.4);
+  return { group, animate(t) { group.children.forEach((m, i) => (m.position.z += Math.sin(t * 0.2 + i) * 0.0004)); } };
+}
+
+function buildCrab() {
+  const group = new THREE.Group();
+  const shell = '#c2410c';
+  const parts = [paint(ball(16, 10), shell, { pos: [0, 0.1, 0], scale: [0.16, 0.06, 0.12], belly: '#fdba74' }), ...eyes(0.04, 0.17, -0.1, 0.015)];
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      const z = -0.05 + i * 0.045;
+      parts.push(paint(tube([[s * 0.12, 0.09, z], [s * 0.22, 0.12, z + 0.01], [s * 0.27, 0.0, z + 0.02]], 0.012, 6, 4), shell));
+    }
+    parts.push(paint(tube([[s * 0.1, 0.1, -0.08], [s * 0.16, 0.12, -0.17], [s * 0.1, 0.1, -0.23]], 0.018, 6, 5), shell));
+    parts.push(paint(ball(10, 8), '#ea580c', { pos: [s * 0.1, 0.1, -0.25], scale: [0.04, 0.03, 0.05] }));
+  }
+  const body = mesh(parts, { roughness: 0.5 });
+  group.add(body);
+  group.scale.setScalar(1.5);
+  return {
+    group,
+    animate(t) {
+      body.position.x = Math.sin(t * 0.5) * 0.25;
+      body.position.y = Math.abs(Math.sin(t * 6)) * 0.01;
+    }
+  };
+}
+
+function buildLobster() {
+  const group = new THREE.Group();
+  const col = (x, y, z) => (Math.sin(z * 40) > 0.6 ? '#f8e2b0' : '#8a3a1e');
+  const parts = [paintBy(ball(18, 10), col, { pos: [0, 0.08, -0.05], scale: [0.08, 0.07, 0.17] })];
+  for (let i = 0; i < 5; i++) parts.push(paintBy(ball(12, 8), col, { pos: [0, 0.07, 0.14 + i * 0.07], scale: [0.065 - i * 0.008, 0.05 - i * 0.006, 0.045] }));
+  parts.push(paint(finGeo([[0, 0.48], [0.08, 0.58], [-0.08, 0.58]], 0.01), '#8a3a1e', { pos: [0, 0.06, 0] }));
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 4; i++) parts.push(paint(tube([[s * 0.06, 0.06, -0.08 + i * 0.05], [s * 0.15, 0.06, -0.06 + i * 0.05], [s * 0.2, 0, -0.04 + i * 0.05]], 0.008, 6, 4), '#a34a26'));
+  }
+  parts.push(...eyes(0.03, 0.13, -0.2, 0.012));
+  const body = mesh(parts, { roughness: 0.5 });
+  const antennae = mesh([-1, 1].map((s) => paint(tube([[s * 0.03, 0.12, -0.22], [s * 0.15, 0.2, -0.55], [s * 0.3, 0.18, -0.9]], 0.01, 12, 4), '#b45a2e')));
+  antennae.userData.fx = { sway: 0.04, swayH: 0.2 };
+  group.add(body, antennae);
+  group.scale.setScalar(1.4);
+  return { group, animate(t) { antennae.rotation.y = Math.sin(t * 1.2) * 0.12; } };
+}
+
+function buildSeaCucumber() {
+  const group = new THREE.Group();
+  for (let k = 0; k < 3; k++) {
+    const g = ball(20, 10);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const bump = 1 + Math.max(0, Math.sin(p.getX(i) * 18) * Math.sin(p.getZ(i) * 22)) * 0.18;
+      p.setXYZ(i, p.getX(i) * 0.07 * bump, p.getY(i) * 0.055 * bump, p.getZ(i) * 0.26);
+    }
+    g.computeVertexNormals();
+    const m = mesh([paintBy(g, (x, y, z, ny) => (ny < -0.3 ? '#a17a5a' : Math.sin(x * 90 + z * 30) > 0.7 ? '#e0b070' : '#4a3020'), { pos: [0, 0.05, 0] })], { roughness: 0.8 });
+    m.position.set(k * 0.5 - 0.5, 0, Math.sin(k * 3) * 0.4);
+    m.rotation.y = k * 1.1;
+    group.add(m);
+  }
+  group.scale.setScalar(1.6);
+  return { group, animate(t) { group.children.forEach((m, i) => (m.scale.z = 1 + Math.sin(t * 0.4 + i) * 0.06)); } };
+}
+
+function buildAbalone() {
+  const group = new THREE.Group();
+  for (let k = 0; k < 4; k++) {
+    const g = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+    const m = mesh([
+      paintBy(g, (x, y, z) => (Math.sin(Math.hypot(x + 0.5, z) * 30) > 0.3 ? '#6b5a3a' : '#8a7a4a'), { scale: [0.11, 0.045, 0.15] }),
+      paintBy(ball(16, 6), (x) => (Math.sin(x * 120) > 0 ? '#2f2a20' : '#d6c9a0'), { pos: [0, 0.004, 0], scale: [0.115, 0.012, 0.155] })
+    ], { roughness: 0.6 });
+    m.position.set(Math.cos(k * 1.7) * 0.4, 0, Math.sin(k * 1.7) * 0.4);
+    m.rotation.y = k * 1.9;
+    group.add(m);
+  }
+  group.scale.setScalar(1.8);
+  return { group, animate() {} };
+}
+
+function buildSeaSquirt() {
+  const group = new THREE.Group();
+  const parts = [];
+  for (let k = 0; k < 6; k++) {
+    const g = ball(14, 10);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const bump = 1 + Math.max(0, Math.sin(p.getX(i) * 14) * Math.sin(p.getY(i) * 12 + p.getZ(i) * 10)) * 0.2;
+      p.setXYZ(i, p.getX(i) * 0.06 * bump, (p.getY(i) + 1) * 0.07 * bump, p.getZ(i) * 0.06 * bump);
+    }
+    g.computeVertexNormals();
+    const x = Math.cos(k * 2.4) * (0.1 + k * 0.05);
+    const z = Math.sin(k * 2.4) * (0.1 + k * 0.05);
+    parts.push(paintBy(g, (px, py) => (py > 0.12 ? '#f97316' : '#dc2626'), { pos: [x, 0, z] }));
+    parts.push(paint(new THREE.CylinderGeometry(0.012, 0.018, 0.04, 6), '#f59e0b', { pos: [x + 0.02, 0.15, z] }));
+    parts.push(paint(new THREE.CylinderGeometry(0.012, 0.018, 0.04, 6), '#f59e0b', { pos: [x - 0.02, 0.14, z + 0.02] }));
+  }
+  const m = mesh(parts, { roughness: 0.6 });
+  group.add(m);
+  group.scale.setScalar(1.8);
+  return { group, animate(t) { m.scale.y = 1 + Math.sin(t * 0.8) * 0.04; } };
 }
 
 export const CREATURE_BUILDERS = {
@@ -958,7 +1624,41 @@ export const CREATURE_BUILDERS = {
   sealion: buildSeaLion,
   otter: buildOtter,
   urchin: buildUrchins,
-  leopardshark: buildLeopardShark
+  leopardshark: buildLeopardShark,
+  whaleshark: buildWhaleShark,
+  lionfish: buildLionfish,
+  napoleon: buildNapoleon,
+  moorishidol: buildMoorishIdol,
+  emperorangel: buildEmperorAngel,
+  triggerfish: buildTriggerfish,
+  grouper: () => buildGrouper(false),
+  seabass: () => buildGrouper(true),
+  barracuda: buildBarracuda,
+  trevally: buildTrevally,
+  anthias: buildAnthias,
+  mackerel: buildMackerel,
+  rockfish: buildRockfish,
+  stripedbeak: buildStripedBeak,
+  filefish: buildFilefish,
+  sheephead: buildSheephead,
+  boxfish: buildBoxfish,
+  puffer: buildPuffer,
+  hammerhead: buildHammerhead,
+  sunfish: buildSunfish,
+  humpback: buildHumpback,
+  stingray: () => buildRay({ span: 0.6, length: 0.65, color: '#b08a52', spot: '#2563eb', spotK: 0.75, round: true, tail: 0.5, scale: 1.2 }),
+  eagleray: () => buildRay({ span: 2.4, length: 1.2, color: '#2a2f3a', spot: '#f8fafc', spotK: 0.8, tail: 2.6 }),
+  batray: () => buildRay({ span: 1.5, length: 0.9, color: '#3a3530', tail: 1.2 }),
+  moray: buildMoray,
+  gardeneel: buildGardenEels,
+  cuttlefish: buildCuttlefish,
+  squid: buildSquid,
+  nudibranch: buildNudibranch,
+  crab: buildCrab,
+  lobster: buildLobster,
+  seacucumber: buildSeaCucumber,
+  abalone: buildAbalone,
+  seasquirt: buildSeaSquirt
 };
 
 export function disposeObject(obj) {
