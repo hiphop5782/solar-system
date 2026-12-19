@@ -784,5 +784,53 @@ export const TOURIST_LANDMARKS = [
     lon: 127.388,
     ground: 'city',
     desc: '🚀 대전 엑스포 과학공원 — 우주를 향해 솟은 한빛탑과 갑천 위를 가로지르는 쌍둥이 아치 엑스포다리가 빛나는 과학 도시예요!'
+  },
+  {
+    id: 'kr-jeonju-hanok',
+    countryId: 'kr',
+    city: '전주',
+    country: '대한민국',
+    name: '전주 한옥마을 · 풍남문 · 경기전',
+    emoji: '🏮',
+    lat: 35.8152,
+    lon: 127.1528,
+    ground: 'city',
+    desc: '🏮 전주 한옥마을 — 700여 채의 고즈넉한 기와 한옥 지붕과 경기전 어진박물관, 풍남문 성곽이 어우러진 전통 문화 도시예요!'
+  },
+  {
+    id: 'kr-daegu-83tower',
+    countryId: 'kr',
+    city: '대구',
+    country: '대한민국',
+    name: '대구 83타워 · 두류공원',
+    emoji: '🗼',
+    lat: 35.8533,
+    lon: 128.5665,
+    ground: 'city',
+    desc: '🗼 대구 83타워 — 두류공원 두류산 정상에 우뚝 선 202m 팔각 전망 타워에서 대구 시내와 야경을 내려다볼 수 있어요!'
+  },
+  {
+    id: 'kr-gangneung-gyeongpo',
+    countryId: 'kr',
+    city: '강릉',
+    country: '대한민국',
+    name: '강릉 경포해변 · 경포호 · 경포대',
+    emoji: '🏖️',
+    lat: 37.7955,
+    lon: 128.908,
+    ground: 'harbor',
+    desc: '🏖️ 강릉 경포대 — 맑은 경포호와 관동팔경 경포대 누각, 푸른 동해 바다가 나란히 펼쳐진 아름다운 해안 도시예요!'
+  },
+  {
+    id: 'kr-gwangju-acc',
+    countryId: 'kr',
+    city: '광주',
+    country: '대한민국',
+    name: '국립아시아문화전당 · 5·18 광장',
+    emoji: '🎭',
+    lat: 35.1468,
+    lon: 126.9203,
+    ground: 'city',
+    desc: '🎭 광주 국립아시아문화전당 — 빛의 숲 유리 파빌리온과 5·18 민주광장 분수대·시계탑이 어우러진 예향 문화 중심지예요!'
   }
 ];
