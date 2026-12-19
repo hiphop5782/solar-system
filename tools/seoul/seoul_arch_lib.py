@@ -213,8 +213,46 @@ def _hanok_roof_tex():
     return arr
 
 
+def _exposed_concrete_tex():
+    """Exposed architectural concrete (Beton Brut) with formwork tie holes & tall dark loft windows."""
+    w, h = 512, 512
+    cols, rows = 4, 4
+    cw, ch = w // cols, h // rows
+    y, x = np.meshgrid(np.arange(h), np.arange(w), indexing="ij")
+    rx, ry = x % cw, y % ch
+    arr = np.empty((h, w, 3), dtype=np.float32)
+    seam = (ry < 4) | (rx < 3)
+    noise = 0.025 * np.sin((x // 8) * 1.9 + (y // 8) * 2.7)
+    arr[:, :, 0] = 0.62 + noise
+    arr[:, :, 1] = 0.62 + noise
+    arr[:, :, 2] = 0.61 + noise
+    arr[seam] = (0.48, 0.48, 0.47)
+    win = (rx >= 16) & (rx < cw - 16) & (ry >= 14) & (ry < ch - 18)
+    arr[win] = (0.14, 0.17, 0.22)
+    mull = win & ((np.abs(rx - cw // 2) <= 1) | (ry == ch // 2))
+    arr[mull] = (0.28, 0.30, 0.34)
+    return arr
+
+
+def _industrial_rib_tex():
+    """Corrugated metal R&D / warehouse cladding with upper clerestory ribbon windows."""
+    w, h = 512, 512
+    y, x = np.meshgrid(np.arange(h), np.arange(w), indexing="ij")
+    rib = 0.035 * np.sin(x * (2.0 * math.pi / 12.0))
+    arr = np.empty((h, w, 3), dtype=np.float32)
+    arr[:, :, 0] = 0.46 + rib
+    arr[:, :, 1] = 0.49 + rib
+    arr[:, :, 2] = 0.54 + rib
+    ry = y % 128
+    win = (ry >= 84) & (ry < 112) & ((x % 32) >= 3) & ((x % 32) < 29)
+    arr[win] = (0.18, 0.25, 0.34)
+    band = (ry >= 78) & (ry < 84)
+    arr[band] = (0.24, 0.27, 0.31)
+    return arr
+
+
 def create_building_palette():
-    # 13 rich Korean architectural materials (indices 0..6 keep exact backwards compatibility!)
+    # 19 rich Korean architectural materials (indices 0..12 preserve 100% backwards compatibility!)
     return [
         # 0: Steel-Blue Glass Curtain Wall
         _img_to_mat("CityBuildingCyan", _curtain_wall_tex((0.46, 0.52, 0.58), (0.28, 0.50, 0.70), (0.14, 0.30, 0.48), (0.26, 0.32, 0.40), 8, 8, 3, 12, True), metallic=0.68, roughness=0.16, coat=0.45),
@@ -242,42 +280,121 @@ def create_building_palette():
         _img_to_mat("CityBuildingHanok", _hanok_wall_tex(), metallic=0.02, roughness=0.82),
         # 12: Traditional Korean Giwa Roof Tiles
         _img_to_mat("CityBuildingHanokRoof", _hanok_roof_tex(), metallic=0.12, roughness=0.58),
+        # 13: Terracotta Panel Modern Boutique / Creative Office
+        _img_to_mat("CityBuildingTerracotta", _curtain_wall_tex((0.70, 0.43, 0.31), (0.21, 0.26, 0.32), (0.13, 0.17, 0.22), (0.54, 0.32, 0.23), 6, 8, 6, 14, False), metallic=0.08, roughness=0.62),
+        # 14: Bright Sky-Blue Low-Iron Glass Curtain Tower
+        _img_to_mat("CityBuildingSkyGlass", _curtain_wall_tex((0.64, 0.76, 0.86), (0.36, 0.64, 0.88), (0.18, 0.42, 0.66), (0.50, 0.64, 0.76), 10, 8, 2, 8, True), metallic=0.74, roughness=0.11, coat=0.58),
+        # 15: Exposed Architectural Concrete Gallery / Cultural Hub
+        _img_to_mat("CityBuildingConcreteMod", _exposed_concrete_tex(), metallic=0.06, roughness=0.76),
+        # 16: Champagne-Gold Luxury Reflective Tower
+        _img_to_mat("CityBuildingGoldCurtain", _curtain_wall_tex((0.72, 0.62, 0.42), (0.48, 0.39, 0.23), (0.26, 0.21, 0.12), (0.56, 0.46, 0.29), 8, 8, 3, 10, True), metallic=0.82, roughness=0.14, coat=0.50),
+        # 17: Crisp White Stucco & Dark Mullion Townhouse / Campus Hall
+        _img_to_mat("CityBuildingStucco", _curtain_wall_tex((0.88, 0.87, 0.84), (0.17, 0.22, 0.29), (0.11, 0.14, 0.20), (0.76, 0.75, 0.71), 6, 6, 7, 16, False), metallic=0.02, roughness=0.78),
+        # 18: Industrial / R&D Ribbed Metal & Clerestory Facility
+        _img_to_mat("CityBuildingIndustrial", _industrial_rib_tex(), metallic=0.45, roughness=0.46),
     ]
 
 
 def pick_building_mat_index(tags, levels, h, b_count, name=""):
     nm = name.lower()
     if "서울스퀘어" in name or "교보" in name:
-        return 2  # Iconic warm copper-bronze piers
+        return 2
     if "더플라자" in name or "플라자" in name or ("kt" in nm and "east" in nm):
-        return 1  # Dark obsidian mirror
-    if "삼성" in name or "포스코" in name or "트레이드" in name:
-        return 9  # Titanium silver grid
-    if "정부" in name or "세종문화" in name or "역사박물관" in name or "대사관" in name:
-        return 3  # Cream limestone civic hall
+        return 1
+    if "삼성" in name or "포스코" in name or "트레이드" in name or "아셈" in name:
+        return 9
+    if "정부" in name or "세종문화" in name or "역사박물관" in name or "대사관" in name or "법원" in name or "청사" in name:
+        return 3
+    if "갤러리" in name or "미술관" in name or "박물관" in name or "아트" in name or "문화" in name:
+        return 15 if b_count % 2 == 0 else 3
     if "한옥" in name or tags.get("building") in ("temple", "shrine", "palace", "hanok"):
-        return 11  # Hanok traditional facade
-    if any(k in name for k in ("아파트", "래미안", "자이", "힐스테이트", "푸르지오", "아이파크", "롯데캐슬", "타운")):
-        return 4
+        return 11
+    if any(k in name for k in ("아파트", "래미안", "자이", "힐스테이트", "푸르지오", "아이파크", "롯데캐슬", "타운", "파크리오", "아크로", "디에이치")):
+        return (4, 4, 4, 17, 10)[b_count % 5]
 
     b_type = tags.get("building", "yes")
-    if h >= 36.0 or levels >= 10:
-        return (0, 8, 9, 1, 2, 10)[b_count % 6]
-    if b_type in ("commercial", "office", "hotel", "public", "university", "civic", "train_station") or levels >= 6 or h >= 20.0:
-        return (0, 3, 9, 10, 8, 2, 1)[b_count % 7]
+    if b_type in ("industrial", "warehouse", "factory", "manufacture", "hangar"):
+        return 18 if b_count % 3 != 0 else 15
+    if h >= 42.0 or levels >= 12:
+        return (14, 0, 8, 9, 1, 16, 2, 10)[b_count % 8]
+    if b_type in ("commercial", "office", "hotel", "public", "university", "civic", "train_station", "retail") or levels >= 6 or h >= 20.0:
+        return (0, 3, 9, 13, 14, 10, 15, 8, 2, 1, 16)[b_count % 11]
     if b_type in ("apartments", "residential") or levels >= 4:
-        return 4 if (b_count % 4 != 0) else 10
+        return (4, 4, 17, 10, 13, 5)[b_count % 6]
     if b_type in ("house", "detached") and h <= 9.0 and b_count % 3 == 0:
         return 11
-    return (5, 3, 4, 10)[b_count % 4]
+    return (5, 17, 13, 3, 4, 15, 10)[b_count % 7]
+
+
+def _add_pitched_roof(bm_bldg, bldg_uv, top_verts, pts_base, cx, cy, z_top, ridge_h, roof_mat_i, overhang=0.55):
+    """Creates a clean pitched ridge/pyramid roof with slight overhang eaves."""
+    over_pts = [(cx + (p[0] - cx) * (1.0 + overhang / max(3.5, math.hypot(p[0] - cx, p[1] - cy))),
+                 cy + (p[1] - cy) * (1.0 + overhang / max(3.5, math.hypot(p[0] - cx, p[1] - cy)))) for p in pts_base]
+    eave_v = [bm_bldg.verts.new((p[0], p[1], z_top - 0.15)) for p in over_pts]
+    peak_v = bm_bldg.verts.new((cx, cy, z_top + ridge_h))
+    n = len(eave_v)
+    for k in range(n):
+        nk = (k + 1) % n
+        try:
+            f = bm_bldg.faces.new((eave_v[k], eave_v[nk], peak_v))
+            f.material_index = roof_mat_i
+            for loop, uv in zip(f.loops, [(0.0, 0.0), (1.0, 0.0), (0.5, 0.95)]):
+                loop[bldg_uv].uv = uv
+        except ValueError:
+            pass
 
 
 def add_extruded_building(bm_bldg, bldg_uv, bm_rooftop, pts_base, cx, cy, cz, h, wall_mat_i, roof_mat_i=6):
     n_pts = len(pts_base)
-    has_retail_ground = wall_mat_i in (0, 1, 2, 3, 5, 8, 9, 10) and h >= 12.0
+    has_retail_ground = wall_mat_i in (0, 1, 2, 3, 5, 8, 9, 10, 13, 14, 15, 16, 17) and h >= 12.0
     effective_roof = 12 if wall_mat_i == 11 else roof_mat_i
+    seed_h = int(abs(cx * 3.1 + cy * 7.3))
+    avg_rad = sum(math.hypot(p[0] - cx, p[1] - cy) for p in pts_base) / max(1, n_pts)
+    has_podium_setback = (h >= 44.0 and avg_rad >= 11.0 and wall_mat_i not in (4, 11, 18))
 
-    if has_retail_ground:
+    if has_podium_setback:
+        gf_h = 4.5
+        pod_h = min(15.5, h * 0.28)
+        bot0 = [bm_bldg.verts.new((p[0], p[1], cz - 2.0)) for p in pts_base]
+        mid0 = [bm_bldg.verts.new((p[0], p[1], cz + gf_h)) for p in pts_base]
+        pod_top = [bm_bldg.verts.new((p[0], p[1], cz + pod_h)) for p in pts_base]
+        shaft_pts = [(cx + (p[0] - cx) * 0.82, cy + (p[1] - cy) * 0.82) for p in pts_base]
+        sh_bot = [bm_bldg.verts.new((p[0], p[1], cz + pod_h - 0.1)) for p in shaft_pts]
+        top = [bm_bldg.verts.new((p[0], p[1], cz + h)) for p in shaft_pts]
+
+        fp = bm_bldg.faces.new(pod_top)
+        fp.material_index = roof_mat_i
+        for loop in fp.loops:
+            loop[bldg_uv].uv = (0.04, 0.04)
+        ft = bm_bldg.faces.new(top)
+        ft.material_index = effective_roof
+        for loop in ft.loops:
+            loop[bldg_uv].uv = (0.04, 0.04)
+
+        u_acc = 0.0
+        for k in range(n_pts):
+            nk = (k + 1) % n_pts
+            elen = math.hypot(pts_base[nk][0] - pts_base[k][0], pts_base[nk][1] - pts_base[k][1])
+            ug0, ug1 = u_acc / 18.0, (u_acc + elen) / 18.0
+            fg = bm_bldg.faces.new((bot0[k], bot0[nk], mid0[nk], mid0[k]))
+            fg.material_index = 7
+            for loop, uv in zip(fg.loops, [(ug0, 0.0), (ug1, 0.0), (ug1, 1.0), (ug0, 1.0)]):
+                loop[bldg_uv].uv = uv
+            u0, u1 = u_acc / 24.0, (u_acc + elen) / 24.0
+            fpw = bm_bldg.faces.new((mid0[k], mid0[nk], pod_top[nk], pod_top[k]))
+            fpw.material_index = wall_mat_i
+            for loop, uv in zip(fpw.loops, [(u0, 0.0), (u1, 0.0), (u1, (pod_h - gf_h) / 24.0), (u0, (pod_h - gf_h) / 24.0)]):
+                loop[bldg_uv].uv = uv
+            elen_s = math.hypot(shaft_pts[nk][0] - shaft_pts[k][0], shaft_pts[nk][1] - shaft_pts[k][1])
+            us0, us1 = (u_acc * 0.82) / 24.0, (u_acc * 0.82 + elen_s) / 24.0
+            vs1 = (h - pod_h) / 24.0
+            fw = bm_bldg.faces.new((sh_bot[k], sh_bot[nk], top[nk], top[k]))
+            fw.material_index = wall_mat_i
+            for loop, uv in zip(fw.loops, [(us0, 0.0), (us1, 0.0), (us1, vs1), (us0, vs1)]):
+                loop[bldg_uv].uv = uv
+            u_acc += elen
+        pts_crown_src = shaft_pts
+    elif has_retail_ground:
         gf_h = 4.2
         bot0 = [bm_bldg.verts.new((p[0], p[1], cz - 2.0)) for p in pts_base]
         mid0 = [bm_bldg.verts.new((p[0], p[1], cz + gf_h)) for p in pts_base]
@@ -291,14 +408,12 @@ def add_extruded_building(bm_bldg, bldg_uv, bm_rooftop, pts_base, cx, cy, cz, h,
         for k in range(n_pts):
             nk = (k + 1) % n_pts
             edge_len = math.hypot(pts_base[nk][0] - pts_base[k][0], pts_base[nk][1] - pts_base[k][1])
-            # Ground-floor retail storefronts & signboards (mat 7)
             ug0, ug1 = u_acc / 18.0, (u_acc + edge_len) / 18.0
             fg = bm_bldg.faces.new((bot0[k], bot0[nk], mid0[nk], mid0[k]))
             fg.material_index = 7
             for loop, uv in zip(fg.loops, [(ug0, 0.0), (ug1, 0.0), (ug1, 1.0), (ug0, 1.0)]):
                 loop[bldg_uv].uv = uv
 
-            # Upper facade (24m tile scale -> realistic 3m floors)
             u0, u1 = u_acc / 24.0, (u_acc + edge_len) / 24.0
             v1 = (h - gf_h) / 24.0
             fw = bm_bldg.faces.new((mid0[k], mid0[nk], top[nk], top[k]))
@@ -306,13 +421,16 @@ def add_extruded_building(bm_bldg, bldg_uv, bm_rooftop, pts_base, cx, cy, cz, h,
             for loop, uv in zip(fw.loops, [(u0, 0.0), (u1, 0.0), (u1, v1), (u0, v1)]):
                 loop[bldg_uv].uv = uv
             u_acc += edge_len
+        pts_crown_src = pts_base
     else:
         bot = [bm_bldg.verts.new((p[0], p[1], cz - 2.0)) for p in pts_base]
         top = [bm_bldg.verts.new((p[0], p[1], cz + h)) for p in pts_base]
-        f_top = bm_bldg.faces.new(top)
-        f_top.material_index = effective_roof
-        for loop in f_top.loops:
-            loop[bldg_uv].uv = (0.04, 0.04) if effective_roof == 6 else (0.5, 0.5)
+        use_pitched = (wall_mat_i == 11) or (wall_mat_i in (5, 17) and h <= 11.5 and n_pts <= 8 and (seed_h % 3 != 0))
+        if not use_pitched:
+            f_top = bm_bldg.faces.new(top)
+            f_top.material_index = effective_roof
+            for loop in f_top.loops:
+                loop[bldg_uv].uv = (0.04, 0.04) if effective_roof == 6 else (0.5, 0.5)
         u_acc = 0.0
         tile_m = 16.0 if wall_mat_i == 11 else 24.0
         for k in range(n_pts):
@@ -324,11 +442,16 @@ def add_extruded_building(bm_bldg, bldg_uv, bm_rooftop, pts_base, cx, cy, cz, h,
             fw.material_index = wall_mat_i
             for loop, uv in zip(fw.loops, [(u0, 0.0), (u1, 0.0), (u1, v1), (u0, v1)]):
                 loop[bldg_uv].uv = uv
+        if use_pitched:
+            ridge_h = min(3.4, max(1.6, avg_rad * 0.28))
+            _add_pitched_roof(bm_bldg, bldg_uv, top, pts_base, cx, cy, cz + h, ridge_h, 12 if wall_mat_i == 11 else effective_roof)
+        pts_crown_src = pts_base
 
-    # Stepped Crown / Mechanical Penthouse & HVAC Units on Rooftops
-    if h >= 34.0:
-        cr_pts = [(cx + (p[0] - cx) * 0.72, cy + (p[1] - cy) * 0.72) for p in pts_base]
-        cr_h = min(9.5, h * 0.13)
+    # Stepped Architectural Crown, Rooftop Mechanical Penthouse, Parapet & Spires
+    if h >= 34.0 and wall_mat_i != 11:
+        crown_scale = 0.68 if (seed_h % 2 == 0) else 0.76
+        cr_pts = [(cx + (p[0] - cx) * crown_scale, cy + (p[1] - cy) * crown_scale) for p in pts_crown_src]
+        cr_h = min(10.5, h * 0.14)
         cb = [bm_bldg.verts.new((p[0], p[1], cz + h - 0.2)) for p in cr_pts]
         ct = [bm_bldg.verts.new((p[0], p[1], cz + h + cr_h)) for p in cr_pts]
         ft = bm_bldg.faces.new(ct)
@@ -341,11 +464,14 @@ def add_extruded_building(bm_bldg, bldg_uv, bm_rooftop, pts_base, cx, cy, cz, h,
             fc.material_index = wall_mat_i
             for loop, uv in zip(fc.loops, [(0.0, 0.0), (0.6, 0.0), (0.6, 0.4), (0.0, 0.4)]):
                 loop[bldg_uv].uv = uv
-        # Cooling unit penthouse box on top of crown
-        _bm_box(bm_rooftop, cx, cy, cz + h + cr_h, 4.2, 4.2, 2.8, 0)
-    elif h >= 12.0 and wall_mat_i != 11:
-        _bm_box(bm_rooftop, cx - 1.6, cy, cz + h, 3.0, 2.6, 2.2, 0)
-        _bm_box(bm_rooftop, cx + 2.1, cy + 0.8, cz + h, 1.8, 1.8, 1.4, 0)
+        _bm_box(bm_rooftop, cx, cy, cz + h + cr_h, 4.4, 4.4, 2.8, 0)
+        if h >= 68.0:
+            _bm_box(bm_rooftop, cx, cy, cz + h + cr_h + 2.8, 0.65, 0.65, min(14.0, h * 0.12), 0)
+    elif h >= 13.0 and wall_mat_i != 11:
+        _bm_box(bm_rooftop, cx - 1.5, cy, cz + h, 3.2, 2.8, 2.4, 0)
+        _bm_box(bm_rooftop, cx + 2.0, cy + 0.7, cz + h, 1.9, 1.8, 1.5, 0)
+        if seed_h % 3 == 0:
+            _bm_box(bm_rooftop, cx, cy - 2.1, cz + h, 2.2, 1.2, 1.4, 0)
 
 
 def create_vehicle_palette():
