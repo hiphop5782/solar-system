@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=143';
-import { createSeoulBackdrop } from './seoul-terrain.js?v=143';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=145';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=145';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -84,7 +84,13 @@ const SEOUL_STREAM_CHUNKS = [
   { id: 'city-cheongnyangni-koreauniv', cx: 4550, cz: -3670, loadR: 4300 },
   { id: 'city-jungnang-sangbong', cx: 7870, cz: -3870, loadR: 4000 },
   { id: 'city-mia-suyu', cx: 3850, cz: -8200, loadR: 4200 },
-  { id: 'city-nowon-taereung', cx: 7170, cz: -8900, loadR: 4600 }
+  { id: 'city-nowon-taereung', cx: 7170, cz: -8900, loadR: 4600 },
+  // Sprint 3 Final Seoul Closure: Bukhansan·Dobong·Suraksan (North) + Gaepo·Yangjae·Suseo·Munjeong (SE)
+  { id: 'city-gangnam-gaepo-yangjae', cx: 6565, cz: 7822, loadR: 4200 },
+  { id: 'city-songpa-suseo-munjeong', cx: 11350, cz: 7722, loadR: 4600 },
+  { id: 'city-bukhansan-dobong', cx: 190, cz: -11100, loadR: 4600 },
+  { id: 'city-dobong-sanggye', cx: 3830, cz: -12515, loadR: 4200 },
+  { id: 'city-nowon-suraksan', cx: 7380, cz: -13325, loadR: 4200 }
 ];
 
 const LANDMARK_EXTRA_CHUNKS = {};
@@ -140,7 +146,12 @@ const CITY_FAST_SPOTS = {
     { id: 'korea-univ', label: '🏛️ 안암 고려대·경희대', ox: 3610, oy: 115, oz: -3950, tx: 3898, ty: 35, tz: -4267 },
     { id: 'jungnang-sangbong', label: '🌆 중랑 상봉·용마산', ox: 8220, oy: 130, oz: -4680, tx: 8558, ty: 45, tz: -5035 },
     { id: 'dream-forest', label: '🦌 북서울꿈의숲·미아', ox: 4180, oy: 155, oz: -7430, tx: 4520, ty: 72, tz: -7760 },
-    { id: 'nowon-taereung', label: '🏞️ 노원·태릉', ox: 6090, oy: 125, oz: -11220, tx: 6449, ty: 28, tz: -11581 }
+    { id: 'nowon-taereung', label: '🏞️ 노원·태릉', ox: 6090, oy: 125, oz: -11220, tx: 6449, ty: 28, tz: -11581 },
+    { id: 'gaepo-yangjae', label: '🌳 개포·양재', ox: 5860, oy: 125, oz: 8040, tx: 6203, ty: 35, tz: 7700 },
+    { id: 'suseo-munjeong', label: '🚄 수서 SRT·문정', ox: 9640, oy: 110, oz: 7420, tx: 9988, ty: 12, tz: 7088 },
+    { id: 'bukhansan-baegun', label: '⛰️ 북한산·산성 성문', ox: -620, oy: 740, oz: -11380, tx: -1080, ty: 445, tz: -11880 },
+    { id: 'seoul-arena', label: '🏟️ 도봉·창동 서울아레나', ox: 3910, oy: 105, oz: -11010, tx: 4249, ty: 32, tz: -11358 },
+    { id: 'suraksan-peak', label: '🏔️ 노원·수락산', ox: 8250, oy: 690, oz: -13020, tx: 8650, ty: 605, tz: -13400 }
   ],
   'kr-busan-haeundae': [
     { id: 'marine-city', label: '🏙️ 마린시티·동백섬', ox: -160, oy: 185, oz: 450, tx: -480, ty: 70, tz: -120 },
@@ -242,6 +253,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let lastStreamCheckTime = -10;
   const seoulStreamMap = new Map();
   const nightWindowMapCache = new Map();
+  const buildingPbrMapCache = new Map();
   let mountainTreeAssets = null;
 
   function mergeNonIndexedParts(parts) {
@@ -321,7 +333,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     chunkModel.traverse((o) => {
       if (!o.isMesh || !o.geometry) return;
       const nm = o.name || '';
-      if (/(Roads|Trails|Bldgs|Roofs|Parking|Rails|HanRiverWater|River|Water|Bridge|PalaceHalls|Landmarks|CityWall|Station)/i.test(nm)) {
+      if (/(Roads?|Trails?|Bldgs|Building|Roofs?|Rooftop|Parking|Rails?|HanRiverWater|River|Water|Bridge|PalaceHalls|Landmarks|Gates|Arena|CityWall|Station)/i.test(nm)) {
         exclusions.push(o);
       } else if (/Terrain|NamsanHillBase/.test(nm)) {
         terrains.push(o);
@@ -495,9 +507,173 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     buildInst(oaks, oakGeom, true, 'SeoulMountainOaks');
   }
 
+  function getBuildingPbrMaps(matName, templateMap) {
+    const flipY = templateMap ? !!templateMap.flipY : false;
+    const key = `${matName}:pbr1:${flipY ? 1 : 0}`;
+    if (buildingPbrMapCache.has(key)) return buildingPbrMapCache.get(key);
+
+    const w = 512;
+    const h = 512;
+    const mkCanvas = () => {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      return [c, c.getContext('2d')];
+    };
+    const [rc, rctx] = mkCanvas();
+    const [bc, bctx] = mkCanvas();
+
+    if (matName === 'CityBuildingRoof') {
+      const [mc, mctx] = mkCanvas();
+      mctx.fillStyle = '#474c54';
+      mctx.fillRect(0, 0, w, h);
+      rctx.fillStyle = '#dcdcdc';
+      rctx.fillRect(0, 0, w, h);
+      bctx.fillStyle = '#888888';
+      bctx.fillRect(0, 0, w, h);
+      // Concrete aggregate gravel & expansion joints
+      for (let i = 0; i < 64; i++) {
+        const y = i * 8;
+        mctx.fillStyle = i % 8 === 0 ? '#363b42' : '#50565f';
+        mctx.fillRect(0, y, w, i % 8 === 0 ? 2 : 1);
+        bctx.fillStyle = i % 8 === 0 ? '#585858' : '#969696';
+        bctx.fillRect(0, y, w, 1);
+      }
+      for (let x = 0; x < w; x += 64) {
+        mctx.fillStyle = '#383d44';
+        mctx.fillRect(x, 0, 2, h);
+        bctx.fillStyle = '#606060';
+        bctx.fillRect(x, 0, 2, h);
+      }
+      // Subtle rooftop penthouse/helipad membrane panel border
+      mctx.strokeStyle = '#6b7280';
+      mctx.lineWidth = 6;
+      mctx.strokeRect(18, 18, w - 36, h - 36);
+      const wrapTex = (canvas, srgb) => {
+        const t = new THREE.CanvasTexture(canvas);
+        t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        t.wrapS = THREE.RepeatWrapping;
+        t.wrapT = THREE.RepeatWrapping;
+        t.needsUpdate = true;
+        return t;
+      };
+      const maps = { map: wrapTex(mc, true), roughnessMap: wrapTex(rc, false), bumpMap: wrapTex(bc, false), bumpScale: 0.22 };
+      buildingPbrMapCache.set(key, maps);
+      return maps;
+    }
+
+    if (matName === 'CityBuildingHanokRoof') {
+      rctx.fillStyle = '#9a9a9a';
+      rctx.fillRect(0, 0, w, h);
+      bctx.fillStyle = '#646464';
+      bctx.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 16) {
+        bctx.fillStyle = '#dcdcdc';
+        bctx.fillRect(x + 4, 0, 8, h);
+      }
+      for (let y = 0; y < h; y += 24) {
+        bctx.fillStyle = '#323232';
+        bctx.fillRect(0, y, w, 3);
+      }
+    } else if (matName === 'CityBuildingRetailGround') {
+      rctx.fillStyle = '#c8c8c8';
+      rctx.fillRect(0, 0, w, h);
+      bctx.fillStyle = '#d4d4d4';
+      bctx.fillRect(0, 0, w, h);
+      const cw = w / 4;
+      for (let col = 0; col < 4; col++) {
+        rctx.fillStyle = '#202020';
+        rctx.fillRect(col * cw + 8, 24, cw - 16, 316);
+        bctx.fillStyle = '#3c3c3c';
+        bctx.fillRect(col * cw + 8, 24, cw - 16, 316);
+        rctx.fillStyle = '#484848';
+        rctx.fillRect(col * cw + 6, 355, cw - 12, 90);
+        bctx.fillStyle = '#f0f0f0';
+        bctx.fillRect(col * cw + 6, 355, cw - 12, 90);
+      }
+    } else {
+      const isGlassCurtain = ['CityBuildingCyan', 'CityBuildingObsidian', 'CityBuildingEmerald', 'CityBuildingSilverGrid', 'CityBuildingSkyGlass', 'CityBuildingGoldCurtain'].includes(matName);
+      const isApt = matName === 'CityBuildingApt';
+      const isBrick = matName === 'CityBuildingBrick';
+      const isHanok = matName === 'CityBuildingHanok';
+      const isConcMod = matName === 'CityBuildingConcreteMod';
+      const cols = isGlassCurtain ? (matName === 'CityBuildingSkyGlass' ? 10 : 8) : isApt || isHanok || isConcMod ? 4 : isBrick || matName === 'CityBuildingSandstone' || matName === 'CityBuildingTerracotta' || matName === 'CityBuildingStucco' ? 6 : 8;
+      const rows = isHanok ? 2 : isBrick || isConcMod ? 4 : (matName === 'CityBuildingStone' || matName === 'CityBuildingStucco') ? 6 : 8;
+      const cw = w / cols;
+      const ch = h / rows;
+
+      rctx.fillStyle = isGlassCurtain ? '#a8a8a8' : '#e2e2e2';
+      rctx.fillRect(0, 0, w, h);
+      bctx.fillStyle = '#d8d8d8';
+      bctx.fillRect(0, 0, w, h);
+
+      for (let r = 0; r < rows; r++) {
+        // Horizontal spandrel groove / stone course
+        bctx.fillStyle = '#9a9a9a';
+        bctx.fillRect(0, r * ch, w, 4);
+        for (let col = 0; col < cols; col++) {
+          const padX = isApt ? 14 : isBrick ? 18 : isHanok ? 26 : isConcMod ? 16 : isGlassCurtain ? 3 : 7;
+          const padY = isApt ? 18 : isBrick ? 26 : isHanok ? 44 : 12;
+          const x0 = col * cw + padX;
+          const y0 = r * ch + padY;
+          const ww = Math.max(4, cw - padX * 2);
+          const wh = Math.max(4, ch - padY * 1.4);
+          rctx.fillStyle = isGlassCurtain ? '#181818' : isHanok ? '#d2d2d2' : '#2a2a2a';
+          rctx.fillRect(x0, y0, ww, wh);
+          bctx.fillStyle = '#383838';
+          bctx.fillRect(x0, y0, ww, wh);
+          if (cw >= 48) {
+            bctx.fillStyle = '#c4c4c4';
+            bctx.fillRect(col * cw + cw * 0.5 - 1, y0, 2, wh);
+            rctx.fillStyle = '#909090';
+            rctx.fillRect(col * cw + cw * 0.5 - 1, y0, 2, wh);
+          }
+        }
+      }
+    }
+
+    const wrapPbr = (canvas) => {
+      const t = new THREE.CanvasTexture(canvas);
+      t.colorSpace = THREE.NoColorSpace;
+      t.wrapS = templateMap ? templateMap.wrapS : THREE.RepeatWrapping;
+      t.wrapT = templateMap ? templateMap.wrapT : THREE.RepeatWrapping;
+      t.flipY = flipY;
+      t.needsUpdate = true;
+      return t;
+    };
+    const maps = { roughnessMap: wrapPbr(rc), bumpMap: wrapPbr(bc), bumpScale: 0.30 };
+    buildingPbrMapCache.set(key, maps);
+    return maps;
+  }
+
+  function enhanceCityBuildingMaterials(model) {
+    if (!model) return;
+    model.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        const mn = m.name || '';
+        if (!mn.startsWith('CityBuilding') || m.userData?.pbrEnhanced) continue;
+        const maps = getBuildingPbrMaps(mn, m.map);
+        if (maps.map && !m.map) m.map = maps.map;
+        if (maps.roughnessMap) {
+          m.roughnessMap = maps.roughnessMap;
+          if (mn === 'CityBuildingRoof') m.roughness = 0.92;
+          else m.roughness = Math.max(m.roughness || 0.5, 0.78);
+        }
+        if (maps.bumpMap) {
+          m.bumpMap = maps.bumpMap;
+          m.bumpScale = maps.bumpScale || 0.28;
+        }
+        m.userData = { ...(m.userData || {}), pbrEnhanced: true };
+        m.needsUpdate = true;
+      }
+    });
+  }
+
   function createNightWindowEmissiveMap(matName, templateMap) {
     const flipY = templateMap ? !!templateMap.flipY : false;
-    const cacheKey = `${matName}:v2:${flipY ? 1 : 0}`;
+    const cacheKey = `${matName}:v3:${flipY ? 1 : 0}`;
     if (nightWindowMapCache.has(cacheKey)) return nightWindowMapCache.get(cacheKey);
 
     const w = 512;
@@ -562,10 +738,13 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
     const isApt = matName === 'CityBuildingApt';
     const isBrick = matName === 'CityBuildingBrick';
-    const isStone = matName === 'CityBuildingStone';
-    const isSandstone = matName === 'CityBuildingSandstone';
-    const cols = isApt ? 4 : isBrick ? 6 : isSandstone ? 6 : 8;
-    const rows = isBrick ? 4 : isStone ? 6 : 8;
+    const isStone = matName === 'CityBuildingStone' || matName === 'CityBuildingStucco';
+    const isSandstone = matName === 'CityBuildingSandstone' || matName === 'CityBuildingTerracotta';
+    const isConcMod = matName === 'CityBuildingConcreteMod';
+    const isSky = matName === 'CityBuildingSkyGlass';
+    const isInd = matName === 'CityBuildingIndustrial';
+    const cols = isApt || isConcMod ? 4 : isBrick ? 6 : isSandstone || isStone ? 6 : isSky ? 10 : isInd ? 8 : 8;
+    const rows = isBrick || isConcMod || isInd ? 4 : isStone ? 6 : 8;
     const cellW = w / cols;
     const cellH = h / rows;
 
@@ -1828,10 +2007,12 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             m.emissive.setHex(0xffffff);
             m.emissiveMap = createNightWindowEmissiveMap(mn, m.map);
             m.emissiveIntensity =
-              mn === 'CityBuildingObsidian' ? 1.85
+              (mn === 'CityBuildingObsidian' || mn === 'CityBuildingGoldCurtain') ? 1.80
                 : mn === 'CityBuildingRetailGround' ? 1.95
-                  : mn === 'CityBuildingHanok' ? 1.05
-                    : 1.55;
+                  : mn === 'CityBuildingSkyGlass' ? 1.65
+                    : mn === 'CityBuildingHanok' ? 1.05
+                      : mn === 'CityBuildingIndustrial' ? 1.15
+                        : 1.55;
           } else {
             m.emissive.setHex(0x000000);
             m.emissiveMap = null;
@@ -1918,7 +2099,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=143`,
+      `./src/assets/models/${id}.glb?v=145`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -1950,6 +2131,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             obj.receiveShadow = true;
           }
         });
+        enhanceCityBuildingMaterials(model);
         landmarkGroup.add(model);
         if (id === 'seoul-tower') {
           seoulRefModel = model;
@@ -1958,7 +2140,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           populateMountainForest(model, 3600);
           seoulTraffic = buildSeoulStreetlightsAndTraffic(model);
           updateSeoulChunkStreaming(true);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=143', (bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=145', (bGltf) => {
             if (!active || seq !== loadSeq) return;
             const bModel = bGltf.scene;
             bModel.scale.copy(model.scale);
@@ -1981,7 +2163,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=143`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=145`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -2111,7 +2293,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=143`,
+        `./src/assets/models/${chunk.id}.glb?v=145`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;
@@ -2124,6 +2306,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
               obj.receiveShadow = true;
             }
           });
+          enhanceCityBuildingMaterials(cModel);
           landmarkGroup.add(cModel);
           seoulBackdrop.addChunk(chunk.id, cModel);
           populateMountainForest(cModel, 3200);
