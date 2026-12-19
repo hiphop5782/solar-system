@@ -6,7 +6,7 @@
 // 브라우저는 사용자가 화면을 누르거나 키를 눌러야 소리를 낼 수 있어서 그때 켜짐.
 
 const PREF_KEY = 'solar-ocean-sound';
-const REEF_CRACKLE = { reef: 26, maldives: 22, redsea: 22, hawaii: 16, jeju: 8, dokdo: 6, kelp: 5 };
+const REEF_CRACKLE = { reef: 26, maldives: 22, redsea: 22, hawaii: 16, galapagos: 12, jeju: 8, dokdo: 6, kelp: 5 };
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -488,6 +488,7 @@ export function createOceanAudio() {
     dolphin: { range: 40, every: [2.5, 7], play: (pan, v) => (Math.random() < 0.6 ? dolphinWhistle(pan, v) : dolphinClicks(pan, v)) },
     humpback: { range: 400, every: [9, 20], play: whaleSong, floor: 0.35 },
     sealion: { range: 25, every: [5, 12], play: seaLionBark },
+    galapagossealion: { range: 25, every: [5, 12], play: seaLionBark },
     parrotfish: { range: 12, every: [3, 8], play: crunch }
   };
 

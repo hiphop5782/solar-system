@@ -18,7 +18,8 @@ export const SITE_EVENTS = {
   maldives: ['baitball', 'cleaning', 'mantacyclone'],
   reef: ['cleaning', 'spawning', 'hatchlings'],
   redsea: ['cleaning'],
-  jeju: ['jellybloom']
+  jeju: ['jellybloom'],
+  galapagos: ['baitball', 'cleaning']
 };
 
 // 청소 정거장에 오는 손님
@@ -26,7 +27,8 @@ export const CLEANING_CLIENT = {
   reef: { id: 'grouper', name: '커다란 바리(그루퍼)가', scale: 0.9, hover: 1.6 },
   maldives: { id: 'manta', name: '쥐가오리가', scale: 0.75, hover: 2.6 },
   hawaii: { id: 'manta', name: '쥐가오리가', scale: 0.7, hover: 2.6 },
-  redsea: { id: 'napoleon', name: '나폴레옹피시가', scale: 1.1, hover: 1.5 }
+  redsea: { id: 'napoleon', name: '나폴레옹피시가', scale: 1.1, hover: 1.5 },
+  galapagos: { id: 'hammerhead', name: '귀상어가', scale: 0.8, hover: 2.4 }
 };
 
 // 베이트볼 사냥: 바다마다 사냥꾼이 다름
@@ -34,7 +36,8 @@ export const CLEANING_CLIENT = {
 const BAIT = {
   dokdo: { hunters: 'dolphin', birds: 'gannet', who: '참돌고래 무리와 바닷새가' },
   kelp: { hunters: 'sealion', birds: 'pelican', who: '바다사자와 갈색펠리컨이' },
-  maldives: { hunters: 'reefshark', extra: 'trevally', who: '리프상어와 전갱이 떼가' }
+  maldives: { hunters: 'reefshark', extra: 'trevally', who: '리프상어와 전갱이 떼가' },
+  galapagos: { hunters: 'sealion', extra: null, birds: 'booby', penguins: true, who: '바다사자와 펭귄, 푸른발얼가니새가' }
 };
 
 export const EVENT_INFO = {
@@ -555,10 +558,17 @@ export function createEventStage(ctx) {
   // 사냥꾼(돌고래·바다사자·상어·새)이 물고기 떼를 빙 돌며 몰다가 한가운데로 돌진. 물고기는 사냥꾼을 피해 구멍이 뚫림
   function seabird(kind) {
     const g = new THREE.Group();
-    const white = new THREE.MeshStandardMaterial({ color: kind === 'pelican' ? '#8a7f72' : '#f4f2ec', roughness: 0.6 });
-    const dark = new THREE.MeshStandardMaterial({ color: kind === 'pelican' ? '#3d3833' : '#1c1c1e', roughness: 0.6 });
-    const beakM = new THREE.MeshStandardMaterial({ color: kind === 'pelican' ? '#d8a04a' : '#b9b7a8', roughness: 0.5 });
-    const headM = new THREE.MeshStandardMaterial({ color: kind === 'pelican' ? '#efe6c8' : '#f0e2a8', roughness: 0.6 });
+    // 바다마다 다른 새: 바닷새(가넷), 갈색펠리컨, 푸른발얼가니새(부비)
+    const COL = {
+      gannet: { body: '#f4f2ec', wing: '#f4f2ec', dark: '#1c1c1e', beak: '#b9b7a8', head: '#f0e2a8' },
+      pelican: { body: '#8a7f72', wing: '#8a7f72', dark: '#3d3833', beak: '#d8a04a', head: '#efe6c8' },
+      booby: { body: '#f1ede4', wing: '#6b5440', dark: '#3e3024', beak: '#7f8fa0', head: '#b8a488' }
+    }[kind] || {};
+    const white = new THREE.MeshStandardMaterial({ color: COL.body, roughness: 0.6 });
+    const wingM = new THREE.MeshStandardMaterial({ color: COL.wing, roughness: 0.6 });
+    const dark = new THREE.MeshStandardMaterial({ color: COL.dark, roughness: 0.6 });
+    const beakM = new THREE.MeshStandardMaterial({ color: COL.beak, roughness: 0.5 });
+    const headM = new THREE.MeshStandardMaterial({ color: COL.head, roughness: 0.6 });
     const body = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), white);
     body.scale.set(0.13, 0.12, 0.42);
     const head = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), headM);
@@ -570,7 +580,7 @@ export function createEventStage(ctx) {
     g.add(body, head, beak);
     // 물에 뛰어들 때처럼 날개를 뒤로 바짝 접음
     for (const sd of [-1, 1]) {
-      const w = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.6), white);
+      const w = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.6), wingM);
       w.position.set(sd * 0.11, 0.05, 0.12);
       w.rotation.y = sd * 0.12;
       const tip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.021, 0.22), dark);
@@ -581,6 +591,15 @@ export function createEventStage(ctx) {
     tail.rotation.x = Math.PI / 2;
     tail.position.z = 0.48;
     g.add(tail);
+    if (kind === 'booby') {
+      // 이름처럼 새파란 발
+      const feet = new THREE.MeshStandardMaterial({ color: '#3fb6e0', roughness: 0.4 });
+      for (const sd of [-1, 1]) {
+        const f = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.012, 0.09), feet);
+        f.position.set(sd * 0.05, -0.08, 0.45);
+        g.add(f);
+      }
+    }
     g.rotation.order = 'YXZ';
     return g;
   }
@@ -641,6 +660,13 @@ export function createEventStage(ctx) {
       for (let k = 0; k < 3; k++) {
         const m = ctx.makeCreature('sealion');
         addHunter(m.group, 5.5, m);
+      }
+      // 갈라파고스: 펭귄도 같이 사냥
+      if (cfg.penguins) {
+        for (let k = 0; k < 4; k++) {
+          const m = ctx.makeCreature('penguin');
+          addHunter(m.group, 6.5, m);
+        }
       }
     } else {
       for (let k = 0; k < 3; k++) {
@@ -755,7 +781,7 @@ export function createEventStage(ctx) {
         e.birds.push({ b, vel: new THREE.Vector3(tx - b.position.x, -11, tz - b.position.z), age: 0, splashed: false, depth: rand(c.y + e.R * 0.3, -1.5) });
         if (e.said === 1) {
           e.said = 2;
-          ctx.say(e.birdKind === 'pelican' ? '🐦 갈색펠리컨이 다이빙해요!' : '🐦 바닷새가 다이빙해요!', '하늘에서 총알처럼 물속으로 뛰어들어 물고기를 낚아채요. 하얀 거품 꼬리가 보여요?');
+          ctx.say(e.birdKind === 'pelican' ? '🐦 갈색펠리컨이 다이빙해요!' : e.birdKind === 'booby' ? '🐦 푸른발얼가니새가 다이빙해요!' : '🐦 바닷새가 다이빙해요!', '하늘에서 총알처럼 물속으로 뛰어들어 물고기를 낚아채요. 하얀 거품 꼬리가 보여요?');
         }
       }
     }
