@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=163';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=163';
-import * as DECOR from './ocean-decor.js?v=163';
-import { createOceanAudio } from './ocean-audio.js?v=163';
-import { SITE_EVENTS, EVENT_INFO, createEventStage } from './ocean-events.js?v=163';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=163';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=164';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=164';
+import * as DECOR from './ocean-decor.js?v=164';
+import { createOceanAudio } from './ocean-audio.js?v=164';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=164';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=164';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -842,6 +842,27 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     buildEventStage();
   }
 
+  // 청소 정거장 자리: 출발점에서 조금 떨어진, 평평하고 너무 얕지 않은 바닥
+  function pickStationSpot() {
+    let best = null;
+    let bestScore = -Infinity;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const r = 14 + (i % 3) * 5;
+      const x = AREA.x + Math.cos(a) * r;
+      const z = AREA.z + Math.sin(a) * r;
+      const f = floorY(x, z);
+      const flat = Math.abs(floorY(x + 2, z) - floorY(x - 2, z)) + Math.abs(floorY(x, z + 2) - floorY(x, z - 2));
+      const startD = Math.hypot(x - START.x, z - START.z);
+      const score = -flat * 3 - Math.abs(f + site.depth * 0.75) * 0.4 - (startD < 12 ? 10 : 0) - (f > -6 ? 10 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        best = new THREE.Vector3(x, f, z);
+      }
+    }
+    return best;
+  }
+
   function buildEventStage() {
     stage = null;
     if (!SITE_EVENTS[site.id]) return;
@@ -851,6 +872,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     stage = createEventStage({
       root,
       siteId: site.id,
+      station: SITE_EVENTS[site.id].includes('cleaning') && CLEANING_CLIENT[site.id] ? { pos: pickStationSpot() } : null,
       floorY,
       light,
       makeCreature: makeModel,
@@ -864,6 +886,20 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     });
   }
 
+  // 청소 정거장 가까이 처음 오면 알려 줌
+  let stationSeen = false;
+  function checkStation() {
+    const st = stage?.station;
+    if (!st || stationSeen || stage.current) return;
+    tmp.set(st.pos.x, st.top, st.pos.z);
+    if (tmp.distanceTo(pos) > 8) return;
+    tmp.project(camera);
+    if (tmp.z > 1 || Math.abs(tmp.x) > 0.8 || Math.abs(tmp.y) > 0.8) return;
+    stationSeen = true;
+    showInfo('🧽 청소 정거장을 찾았어요!', '바위 위에서 파란 줄무늬 꼬마 물고기들이 춤추듯 오르내려요. 큰 물고기에게 "청소해 줄게요!" 하고 알리는 신호예요. 아래 🧽 버튼으로 손님이 오는 걸 볼 수 있어요.');
+    showFactCard('cleanerwrasse', true);
+  }
+
   // 특별한 순간을 다이버 앞쪽(잘 보이는 곳)에서 시작. kind 가 없으면 저절로 일어나는(auto) 것 중에서 차례로
   function startEvent(kind) {
     if (!stage || stage.current) return;
@@ -874,6 +910,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
       kind = list[eventIdx++ % list.length];
     }
     const info = EVENT_INFO[kind];
+    if (info.fixed && !stage.station) return;
     let best = null;
     let bestScore = -Infinity;
     for (let i = 0; i < 9; i++) {
@@ -888,14 +925,17 @@ export function createOceanController({ scene, camera, controls, ambientLight })
       // 용암은 평평하고 다이버보다 충분히 아래, 고래는 물이 깊은 곳
       const f = floorY(x, z);
       const flat = -Math.abs(floorY(x + 2, z) - floorY(x - 2, z)) - Math.abs(floorY(x, z + 2) - floorY(x, z - 2));
-      const score = (kind === 'lava' ? Math.min(pos.y - f, 6) + flat * 2 : -f) - Math.ceil(i / 2) * 0.3;
+      const score = (kind === 'lava' || info.flat ? Math.min(pos.y - f, 6) + flat * 2 : -f) - Math.ceil(i / 2) * 0.3;
       if (score > bestScore) {
         bestScore = score;
         best = new THREE.Vector3(x, 0, z);
       }
     }
+    if (info.fixed) best = stage.station.pos.clone();
+    if (kind === 'cleaning') stationSeen = true;
     if (watch) endWatch();
     const ev = stage.start(kind, best, pos);
+    if (!ev) return;
     showInfo(info.title, eventDesc(info));
     lookAtEvent(ev, 2.5);
   }
@@ -1253,7 +1293,8 @@ export function createOceanController({ scene, camera, controls, ambientLight })
       tmp.y = 0;
       const d = Math.max(tmp.length(), 0.01);
       const k = THREE.MathUtils.clamp((d - info.keep) * 0.4, -0.6, 1.4);
-      const goalY = THREE.MathUtils.clamp(ev.kind === 'lava' ? ev.focus.y + 3.5 : -3.5, floorY(pos.x, pos.z) + 1.5, -1.5);
+      const dy = info.dy ?? (ev.kind === 'lava' ? 3.5 : null);
+      const goalY = THREE.MathUtils.clamp(dy != null ? ev.focus.y + dy : -3.5, floorY(pos.x, pos.z) + 1.5, -1.2);
       wish.set((tmp.x / d) * k, THREE.MathUtils.clamp((goalY - pos.y) * 0.5, -0.6, 0.6), (tmp.z / d) * k);
       return;
     }
@@ -1523,6 +1564,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     eventIdx = 0;
     eventTimer = SITE_EVENTS[site.id] ? 40 : Infinity;
     surfacedOnce = false;
+    stationSeen = false;
     setWeather(weather, true);
     renderEventButtons();
     updateCamera(0);
@@ -1974,6 +2016,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     updateBubbles(dt);
     updateCreatures(dt);
     updateEvents(dt);
+    checkStation();
     updateHud(dt);
     updateAudio(dt, speedK);
   }
