@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=152';
-import { createSeoulBackdrop } from './seoul-terrain.js?v=152';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=155';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=155';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -24,7 +25,11 @@ const LANDMARK_REAL_SIZE_M = {
   'kr-suwon-hwaseong': 2120,
   'kr-gyeongju-historic': 2120,
   'kr-jeju-seongsan': 2120,
-  'kr-daejeon-expo': 2120
+  'kr-daejeon-expo': 2120,
+  'kr-jeonju-hanok': 2120,
+  'kr-daegu-83tower': 2120,
+  'kr-gangneung-gyeongpo': 2120,
+  'kr-gwangju-acc': 2120
 };
 
 const SEOUL_STREAM_CHUNKS = [
@@ -171,6 +176,20 @@ const CITY_FAST_SPOTS = {
   ],
   'kr-daejeon-expo': [
     { id: 'hanbit-expo', label: '🚀 한빛탑·엑스포다리', ox: 280, oy: 115, oz: 360, tx: 0, ty: 35, tz: -120 }
+  ],
+  'kr-jeonju-hanok': [
+    { id: 'jeonju-hanok', label: '🏮 한옥마을·경기전', ox: 210, oy: 110, oz: 260, tx: -140, ty: 15, tz: -20 },
+    { id: 'pungnammun', label: '🏯 풍남문 성곽', ox: -320, oy: 85, oz: 220, tx: -540, ty: 12, tz: -50 }
+  ],
+  'kr-daegu-83tower': [
+    { id: 'daegu-83', label: '🗼 83타워 전망대', ox: 260, oy: 195, oz: 310, tx: 0, ty: 95, tz: 0 }
+  ],
+  'kr-gangneung-gyeongpo': [
+    { id: 'gyeongpo-lake', label: '🏖️ 경포호·동해바다', ox: -160, oy: 135, oz: 420, tx: 220, ty: 12, tz: 0 },
+    { id: 'gyeongpodae', label: '🏯 경포대 누각', ox: -220, oy: 75, oz: 480, tx: -420, ty: 10, tz: 280 }
+  ],
+  'kr-gwangju-acc': [
+    { id: 'gwangju-acc', label: '🎭 아시아문화전당·5·18광장', ox: 260, oy: 125, oz: 310, tx: -30, ty: 12, tz: 0 }
   ]
 };
 
@@ -1041,6 +1060,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       ktx_sc: { body: 0xf1f5f9, stripe: 0x0284c7 },
       itx: { body: 0xe2e8f0, stripe: 0xdc2626 },
       metro1: { body: 0xdbeafe, stripe: 0x0369a1 },
+      metro2: { body: 0xe2e8f0, stripe: 0x16a34a },
+      metro3: { body: 0xf1f5f9, stripe: 0xea580c },
+      metro4: { body: 0xe2e8f0, stripe: 0x0284c7 },
+      metro7: { body: 0xe2e8f0, stripe: 0x4d7c0f },
       gyeongui: { body: 0xe2e8f0, stripe: 0x0d9488 },
       mugunghwa: { body: 0xf1f5f9, stripe: 0xb91c1c },
       arex: { body: 0xf8fafc, stripe: 0xea580c }
@@ -1325,6 +1348,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   const tempMove = new THREE.Vector3();
 
   const gltfLoader = new GLTFLoader();
+  const dracoLoader = new DRACOLoader();
+  dracoLoader.setDecoderPath('https://unpkg.com/three@0.170.0/examples/jsm/libs/draco/gltf/');
+  gltfLoader.setDRACOLoader(dracoLoader);
 
   const dayFacadeTex = createFacadeTexture(false);
   const nightFacadeTex = createFacadeTexture(true);
@@ -2104,7 +2130,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=152`,
+      `./src/assets/models/${id}.glb?v=155`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -2145,7 +2171,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           populateMountainForest(model, 3600);
           seoulTraffic = buildSeoulStreetlightsAndTraffic(model);
           updateSeoulChunkStreaming(true);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=152', (bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=155', (bGltf) => {
             if (!active || seq !== loadSeq) return;
             const bModel = bGltf.scene;
             bModel.scale.copy(model.scale);
@@ -2159,7 +2185,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             landmarkGroup.add(bModel);
             applyTimeLightingToLandmark(currentTimeMode);
           });
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=152', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=155', (wGltf) => {
             if (!active || seq !== loadSeq) return;
             const wModel = wGltf.scene;
             wModel.scale.copy(model.scale);
@@ -2182,7 +2208,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=152`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=155`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -2312,7 +2338,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=152`,
+        `./src/assets/models/${chunk.id}.glb?v=155`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;
@@ -2417,7 +2443,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const seq = ++loadSeq;
 
     const gType = landmark.ground || 'city';
-    const isOceanArena = landmark.id === 'kr-busan-haeundae' || landmark.id === 'kr-jeju-seongsan';
+    const isOceanArena = landmark.id === 'kr-busan-haeundae' || landmark.id === 'kr-jeju-seongsan' || landmark.id === 'kr-gangneung-gyeongpo';
     waterMesh.visible = false;
     groundMesh.material.color.setHex(
       isOceanArena ? 0x0c4a6e : gType === 'desert' ? 0xd97706 : gType === 'garden' ? 0x15803d : gType === 'mountain' ? 0x166534 : 0x334155
