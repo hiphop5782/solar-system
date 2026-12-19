@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=150';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=150';
-import * as DECOR from './ocean-decor.js?v=150';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=153';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=153';
+import * as DECOR from './ocean-decor.js?v=153';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -1063,6 +1063,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     watchedAt.clear();
     el.title.textContent = `${site.emoji} ${site.name}`;
     hud.classList.remove('hidden');
+    document.body.classList.add('ocean-diving');
     renderBook();
     showInfo(`${site.emoji} ${site.shortName}에 풍덩!`, site.intro);
     updateCamera(0);
@@ -1090,6 +1091,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     camera.updateProjectionMatrix();
     controls.enabled = saved.controlsEnabled;
     hud.classList.add('hidden');
+    document.body.classList.remove('ocean-diving');
   }
 
   function releaseInput() {
