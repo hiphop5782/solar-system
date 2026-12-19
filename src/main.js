@@ -3,14 +3,14 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=162';
-import { CONSTELLATIONS } from './data/constellations.js?v=162';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=162';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=162';
-import { createSpaceEventsController } from './events.js?v=162';
-import { createCityDioramaController } from './city.js?v=162';
-import { createOceanController } from './ocean.js?v=162';
-import { DIVE_SITES } from './data/ocean.js?v=162';
+import { CELESTIAL_BODIES } from './data/planets.js?v=163';
+import { CONSTELLATIONS } from './data/constellations.js?v=163';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=163';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=163';
+import { createSpaceEventsController } from './events.js?v=163';
+import { createCityDioramaController } from './city.js?v=163';
+import { createOceanController } from './ocean.js?v=163';
+import { DIVE_SITES } from './data/ocean.js?v=163';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -4373,6 +4373,8 @@ function buildShareUrl() {
     params.set('m', 'o');
     params.set('id', d.id);
     params.set('v', d.pose.join('_'));
+    if (d.weather && d.weather !== 'clear') params.set('wx', d.weather === 'sunset' ? 's' : 'r');
+    if (d.show) params.set('tv', '1');
   } else if (state.cityMode && cityController.isActive() && state.activeTouristId) {
     params.set('m', 'c');
     params.set('id', state.activeTouristId);
@@ -4542,6 +4544,10 @@ function applyShareParamsFromUrl() {
     const pose = (params.get('v') || '').split('_').map(Number);
     if (state.oceanMode && pose.length === 5 && pose.every(Number.isFinite)) {
       oceanController.restorePose(pose);
+    }
+    if (state.oceanMode) {
+      const wx = params.get('wx');
+      oceanController.applyOptions({ weather: wx === 's' ? 'sunset' : wx === 'r' ? 'rain' : null, show: params.get('tv') === '1' });
     }
   } else if (mode === 'city') {
     const lmId = params.get('id');
