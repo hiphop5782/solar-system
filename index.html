@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=155" />
+  <link rel="stylesheet" href="styles.css?v=157" />
   <script type="importmap">
     {
       "imports": {
@@ -33,18 +33,23 @@
     </div>
 
     <div class="hud-top-actions">
+      <!-- 바닷속에서만 보이는 작은 아이콘 -->
+      <button id="btn-ocean-sound" class="mobile-menu-btn ocean-icon ocean-only" type="button" title="물속 소리 끄기" aria-label="물속 소리 끄기" aria-pressed="true">🔊</button>
+      <button id="btn-ocean-reset" class="mobile-menu-btn ocean-icon ocean-only" type="button" title="도감 초기화 — 만난 친구 기록을 지우고 처음부터" aria-label="도감 초기화">🔄</button>
+      <button id="btn-ocean-hide" class="mobile-menu-btn ocean-icon ocean-only" type="button" title="메뉴 숨기기 — 👀 메뉴 버튼으로 다시 보여요" aria-label="메뉴 숨기기">🙈</button>
       <button id="btn-hud-prev" class="mobile-menu-btn hud-back-btn hidden" type="button" aria-label="이전 화면으로">
         ← 이전으로
       </button>
-      <button id="btn-hud-back" class="mobile-menu-btn hud-back-btn hidden" type="button" aria-label="태양계로 돌아가기">
+      <button id="btn-hud-back" class="mobile-menu-btn hud-back-btn hidden" type="button" aria-label="태양계로 돌아가기" title="태양계로 돌아가기">
         ← 태양계로
       </button>
       <button id="btn-share-view" class="mobile-menu-btn" type="button" title="현재 보고 있는 화면 링크 복사하기">
         🔗 공유
       </button>
-      <button id="btn-mobile-menu" class="mobile-menu-btn" type="button" aria-label="메뉴 열기" aria-expanded="false">
+      <button id="btn-mobile-menu" class="mobile-menu-btn" type="button" aria-label="메뉴 열기" title="메뉴 열기" aria-expanded="false">
         ☰ 메뉴
       </button>
+      <button id="btn-ocean-exit" class="mobile-menu-btn ocean-icon ocean-only ocean-close" type="button" title="바다에서 나가기" aria-label="바다에서 나가기">✕</button>
     </div>
 
     <div id="controls-bar" class="controls-bar">
@@ -237,6 +242,7 @@
   <section id="ocean-hud" class="ocean-hud hidden" aria-label="바닷속 탐험">
     <div class="ocean-mask" aria-hidden="true"></div>
     <div id="ocean-caption" class="ocean-caption" aria-hidden="true"></div>
+    <button id="btn-ocean-show" class="ocean-show-btn" type="button" title="메뉴 보이기" aria-label="메뉴 보이기" hidden>👀 메뉴</button>
     <div class="ocean-readout">
       <span id="ocean-site" class="ocean-site"></span>
       <div class="ocean-depth-row">
@@ -244,14 +250,14 @@
         <span id="ocean-zone"></span>
       </div>
       <span id="ocean-stats" class="ocean-stats"></span>
-      <span class="ocean-keys">⌨️ W·S 앞뒤 · A·D 옆 · E 올라가기 · Q 내려가기 · Shift 빠르게 · 드래그 둘러보기</span>
+      <span class="ocean-keys">⌨️ W·S 앞뒤 · A·D 좌우 회전 · E 올라가기 · Q 내려가기 · Shift 빠르게 · 드래그 둘러보기</span>
     </div>
     <div class="ocean-bottom">
       <div class="ocean-pad" role="group" aria-label="헤엄치기">
         <button type="button" data-move="forward" aria-label="앞으로" title="앞으로 (W/↑)">▲</button>
-        <button type="button" data-move="left" aria-label="왼쪽" title="왼쪽 (A/←)">◀</button>
+        <button type="button" data-move="left" aria-label="왼쪽으로 돌기" title="왼쪽으로 돌기 (A/←)">◀</button>
         <button type="button" data-move="backward" aria-label="뒤로" title="뒤로 (S/↓)">▼</button>
-        <button type="button" data-move="right" aria-label="오른쪽" title="오른쪽 (D/→)">▶</button>
+        <button type="button" data-move="right" aria-label="오른쪽으로 돌기" title="오른쪽으로 돌기 (D/→)">▶</button>
       </div>
       <div class="ocean-pad vertical" role="group" aria-label="위아래 이동">
         <button type="button" data-move="up" title="올라가기 (E)">⬆ 위로</button>
@@ -268,9 +274,6 @@
           <button id="btn-ocean-auto" class="globe-city-btn" type="button">🏊 자동으로 헤엄치기</button>
           <button id="btn-ocean-find" class="globe-city-btn" type="button">🧭 친구 찾기</button>
           <button id="btn-ocean-sites" class="globe-city-btn" type="button" aria-expanded="false">🗺️ 다른 바다 보기</button>
-          <button id="btn-ocean-reset" class="globe-city-btn" type="button" title="만난 친구 기록을 지우고 처음부터 다시 찾아요">🔄 도감 초기화</button>
-          <button id="btn-ocean-hide" class="globe-city-btn" type="button" title="메뉴를 숨기고 바다만 봐요 (화면을 누르면 다시 보여요)">🙈 메뉴 숨기기</button>
-          <button id="btn-ocean-exit" class="globe-city-btn" type="button">🌍 지구로 돌아가기</button>
         </div>
       </div>
     </div>
@@ -281,6 +284,6 @@
     <div id="planet-buttons" class="planet-buttons"></div>
   </nav>
 
-  <script type="module" src="src/main.js?v=155"></script>
+  <script type="module" src="src/main.js?v=157"></script>
 </body>
 </html>
