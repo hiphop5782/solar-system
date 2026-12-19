@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=147';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=147';
-import * as DECOR from './ocean-decor.js?v=147';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=150';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=150';
+import * as DECOR from './ocean-decor.js?v=150';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -16,6 +16,24 @@ const SURFACE_Y = -0.45;
 const SUN_DIR = new THREE.Vector3(0.35, 1, 0.22).normalize();
 const AUTO_SPEED = 1.05;
 // 큰 생물은 바닥에서 더 떨어져 헤엄침
+// 종마다 움직이는 방식 (data 의 r > 0 이면 헤엄, r = 0 이면 제자리 — crawl 은 r = 0 이어도 바닥을 기어다님)
+const MOVE = {
+  wander: ['bluetang', 'butterfly', 'parrotfish', 'emperorangel', 'stripedbeak', 'garibaldi', 'kobudai', 'napoleon', 'sheephead', 'grouper', 'seabass', 'rockfish', 'filefish', 'moorishidol', 'cuttlefish', 'boxfish', 'lionfish'],
+  dart: ['triggerfish', 'puffer'],
+  patrol: ['reefshark', 'hammerhead', 'eagleray'],
+  cruise: ['whaleshark', 'manta', 'sunfish'],
+  breathe: ['turtle', 'humpback', 'sealion', 'dolphin'],
+  bottom: ['leopardshark', 'stingray', 'batray'],
+  drift: ['moonjelly', 'squid'],
+  crawl: ['crab', 'lobster', 'octopus', 'nudibranch', 'seacucumber']
+};
+const MOVE_OF = Object.fromEntries(Object.entries(MOVE).flatMap(([m, ids]) => ids.map((id) => [id, m])));
+const CRAWL_SPEED = { crab: 0.12, lobster: 0.07, octopus: 0.1, nudibranch: 0.012, seacucumber: 0.01 };
+const AGENT = { wander: [1, 1], dart: [2.4, 0.7], bottom: [0.6, 0.8], drift: [0.25, 0.6], crawl: [1.2, 1] }; // [돌기 빠르기, 속도 배율]
+const BURROW = new Set(['gardeneel', 'moray']); // 일부러 모래·바위 구멍에 몸을 묻는 친구
+const _box = new THREE.Box3();
+const _size = new THREE.Vector3();
+
 const CLEARANCE = { whaleshark: 2.6, humpback: 4, manta: 1.6, dolphin: 1.6, eagleray: 1.2, hammerhead: 1.4, sunfish: 1.8, barracuda: 1.2, trevally: 1.2 };
 
 function hash2(x, z) {
@@ -215,6 +233,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   loadCreatureModels(); // Blender GLB 생물 미리 받기
   const el = {
     hideBtn: $('btn-ocean-hide'),
+    resetBtn: $('btn-ocean-reset'),
     caption: $('ocean-caption'),
     title: $('ocean-site'),
     depth: $('ocean-depth'),
@@ -613,6 +632,9 @@ export function createOceanController({ scene, camera, controls, ambientLight })
         });
       });
       model.group.rotation.order = 'YXZ';
+      model.animate(0);
+      _box.setFromObject(model.group);
+      _box.getSize(_size);
       root.add(model.group);
       const c = {
         id: place.id,
@@ -624,11 +646,26 @@ export function createOceanController({ scene, camera, controls, ambientLight })
         seed: i * 2.7,
         seen: 0,
         y: null,
-        center: new THREE.Vector3(place.x, 0, place.z)
+        center: new THREE.Vector3(place.x, 0, place.z),
+        // 몸이 차지하는 반지름과 몸 가운데에서 아래 끝까지 거리 (땅에 묻히지 않게)
+        foot: THREE.MathUtils.clamp(Math.max(_size.x, _size.z) / 2, 0.05, 7),
+        below: Number.isFinite(_box.min.y) ? Math.max(0, -_box.min.y) : 0.2,
+        mode: place.r > 0 ? MOVE_OF[place.id] || 'circle' : MOVE_OF[place.id] === 'crawl' ? 'crawl' : 'still',
+        px: place.x + Math.cos((i * 2.39) % (Math.PI * 2)) * (place.r || 0),
+        pz: place.z + Math.sin((i * 2.39) % (Math.PI * 2)) * (place.r || 0),
+        heading: Math.random() * Math.PI * 2,
+        spd: 0,
+        tgt: null,
+        tgtTimer: 0,
+        pause: 0,
+        burst: 0,
+        burstTimer: 2 + Math.random() * 3
       };
       if (place.r === 0) {
-        model.group.position.set(place.x, floorY(place.x, place.z) + place.h, place.z);
+        const ground = BURROW.has(place.id) ? floorY(place.x, place.z) : groundUnder(place.x, place.z, c.foot * 0.8);
+        model.group.position.set(place.x, ground + place.h, place.z);
         model.group.rotation.y = c.seed;
+        c.heading = c.seed;
       }
       return c;
     });
@@ -662,7 +699,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   function setUiHidden(on) {
     uiHidden = on;
     document.body.classList.toggle('ocean-ui-hidden', on);
-    if (on) showCaption(autoSwim ? '👆 화면을 누르면 메뉴가 다시 보여요' : '👆 화면을 누르면 메뉴가 다시 보여요', 3);
+    if (on) showCaption('👆 화면을 클릭하면 메뉴가 다시 보여요', 3);
     else el.caption.classList.remove('show');
   }
   function showCaption(text, secs = 5) {
@@ -671,14 +708,27 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     el.caption.classList.add('show');
     captionTimer = secs;
   }
-  function wakeUi() {
+  // 메뉴는 화면을 클릭(터치)해야만 다시 보임. 키보드·휠은 숨김 타이머만 미룸
+  window.addEventListener('pointerdown', () => {
     idle = 0;
     if (uiHidden && active) setUiHidden(false);
-  }
-  for (const type of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(type, wakeUi, { passive: true });
-  window.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'mouse' && Math.abs(e.movementX) + Math.abs(e.movementY) > 2) wakeUi();
   }, { passive: true });
+  for (const type of ['keydown', 'wheel']) window.addEventListener(type, () => { if (!uiHidden) idle = 0; }, { passive: true });
+  // 🔄 도감 초기화: 만난 친구 기록을 지우고 처음부터 다시 찾기
+  el.resetBtn.addEventListener('click', () => {
+    el.resetBtn.blur();
+    if (!active) return;
+    if (!window.confirm('지금까지 만난 바다 친구 기록을 모두 지우고 처음부터 다시 찾을까요?')) return;
+    found.clear();
+    saveFound();
+    for (const c of creatures) c.seen = 0;
+    if (watch) endWatch();
+    watchedAt.clear();
+    renderBook();
+    if (!el.sites.hidden) setSitePicker(true);
+    showInfo('🔄 도감을 처음부터!', '만난 친구 기록을 모두 지웠어요. 바다 친구들을 다시 찾아봐요!');
+    notifyChange();
+  });
   el.hideBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     el.hideBtn.blur();
@@ -875,6 +925,15 @@ export function createOceanController({ scene, camera, controls, ambientLight })
       const d = tmp.length();
       const k = THREE.MathUtils.clamp((d - keep) * 0.6, -0.5, watch.pinned ? 2.6 : 1.5);
       wish.copy(tmp).normalize().multiplyScalar(k);
+      // 언덕에 가려 안 보이면 위로 떠올라 넘겨다봄
+      for (let k = 1; k < 6; k++) {
+        const f = k / 6;
+        const ly = pos.y + (p.y - pos.y) * f;
+        if (floorY(pos.x + (p.x - pos.x) * f, pos.z + (p.z - pos.z) * f) > ly - 0.25) {
+          wish.y = Math.max(wish.y, 1.2);
+          break;
+        }
+      }
       // 따라가는 길에 바닥에 부딪히지 않게
       const under = floorY(pos.x, pos.z) + 1.2;
       if (pos.y < under) wish.y = Math.max(wish.y, (under - pos.y) * 1.5);
@@ -1129,29 +1188,144 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     sizeAttr.needsUpdate = true;
   }
 
+  // 몸 아래 바닥 중 가장 높은 곳 (가운데 + 몸 둘레 6곳)
+  function groundUnder(x, z, R) {
+    let g = floorY(x, z);
+    if (R > 0.12) {
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI) / 3;
+        g = Math.max(g, floorY(x + Math.cos(a) * R, z + Math.sin(a) * R));
+      }
+    }
+    return g;
+  }
+
+  // 목표 지점을 골라 방향을 천천히 틀며 헤엄 (wander·dart·bottom·drift·crawl)
+  function steerAgent(c, dt, radius, speed) {
+    const [turnRate, speedK] = AGENT[c.mode];
+    c.tgtTimer -= dt;
+    const near = c.tgt && Math.hypot(c.tgt.x - c.px, c.tgt.z - c.pz) < Math.max(0.25, radius * 0.12);
+    if (!c.tgt || c.tgtTimer < 0 || near) {
+      const a = Math.random() * Math.PI * 2;
+      const d = Math.sqrt(Math.random()) * radius;
+      c.tgt = { x: c.center.x + Math.cos(a) * d, z: c.center.z + Math.sin(a) * d };
+      c.tgtTimer = 5 + Math.random() * 8;
+      const pauseChance = c.mode === 'crawl' ? 0.5 : c.mode === 'wander' ? 0.3 : c.mode === 'bottom' ? 0.25 : 0;
+      if (Math.random() < pauseChance) c.pause = 1.5 + Math.random() * 3.5; // 멈춰서 둘러보기
+    }
+    const goal = Math.atan2(-(c.tgt.x - c.px), -(c.tgt.z - c.pz));
+    const turn = THREE.MathUtils.clamp(wrapAngle(goal - c.heading), -turnRate * dt, turnRate * dt);
+    c.heading += turn;
+    let want = speed * speedK;
+    if (c.pause > 0) {
+      c.pause -= dt;
+      want = speed * 0.08;
+    }
+    if (c.mode === 'dart') {
+      // 가만히 있다가 휙! 하고 짧게 튀어 나감
+      c.burstTimer -= dt;
+      if (c.burstTimer < 0) {
+        c.burst = 0.6;
+        c.burstTimer = 2.5 + Math.random() * 3.5;
+      }
+      if (c.burst > 0) {
+        c.burst -= dt;
+        want = speed * 3.2;
+      }
+    }
+    c.spd = THREE.MathUtils.damp(c.spd, want, c.mode === 'dart' ? 6 : 1.8, dt);
+    // 직선으로 너무 멀리 가지 않게: 집에서 멀어지면 집 쪽으로 돌림
+    const away = Math.hypot(c.px - c.center.x, c.pz - c.center.z);
+    if (away > radius * 1.3) c.tgt = { x: c.center.x, z: c.center.z };
+    c.px += -Math.sin(c.heading) * c.spd * dt;
+    c.pz += -Math.cos(c.heading) * c.spd * dt;
+    return turn / Math.max(dt, 1e-3);
+  }
+
   function updateCreatures(dt) {
     for (const c of creatures) {
       const g = c.model.group;
       const pl = c.place;
-      if (pl.r > 0) {
+      if (pl.r > 0 || c.mode === 'crawl') {
         if (pl.follow) {
           c.center.x = THREE.MathUtils.damp(c.center.x, pos.x, 0.6, dt);
           c.center.z = THREE.MathUtils.damp(c.center.z, pos.z, 0.6, dt);
         }
-        c.angle += (c.dir * pl.speed * dt) / pl.r;
-        const rr = pl.r * (1 + 0.15 * Math.sin(time * 0.13 + c.seed));
-        const x = c.center.x + Math.cos(c.angle) * rr;
-        const z = c.center.z + Math.sin(c.angle) * rr;
+        let x;
+        let z;
+        let yawRate = 0;
+        const bob = Math.sin(time * 0.3 + c.seed);
+        if (c.mode === 'patrol') {
+          // 8자로 순찰
+          c.angle += (c.dir * pl.speed * dt) / (pl.r * 1.25);
+          const lx = pl.r * Math.sin(c.angle);
+          const lz = pl.r * 0.7 * Math.sin(c.angle) * Math.cos(c.angle) * 2;
+          const ca = Math.cos(c.seed);
+          const sa = Math.sin(c.seed);
+          x = c.center.x + lx * ca - lz * sa;
+          z = c.center.z + lx * sa + lz * ca;
+        } else if (c.mode === 'cruise') {
+          // 넓은 타원으로 느긋하게
+          c.angle += (c.dir * pl.speed * dt) / pl.r;
+          const lx = Math.cos(c.angle) * pl.r;
+          const lz = Math.sin(c.angle) * pl.r * 0.6;
+          const ca = Math.cos(c.seed);
+          const sa = Math.sin(c.seed);
+          x = c.center.x + lx * ca - lz * sa;
+          z = c.center.z + lx * sa + lz * ca;
+        } else if (c.mode in AGENT) {
+          const radius = c.mode === 'crawl' ? 0.9 : pl.r;
+          const speed = c.mode === 'crawl' ? CRAWL_SPEED[pl.id] ?? 0.05 : pl.speed;
+          yawRate = steerAgent(c, dt, radius, speed);
+          x = c.px;
+          z = c.pz;
+        } else {
+          // circle · breathe: 둥글게 돌되 반지름이 천천히 커졌다 작아졌다
+          c.angle += (c.dir * pl.speed * dt) / pl.r;
+          const rr = pl.r * (1 + 0.15 * Math.sin(time * 0.13 + c.seed));
+          x = c.center.x + Math.cos(c.angle) * rr;
+          z = c.center.z + Math.sin(c.angle) * rr;
+        }
         const ground = floorY(x, z);
-        const clear = CLEARANCE[pl.id] ?? 0.5;
+        const floorTop = BURROW.has(pl.id) ? ground : groundUnder(x, z, c.foot);
+        const low = Math.max(floorTop + c.below + 0.12, ground + (CLEARANCE[pl.id] ?? 0.3));
+        let top = pl.id === 'otter' ? -0.12 : -0.8;
         let want;
-        if (pl.follow) want = pos.y + Math.sin(time * 0.6 + c.seed) * 1.5;
-        else if (pl.y !== undefined) want = pl.y + (pl.id === 'otter' ? 0 : Math.sin(time * 0.3 + c.seed) * 0.5);
-        else want = ground + pl.h + Math.sin(time * 0.3 + c.seed) * 0.4;
-        want = THREE.MathUtils.clamp(want, ground + clear, pl.id === 'otter' ? -0.12 : -0.8);
-        c.y = c.y === null ? want : Math.max(ground + clear, THREE.MathUtils.damp(c.y, want, 1.2, dt));
+        if (c.mode === 'crawl') want = floorTop + pl.h;
+        else if (pl.follow) want = pos.y + Math.sin(time * 0.6 + c.seed) * 1.5;
+        else if (pl.y !== undefined) want = pl.y + (pl.id === 'otter' ? 0 : bob * 0.5);
+        else if (c.mode === 'bottom') want = ground + pl.h + bob * 0.1;
+        else if (c.mode === 'cruise') want = ground + pl.h + Math.sin(time * 0.11 + c.seed) * 1.6;
+        else if (c.mode === 'drift') want = ground + pl.h + Math.sin(time * 0.45 + c.seed) * 1.1;
+        else want = ground + pl.h + bob * 0.4;
+        if (c.mode === 'breathe' && !pl.follow) {
+          // 가끔 수면으로 올라가 숨을 쉬고 다시 내려감
+          const period = 34 + (c.seed % 9);
+          const ph = ((time + c.seed * 7) % period) / period;
+          const up = THREE.MathUtils.smoothstep(ph, 0.72, 0.8) * (1 - THREE.MathUtils.smoothstep(ph, 0.9, 0.98));
+          top = -0.3;
+          want = THREE.MathUtils.lerp(want, -Math.max(0.35, c.below * 0.7), up);
+        }
+        want = THREE.MathUtils.clamp(want, low, Math.max(top, low));
+        const prevY = c.y;
+        c.y = c.y === null ? want : Math.max(low, THREE.MathUtils.damp(c.y, want, 1.2, dt));
+        // 움직인 방향을 보고, 오르내리면 고개를 들거나 숙이고, 돌 때는 살짝 기울임
+        const vx = (x - g.position.x) / Math.max(dt, 1e-3);
+        const vz = (z - g.position.z) / Math.max(dt, 1e-3);
+        const vh = Math.hypot(vx, vz);
+        const vy = prevY === null ? 0 : (c.y - prevY) / Math.max(dt, 1e-3);
+        if (prevY === null) {
+          g.rotation.y = c.mode in AGENT ? c.heading : Math.atan2(c.dir * Math.sin(c.angle), -c.dir * Math.cos(c.angle));
+        } else if (vh > 0.01) {
+          const yawGoal = Math.atan2(-vx, -vz);
+          const before = g.rotation.y;
+          g.rotation.y += wrapAngle(yawGoal - g.rotation.y) * (1 - Math.exp(-5 * dt));
+          if (!yawRate) yawRate = wrapAngle(g.rotation.y - before) / Math.max(dt, 1e-3);
+        }
+        const flat = c.mode === 'crawl';
+        g.rotation.x = THREE.MathUtils.damp(g.rotation.x, flat ? 0 : THREE.MathUtils.clamp(Math.atan2(vy, Math.max(vh, 0.05)), -0.45, 0.45), 3, dt);
+        g.rotation.z = THREE.MathUtils.damp(g.rotation.z, flat ? 0 : THREE.MathUtils.clamp(yawRate * 0.25, -0.35, 0.35), 3, dt);
         g.position.set(x, c.y, z);
-        g.rotation.y = Math.atan2(c.dir * Math.sin(c.angle), -c.dir * Math.cos(c.angle));
       }
       c.model.animate(time + c.seed);
 
