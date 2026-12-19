@@ -353,7 +353,7 @@ def export(sid, parts):
     bpy.ops.export_scene.gltf(
         filepath=path, export_format='GLB', use_selection=True, export_apply=True, export_yup=True,
         export_texcoords=True, export_normals=True, export_materials='EXPORT',
-        export_image_format='JPEG', export_jpeg_quality=86,
+        **F.EXPORT_OPTS,
     )
     tris = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in parts)
     print(f'[ocean-creature] {sid}: {tris} tris, {os.path.getsize(path) // 1024} KB, nodes={[o.name for o in parts]}')
