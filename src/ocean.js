@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=153';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=153';
-import * as DECOR from './ocean-decor.js?v=153';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=154';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=154';
+import * as DECOR from './ocean-decor.js?v=154';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -11,6 +11,7 @@ const TERRAIN_SIZE = 280;
 const FOUND_KEY = 'solar.ocean.found';
 const START = new THREE.Vector3(0, -3.5, 10);
 const SWIM_SPEED = 1.5;
+const TURN_SPEED = 1.6; // A·D 회전 속도(라디안/초)
 const HEAD_CLEAR = 0.7;
 const SURFACE_Y = -0.45;
 const SUN_DIR = new THREE.Vector3(0.35, 1, 0.22).normalize();
@@ -233,6 +234,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   loadCreatureModels(); // Blender GLB 생물 미리 받기
   const el = {
     hideBtn: $('btn-ocean-hide'),
+    showBtn: $('btn-ocean-show'),
     resetBtn: $('btn-ocean-reset'),
     caption: $('ocean-caption'),
     title: $('ocean-site'),
@@ -699,7 +701,8 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   function setUiHidden(on) {
     uiHidden = on;
     document.body.classList.toggle('ocean-ui-hidden', on);
-    if (on) showCaption('👆 화면을 클릭하면 메뉴가 다시 보여요', 3);
+    el.showBtn.hidden = !on;
+    if (on) showCaption('👀 오른쪽 위 버튼을 누르면 메뉴가 다시 보여요', 3);
     else el.caption.classList.remove('show');
   }
   function showCaption(text, secs = 5) {
@@ -708,12 +711,14 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     el.caption.classList.add('show');
     captionTimer = secs;
   }
-  // 메뉴는 화면을 클릭(터치)해야만 다시 보임. 키보드·휠은 숨김 타이머만 미룸
-  window.addEventListener('pointerdown', () => {
+  // 숨긴 메뉴는 👀 메뉴 보이기 버튼으로만 다시 보임. 다른 입력은 숨김 타이머만 미룸
+  for (const type of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(type, () => { if (!uiHidden) idle = 0; }, { passive: true });
+  el.showBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    el.showBtn.blur();
     idle = 0;
-    if (uiHidden && active) setUiHidden(false);
-  }, { passive: true });
-  for (const type of ['keydown', 'wheel']) window.addEventListener(type, () => { if (!uiHidden) idle = 0; }, { passive: true });
+    setUiHidden(false);
+  });
   // 🔄 도감 초기화: 만난 친구 기록을 지우고 처음부터 다시 찾기
   el.resetBtn.addEventListener('click', () => {
     el.resetBtn.blur();
@@ -1360,12 +1365,14 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     const held = (...codes) => codes.some((c) => keysHeld.has(c));
     const axis = (a, b) => (a ? 1 : 0) - (b ? 1 : 0);
     const fwd = axis(held('KeyW', 'ArrowUp') || touch.forward, held('KeyS', 'ArrowDown') || touch.backward);
-    const strafe = axis(held('KeyD', 'ArrowRight') || touch.right, held('KeyA', 'ArrowLeft') || touch.left);
+    const turn = axis(held('KeyD', 'ArrowRight') || touch.right, held('KeyA', 'ArrowLeft') || touch.left);
     const vert = axis(held('Space', 'KeyE') || touch.up, held('KeyC', 'KeyQ') || touch.down);
     const fast = held('ShiftLeft', 'ShiftRight') ? 2 : 1;
-    const manual = fwd || strafe || vert;
+    const manual = fwd || turn || vert;
     if (manual && autoSwim) setAutoSwim(false);
     if (manual || pointer) turnGoal = null;
+    // A·D(←·→)는 제자리에서 왼쪽·오른쪽으로 몸을 돌림
+    if (turn) yaw = wrapAngle(yaw - turn * TURN_SPEED * (fast > 1 ? 1.5 : 1) * dt);
 
     lookDir.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
     right.set(Math.cos(yaw), 0, -Math.sin(yaw));
@@ -1379,8 +1386,8 @@ export function createOceanController({ scene, camera, controls, ambientLight })
         turnGoal.left -= dt;
         if (turnGoal.left < 0) turnGoal = null;
       }
-      // 앞뒤·옆은 수평으로만, 위아래는 Q·E 로만 움직임
-      wish.set(-Math.sin(yaw) * fwd + right.x * strafe, 0, -Math.cos(yaw) * fwd + right.z * strafe);
+      // 앞뒤는 수평으로만, 위아래는 Q·E 로만 움직임
+      wish.set(-Math.sin(yaw) * fwd, 0, -Math.cos(yaw) * fwd);
       if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(SWIM_SPEED * fast);
       // Q·E(위아래)는 앞뒤 이동과 따로 더해서 함께 눌러도 제 속도로 오르내림
       wish.y += vert * SWIM_SPEED * fast;
