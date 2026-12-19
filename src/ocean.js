@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=158';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=158';
-import * as DECOR from './ocean-decor.js?v=158';
-import { createOceanAudio } from './ocean-audio.js?v=158';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=160';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=160';
+import * as DECOR from './ocean-decor.js?v=160';
+import { createOceanAudio } from './ocean-audio.js?v=160';
+import { SITE_EVENTS, EVENT_INFO, createEventStage } from './ocean-events.js?v=160';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -238,6 +239,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   const heard = [];
   const el = {
     soundBtn: $('btn-ocean-sound'),
+    actions: document.querySelector('#ocean-hud .ocean-actions'),
     hideBtn: $('btn-ocean-hide'),
     showBtn: $('btn-ocean-show'),
     resetBtn: $('btn-ocean-reset'),
@@ -281,6 +283,12 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   let pointer = null;
   let found = loadFound();
   let bubbles = null;
+  // ✨ 특별한 순간(용암 분출·고래 사냥 등): 바다마다 가끔 일어남
+  let stage = null;
+  let eventTimer = Infinity;
+  let eventIdx = 0;
+  let pxNow = 400;
+  const evTmp = new THREE.Vector3();
 
   const shared = { uTime: { value: 0 }, uCaustic: { value: 1 } };
   const pos = new THREE.Vector3();
@@ -628,16 +636,21 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     root.add(parts.motes, bubbles.pts);
   }
 
+  function makeModel(id) {
+    const model = CREATURE_BUILDERS[id]();
+    model.group.traverse((o) => {
+      if (!o.isMesh) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      mats.forEach((m) => {
+        if (m.isMeshStandardMaterial) patchOceanMaterial(m, shared, o.userData.fx || {});
+      });
+    });
+    return model;
+  }
+
   function buildCreatures() {
     creatures = site.creatures.map((place, i) => {
-      const model = CREATURE_BUILDERS[place.id]();
-      model.group.traverse((o) => {
-        if (!o.isMesh) return;
-        const mats = Array.isArray(o.material) ? o.material : [o.material];
-        mats.forEach((m) => {
-          if (m.isMeshStandardMaterial) patchOceanMaterial(m, shared, o.userData.fx || {});
-        });
-      });
+      const model = makeModel(place.id);
       model.group.rotation.order = 'YXZ';
       model.animate(0);
       _box.setFromObject(model.group);
@@ -689,6 +702,88 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     buildTerrain();
     buildDecor();
     buildCreatures();
+    buildEventStage();
+  }
+
+  function buildEventStage() {
+    stage = null;
+    if (!SITE_EVENTS[site.id]) return;
+    // 용암 불빛: 처음부터 장면에 넣어 둬야(밝기 0) 나중에 켤 때 셰이더를 다시 만들며 멈칫하지 않음
+    const light = new THREE.PointLight(0xff6a20, 0, 18, 1.6);
+    root.add(light);
+    stage = createEventStage({
+      root,
+      floorY,
+      light,
+      makeCreature: makeModel,
+      say: showInfo,
+      sound(name, wp, extra) {
+        evTmp.copy(wp).sub(pos);
+        const d = evTmp.length();
+        const pan = d > 0.01 ? THREE.MathUtils.clamp(evTmp.dot(right) / d, -1, 1) * 0.8 : 0;
+        audio.play(name, pan, THREE.MathUtils.clamp(1.15 - d / 50, 0.3, 1), extra);
+      }
+    });
+  }
+
+  // 특별한 순간을 다이버 앞쪽(잘 보이는 곳)에서 시작. kind 가 없으면 저절로 일어나는(auto) 것 중에서 차례로
+  function startEvent(kind) {
+    if (!stage || stage.current) return;
+    if (!kind) {
+      const list = SITE_EVENTS[site.id].filter((k) => EVENT_INFO[k].auto);
+      if (!list.length) return;
+      kind = list[eventIdx++ % list.length];
+    }
+    const info = EVENT_INFO[kind];
+    let best = null;
+    let bestScore = -Infinity;
+    for (let i = 0; i < 9; i++) {
+      const h = yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.28;
+      let x = pos.x - Math.sin(h) * info.dist;
+      let z = pos.z - Math.cos(h) * info.dist;
+      const r = Math.hypot(x - AREA.x, z - AREA.z);
+      if (r > AREA.r - 10) {
+        x = AREA.x + ((x - AREA.x) * (AREA.r - 10)) / r;
+        z = AREA.z + ((z - AREA.z) * (AREA.r - 10)) / r;
+      }
+      // 용암은 평평하고 다이버보다 충분히 아래, 고래는 물이 깊은 곳
+      const f = floorY(x, z);
+      const flat = -Math.abs(floorY(x + 2, z) - floorY(x - 2, z)) - Math.abs(floorY(x, z + 2) - floorY(x, z - 2));
+      const score = (kind === 'lava' ? Math.min(pos.y - f, 6) + flat * 2 : -f) - Math.ceil(i / 2) * 0.3;
+      if (score > bestScore) {
+        bestScore = score;
+        best = new THREE.Vector3(x, 0, z);
+      }
+    }
+    if (watch) endWatch();
+    const ev = stage.start(kind, best, pos);
+    showInfo(info.title, info.desc);
+    lookAtEvent(ev, 2.5);
+  }
+
+  function lookAtEvent(ev, secs) {
+    if (autoSwim) return;
+    const goal = aimAt(ev.focus);
+    turnGoal = { yaw: goal.yaw, pitch: goal.pitch, left: secs };
+  }
+
+  function updateEvents(dt) {
+    if (!stage) return;
+    if (!stage.current && SITE_EVENTS[site.id].some((k) => EVENT_INFO[k].auto)) {
+      eventTimer -= dt;
+      if (eventTimer < 0) startEvent();
+    }
+    const r = stage.update(dt, time, pxNow);
+    if (r?.ended) {
+      const info = EVENT_INFO[r.ended.kind];
+      showInfo(info.end, info.endDesc);
+      eventTimer = 90 + Math.random() * 60;
+      if (autoSwim) {
+        autoMode = 'tour';
+        waypoint = null;
+        travelYaw = yaw;
+      }
+    }
   }
 
   // ---------- HUD ----------
@@ -931,6 +1026,20 @@ export function createOceanController({ scene, camera, controls, ambientLight })
 
   // 자동헤엄 한 프레임: 원하는 속도(wish)를 채우고 고개(yaw·pitch)를 돌림
   function updateAutoSwim(dt) {
+    // 특별한 순간이 벌어지는 동안은 그쪽을 보며 알맞은 거리에서 구경
+    if (stage?.current) {
+      const ev = stage.current;
+      const info = EVENT_INFO[ev.kind];
+      const aim = aimAt(ev.focus);
+      if (!pointer) steer(aim.yaw, aim.pitch, 2, dt);
+      tmp.copy(ev.focus).sub(pos);
+      tmp.y = 0;
+      const d = Math.max(tmp.length(), 0.01);
+      const k = THREE.MathUtils.clamp((d - info.keep) * 0.4, -0.6, 1.4);
+      const goalY = THREE.MathUtils.clamp(ev.kind === 'lava' ? ev.focus.y + 3.5 : -3.5, floorY(pos.x, pos.z) + 1.5, -1.5);
+      wish.set((tmp.x / d) * k, THREE.MathUtils.clamp((goalY - pos.y) * 0.5, -0.6, 0.6), (tmp.z / d) * k);
+      return;
+    }
     scanTimer -= dt;
     if (autoMode === 'tour' && scanTimer < 0) {
       scanTimer = 0.25;
@@ -994,6 +1103,28 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     showInfo('🧭 저쪽에 친구가 있어요', `앞쪽 약 ${Math.max(1, Math.round(goal.dist))}m에 아직 못 만난 친구가 있어요. 천천히 다가가 봐요!${hint}`);
   }
 
+  // 바다마다 특별한 순간 버튼 (용암 분출처럼 저절로 안 일어나는 것도 여기서 봄)
+  function renderEventButtons() {
+    el.actions.querySelectorAll('.ocean-event-btn').forEach((b) => b.remove());
+    for (const kind of SITE_EVENTS[site.id] || []) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'globe-city-btn ocean-event-btn';
+      b.textContent = EVENT_INFO[kind].button;
+      b.addEventListener('click', () => {
+        b.blur();
+        if (!active || !stage) return;
+        const cur = stage.current;
+        if (cur) {
+          const info = EVENT_INFO[cur.kind];
+          if (cur.kind === kind) showInfo(info.title, info.desc);
+          else showInfo(`${info.emoji} 지금은 다른 장면을 보는 중이에요`, '이 장면이 끝나면 다시 눌러 봐요.');
+          lookAtEvent(cur, 2);
+        } else startEvent(kind);
+      });
+      el.actions.append(b);
+    }
+  }
   el.auto.addEventListener('click', () => {
     el.auto.blur();
     if (active) setAutoSwim(!autoSwim);
@@ -1091,6 +1222,9 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     renderBook();
     showInfo(`${site.emoji} ${site.shortName}에 풍덩!`, site.intro);
     audio.start(site.id);
+    eventIdx = 0;
+    eventTimer = SITE_EVENTS[site.id] ? 40 : Infinity;
+    renderEventButtons();
     updateCamera(0);
     updateEnvironment();
     return true;
@@ -1106,6 +1240,8 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     root = null;
     parts = null;
     bubbles = null;
+    stage?.dispose();
+    stage = null;
     creatures = [];
     ambientLight.color.setHex(saved.ambientColor);
     ambientLight.intensity = saved.ambientIntensity;
@@ -1158,6 +1294,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     mu.uTime.value = time;
     mu.uPx.value = px;
     bubbles.pts.material.uniforms.uPx.value = px;
+    pxNow = px;
   }
 
   function updateCamera(speedK) {
@@ -1450,6 +1587,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     updateEnvironment();
     updateBubbles(dt);
     updateCreatures(dt);
+    updateEvents(dt);
     updateHud(dt);
     updateAudio(dt, speedK);
   }
