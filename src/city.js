@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=141';
-import { createSeoulBackdrop } from './seoul-terrain.js?v=141';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=143';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=143';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -73,7 +73,18 @@ const SEOUL_STREAM_CHUNKS = [
   { id: 'city-gangdong-cheonho', cx: 12400, cz: -400, loadR: 4600 },
   { id: 'city-eunpyeong-west', cx: -7900, cz: -4600, loadR: 4000 },
   { id: 'city-eunpyeong-hanok', cx: -4110, cz: -4200, loadR: 4200 },
-  { id: 'city-eunpyeong-bukhansan', cx: -4360, cz: -8700, loadR: 4200 }
+  { id: 'city-eunpyeong-bukhansan', cx: -4360, cz: -8700, loadR: 4200 },
+  // Sprint 2 Full Outer Seoul Coverage: SW (Mokdong·Gocheok·Guro·Gasan·Dongjak·Gwanak) + NE (Seongbuk·Cheongnyangni·Jungnang·Mia·Nowon)
+  { id: 'city-mokdong-gocheok', cx: -11385, cz: 5012, loadR: 4600 },
+  { id: 'city-guro-gasan', cx: -8245, cz: 6740, loadR: 4500 },
+  { id: 'city-dongjak-boramae', cx: -5218, cz: 7315, loadR: 4000 },
+  { id: 'city-dongjak-sadang', cx: -1878, cz: 6410, loadR: 4200 },
+  { id: 'city-gwanak-snu', cx: -3560, cz: 10500, loadR: 4600 },
+  { id: 'city-seongbuk-jeongneung', cx: 190, cz: -6380, loadR: 4200 },
+  { id: 'city-cheongnyangni-koreauniv', cx: 4550, cz: -3670, loadR: 4300 },
+  { id: 'city-jungnang-sangbong', cx: 7870, cz: -3870, loadR: 4000 },
+  { id: 'city-mia-suyu', cx: 3850, cz: -8200, loadR: 4200 },
+  { id: 'city-nowon-taereung', cx: 7170, cz: -8900, loadR: 4600 }
 ];
 
 const LANDMARK_EXTRA_CHUNKS = {};
@@ -118,7 +129,18 @@ const CITY_FAST_SPOTS = {
     { id: 'gangdong-cheonho', label: '🌉 천호·올림픽대교', ox: 9420, oy: 120, oz: 2320, tx: 9981, ty: 20, tz: 1645 },
     { id: 'bridge-worldcup', label: '🌉 월드컵·성산대교', ox: -9380, oy: 115, oz: -220, tx: -8980, ty: 15, tz: -660 },
     { id: 'bridge-sogang', label: '🌉 서강·한강철교', ox: -5920, oy: 95, oz: 1750, tx: -5450, ty: 12, tz: 1280 },
-    { id: 'eunpyeong-hanok', label: '🏯 은평한옥마을·진관사', ox: -4750, oy: 145, oz: -9720, tx: -4407, ty: 38, tz: -10033 }
+    { id: 'eunpyeong-hanok', label: '🏯 은평한옥마을·진관사', ox: -4750, oy: 145, oz: -9720, tx: -4407, ty: 38, tz: -10033 },
+    { id: 'gocheok-dome', label: '⚾ 고척스카이돔·목동', ox: -10340, oy: 95, oz: 6220, tx: -10690, ty: 15, tz: 5897 },
+    { id: 'sindorim-dcube', label: '🏢 신도림·구로디지털', ox: -8210, oy: 120, oz: 5060, tx: -8555, ty: 35, tz: 4717 },
+    { id: 'boramae-park', label: '🌳 동작 보라매공원', ox: -5820, oy: 90, oz: 6760, tx: -6154, ty: 5, tz: 6431 },
+    { id: 'hyeonchungwon', label: '🕯️ 국립서울현충원', ox: -980, oy: 85, oz: 5980, tx: -1291, ty: 10, tz: 5663 },
+    { id: 'snu-campus', label: '🎓 서울대·관악캠퍼스', ox: -3220, oy: 135, oz: 9740, tx: -3460, ty: 45, tz: 9520 },
+    { id: 'gwanaksan-peak', label: '⛰️ 관악산 연주대', ox: -1810, oy: 565, oz: 12060, tx: -2138, ty: 502, tz: 11785 },
+    { id: 'cheongnyangni', label: '🏙️ 청량리역·SKY-L65', ox: 4790, oy: 195, oz: -2940, tx: 5169, ty: 85, tz: -3276 },
+    { id: 'korea-univ', label: '🏛️ 안암 고려대·경희대', ox: 3610, oy: 115, oz: -3950, tx: 3898, ty: 35, tz: -4267 },
+    { id: 'jungnang-sangbong', label: '🌆 중랑 상봉·용마산', ox: 8220, oy: 130, oz: -4680, tx: 8558, ty: 45, tz: -5035 },
+    { id: 'dream-forest', label: '🦌 북서울꿈의숲·미아', ox: 4180, oy: 155, oz: -7430, tx: 4520, ty: 72, tz: -7760 },
+    { id: 'nowon-taereung', label: '🏞️ 노원·태릉', ox: 6090, oy: 125, oz: -11220, tx: 6449, ty: 28, tz: -11581 }
   ],
   'kr-busan-haeundae': [
     { id: 'marine-city', label: '🏙️ 마린시티·동백섬', ox: -160, oy: 185, oz: 450, tx: -480, ty: 70, tz: -120 },
@@ -1896,7 +1918,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=141`,
+      `./src/assets/models/${id}.glb?v=143`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -1936,7 +1958,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           populateMountainForest(model, 3600);
           seoulTraffic = buildSeoulStreetlightsAndTraffic(model);
           updateSeoulChunkStreaming(true);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=141', (bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=143', (bGltf) => {
             if (!active || seq !== loadSeq) return;
             const bModel = bGltf.scene;
             bModel.scale.copy(model.scale);
@@ -1959,7 +1981,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=141`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=143`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -2089,7 +2111,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=141`,
+        `./src/assets/models/${chunk.id}.glb?v=143`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;
