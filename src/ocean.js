@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=155';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=155';
-import * as DECOR from './ocean-decor.js?v=155';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=156';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=156';
+import * as DECOR from './ocean-decor.js?v=156';
+import { createOceanAudio } from './ocean-audio.js?v=156';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -232,7 +233,11 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   const hud = document.getElementById('ocean-hud');
   const $ = (id) => document.getElementById(id);
   loadCreatureModels(); // Blender GLB 생물 미리 받기
+  const audio = createOceanAudio();
+  const SOUNDY = new Set(['dolphin', 'humpback', 'sealion', 'parrotfish']); // 소리를 내는 생물
+  const heard = [];
   const el = {
+    soundBtn: $('btn-ocean-sound'),
     hideBtn: $('btn-ocean-hide'),
     showBtn: $('btn-ocean-show'),
     resetBtn: $('btn-ocean-reset'),
@@ -734,6 +739,20 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     showInfo('🔄 도감을 처음부터!', '만난 친구 기록을 모두 지웠어요. 바다 친구들을 다시 찾아봐요!');
     notifyChange();
   });
+  // 🔊 물속 소리 켜기·끄기 (기억해 둠)
+  function renderSoundBtn() {
+    const on = audio.isEnabled();
+    el.soundBtn.textContent = on ? '🔊' : '🔇';
+    el.soundBtn.title = on ? '물속 소리 끄기' : '물속 소리 켜기';
+    el.soundBtn.setAttribute('aria-label', el.soundBtn.title);
+    el.soundBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  renderSoundBtn();
+  el.soundBtn.addEventListener('click', () => {
+    el.soundBtn.blur();
+    audio.setEnabled(!audio.isEnabled());
+    renderSoundBtn();
+  });
   el.hideBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     el.hideBtn.blur();
@@ -1071,6 +1090,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     document.body.classList.add('ocean-diving');
     renderBook();
     showInfo(`${site.emoji} ${site.shortName}에 풍덩!`, site.intro);
+    audio.start(site.id);
     updateCamera(0);
     updateEnvironment();
     return true;
@@ -1097,6 +1117,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     controls.enabled = saved.controlsEnabled;
     hud.classList.add('hidden');
     document.body.classList.remove('ocean-diving');
+    audio.stop();
   }
 
   function releaseInput() {
@@ -1157,7 +1178,13 @@ export function createOceanController({ scene, camera, controls, ambientLight })
 
   function updateBubbles(dt) {
     const { pool, pts } = bubbles;
+    const before = breath;
     breath -= dt;
+    // 숨소리: 내쉴 때 보글보글(거품과 같은 때), 다음 날숨 전에 쉬익 들이쉼
+    if (pos.y < -1) {
+      if (before >= 0 && breath < 0) audio.exhale();
+      if (before >= -3 && breath < -3) audio.inhale();
+    }
     const exhaling = breath < 0 && breath > -0.75 && pos.y < -1;
     if (breath < -4.2) breath = 0.4 + Math.random() * 0.4;
     if (exhaling) {
@@ -1424,6 +1451,19 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     updateBubbles(dt);
     updateCreatures(dt);
     updateHud(dt);
+    updateAudio(dt, speedK);
+  }
+
+  function updateAudio(dt, speedK) {
+    heard.length = 0;
+    for (const c of creatures) {
+      if (!SOUNDY.has(c.id)) continue;
+      tmp.copy(c.model.group.position).sub(pos);
+      const dist = tmp.length();
+      heard.push({ id: c.id, dist, pan: dist > 0.01 ? THREE.MathUtils.clamp(tmp.dot(right) / dist, -1, 1) * 0.8 : 0 });
+    }
+    const depth = Math.max(0, -pos.y);
+    audio.update(dt, { depth, nearSurface: 1 - THREE.MathUtils.smoothstep(depth, 0.8, 4), speed: speedK, kick, creatures: heard });
   }
 
   // ---------- 입력 ----------

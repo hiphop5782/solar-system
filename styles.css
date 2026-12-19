@@ -1771,8 +1771,8 @@ body.ocean-diving .ocean-readout {
   top: 14px;
   z-index: 41;
 }
-/* 좁은 화면은 오른쪽 위 아이콘 줄과 겹치므로 그 바로 아래 왼쪽 끝 */
-@media (max-width: 600px) {
+/* 지역 표시(약 480px)와 오른쪽 위 아이콘 줄(약 340px)이 한 줄에 안 들어가면 아이콘 바로 아래 왼쪽 끝 */
+@media (max-width: 860px) {
   body.ocean-diving .ocean-readout {
     top: 62px;
   }
