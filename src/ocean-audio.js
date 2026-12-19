@@ -418,7 +418,67 @@ export function createOceanAudio() {
     for (let i = 0; i < 70; i++) bubble(t + Math.pow(Math.random(), 1.5) * 2.5, rand(150, 900), rand(0.03, 0.1) * vol, clamp(pan + rand(-0.6, 0.6), -1, 1), nodes.world);
   }
 
-  const EVENT_SOUNDS = { lavaRumble, lavaPop, netBubbles, whaleCall, splash, whaleSong: (pan, vol) => whaleSong(pan, vol) };
+  // 물고기 떼가 한꺼번에 방향을 틀 때 '쏴아'
+  function schoolRush(pan, vol) {
+    const t = ctx.currentTime;
+    const s = loop(nodes.white);
+    const bp = filter('bandpass', 700, 0.8);
+    const g = gain(0);
+    chain(s, bp, g, panner(pan), nodes.world);
+    bp.frequency.setValueAtTime(500, t);
+    bp.frequency.linearRampToValueAtTime(1400, t + 0.6);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.1 * vol, t + 0.15);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+    s.start(t);
+    s.stop(t + 1);
+  }
+
+  // 큰 몸이 훅 지나가는 소리
+  function whoosh(pan, vol) {
+    const t = ctx.currentTime;
+    const s = loop(nodes.brown, 1.2);
+    const lp = filter('lowpass', 400, 0.7);
+    const g = gain(0);
+    chain(s, lp, g, panner(pan), nodes.world);
+    lp.frequency.setValueAtTime(250, t);
+    lp.frequency.linearRampToValueAtTime(900, t + 0.4);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.4 * vol, t + 0.3);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 1.2);
+    s.start(t);
+    s.stop(t + 1.3);
+  }
+
+  // 바닷새가 물에 꽂힘: 퐁 + 거품
+  function birdDive(pan, vol) {
+    const t = ctx.currentTime;
+    burst(t, 0.12, { gainV: 0.2 * vol, hp: 300, lp: 3000, pan });
+    const o = ctx.createOscillator();
+    const g = gain(0);
+    chain(o, g, panner(pan), nodes.world);
+    o.frequency.setValueAtTime(900, t);
+    o.frequency.exponentialRampToValueAtTime(250, t + 0.12);
+    g.gain.setValueAtTime(0.12 * vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+    o.start(t);
+    o.stop(t + 0.2);
+    for (let i = 0; i < 18; i++) bubble(t + 0.05 + Math.random() * 0.7, rand(300, 1000), rand(0.03, 0.08) * vol, pan, nodes.world);
+  }
+
+  const EVENT_SOUNDS = {
+    lavaRumble,
+    lavaPop,
+    netBubbles,
+    whaleCall,
+    splash,
+    schoolRush,
+    whoosh,
+    birdDive,
+    whaleSong: (pan, vol) => whaleSong(pan, vol),
+    dolphin: (pan, vol) => (Math.random() < 0.5 ? dolphinWhistle(pan, vol) : dolphinClicks(pan, vol)),
+    sealion: (pan, vol) => seaLionBark(pan, vol)
+  };
 
   const VOICES = {
     dolphin: { range: 40, every: [2.5, 7], play: (pan, v) => (Math.random() < 0.6 ? dolphinWhistle(pan, v) : dolphinClicks(pan, v)) },
