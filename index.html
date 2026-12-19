@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=162" />
+  <link rel="stylesheet" href="styles.css?v=163" />
   <script type="importmap">
     {
       "imports": {
@@ -35,6 +35,7 @@
     <div class="hud-top-actions">
       <!-- 바닷속에서만 보이는 작은 아이콘 -->
       <button id="btn-ocean-sound" class="mobile-menu-btn ocean-icon ocean-only" type="button" title="물속 소리 끄기" aria-label="물속 소리 끄기" aria-pressed="true">🔊</button>
+      <button id="btn-ocean-weather" class="mobile-menu-btn ocean-icon ocean-only" type="button" title="시간대·날씨 바꾸기" aria-label="시간대·날씨 바꾸기">☀️</button>
       <button id="btn-ocean-reset" class="mobile-menu-btn ocean-icon ocean-only" type="button" title="도감 초기화 — 만난 친구 기록을 지우고 처음부터" aria-label="도감 초기화">🔄</button>
       <button id="btn-ocean-hide" class="mobile-menu-btn ocean-icon ocean-only" type="button" title="메뉴 숨기기 — 👀 메뉴 버튼으로 다시 보여요" aria-label="메뉴 숨기기">🙈</button>
       <button id="btn-hud-prev" class="mobile-menu-btn hud-back-btn hidden" type="button" aria-label="이전 화면으로">
@@ -242,6 +243,8 @@
   <section id="ocean-hud" class="ocean-hud hidden" aria-label="바닷속 탐험">
     <div class="ocean-mask" aria-hidden="true"></div>
     <div id="ocean-caption" class="ocean-caption" aria-hidden="true"></div>
+    <div id="ocean-fade" class="ocean-fade" aria-hidden="true"></div>
+    <div id="ocean-show-title" class="ocean-show-title" aria-live="polite"></div>
     <aside id="ocean-fact" class="ocean-fact" aria-live="polite" aria-label="바다 친구 정보"></aside>
     <button id="btn-ocean-show" class="ocean-show-btn" type="button" title="메뉴 보이기" aria-label="메뉴 보이기" hidden>👀 메뉴</button>
     <div class="ocean-readout">
@@ -275,6 +278,7 @@
           <button id="btn-ocean-auto" class="globe-city-btn" type="button">🏊 자동으로 헤엄치기</button>
           <button id="btn-ocean-find" class="globe-city-btn" type="button">🧭 친구 찾기</button>
           <button id="btn-ocean-sites" class="globe-city-btn" type="button" aria-expanded="false">🗺️ 다른 바다 보기</button>
+          <button id="btn-ocean-tv" class="globe-city-btn" type="button" title="카페·교실 화면에 틀어 두기: 메뉴 없이 저절로 헤엄치며 몇 분마다 다른 바다로 옮겨 가요">📺 전시 모드</button>
         </div>
       </div>
     </div>
@@ -285,6 +289,6 @@
     <div id="planet-buttons" class="planet-buttons"></div>
   </nav>
 
-  <script type="module" src="src/main.js?v=162"></script>
+  <script type="module" src="src/main.js?v=163"></script>
 </body>
 </html>

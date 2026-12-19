@@ -1875,6 +1875,69 @@ body.ocean-ui-hidden :is(.hud-top, .planet-dock, .ocean-readout, .ocean-bottom) 
     font-size: 15px;
   }
 }
+/* 📺 전시 모드: 바다를 옮길 때 어두워지는 막, 크게 뜨는 바다 이름, 큰 자막 */
+.ocean-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  background: #03202f;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1.3s ease;
+}
+.ocean-fade.on {
+  opacity: 1;
+}
+.ocean-show-title {
+  position: absolute;
+  left: 50%;
+  top: 22%;
+  z-index: 61;
+  transform: translate(-50%, 10px);
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 2px 18px rgba(0, 20, 40, 0.7);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1.2s ease, transform 1.2s ease;
+}
+.ocean-show-title.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.ocean-show-title strong {
+  display: block;
+  font-size: clamp(28px, 5vw, 56px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.ocean-show-title span {
+  display: block;
+  margin-top: 6px;
+  font-size: clamp(15px, 2vw, 22px);
+  color: #d9f4ff;
+}
+body.ocean-show .ocean-caption {
+  bottom: 46px;
+  max-width: min(90vw, 860px);
+  padding: 12px 28px;
+  font-size: clamp(17px, 2.2vw, 26px);
+}
+body.ocean-show .ocean-fact {
+  width: min(360px, 40vw);
+  font-size: 15px;
+}
+body.ocean-show .ocean-fact-rows dt {
+  flex-basis: 96px;
+}
+body.ocean-show .ocean-fact-close {
+  display: none;
+}
+body.ocean-show.ocean-ui-hidden #ocean-hud,
+body.ocean-show.ocean-ui-hidden canvas {
+  cursor: none;
+}
 /* 메뉴를 숨겼을 때만 오른쪽 위에 뜨는 다시 보이기 버튼 */
 .ocean-show-btn {
   position: absolute;
@@ -1982,5 +2045,18 @@ body.ocean-diving .ocean-close {
     font-size: 12px;
     padding: 7px 4px;
     white-space: nowrap;
+  }
+}
+
+/* 바닷속 위쪽 아이콘이 많아져서 좁은 폰에서는 조금 작게 */
+@media (max-width: 420px) {
+  body.ocean-diving .hud-top .hud-top-actions {
+    gap: 4px;
+  }
+  body.ocean-diving .hud-top .hud-top-actions .mobile-menu-btn {
+    width: 36px;
+    min-width: 36px;
+    padding: 0;
+    justify-content: center;
   }
 }

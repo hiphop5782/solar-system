@@ -126,7 +126,11 @@ export function createOceanAudio() {
     n.swimFilter = filter('bandpass', 320, 0.9);
     n.swimGain = gain(0);
     chain(swim, n.swimFilter, n.swimGain, n.breath);
-    for (const s of [bed, rumble, wash, swim, swell, waves]) s.start();
+    // 비: 수면을 두드리는 쏴아 소리 (물속에서는 먹먹하게, 물 밖에서는 또렷하게)
+    const rain = loop(n.white, 0.9);
+    n.rainGain = gain(0);
+    chain(rain, filter('highpass', 900, 0.5), filter('lowpass', 6000, 0.5), n.rainGain, n.world);
+    for (const s of [bed, rumble, wash, swim, swell, waves, rain]) s.start();
     return n;
   }
 
@@ -545,18 +549,21 @@ export function createOceanAudio() {
     if (!live()) return;
     const t = ctx.currentTime;
     const deep = clamp(state.depth / 30, 0, 1);
-    nodes.muffle.frequency.setTargetAtTime(1900 - deep * 1100, t, 0.5);
-    nodes.bedGain.gain.setTargetAtTime(0.55 - deep * 0.15, t, 0.8);
-    nodes.rumbleGain.gain.setTargetAtTime(0.5 + deep * 0.35, t, 0.8);
-    const near = clamp(state.nearSurface, 0, 1);
+    const above = state.above ? 1 : 0; // 수면 위로 고개를 내밀면 먹먹함이 걷히고 파도 소리가 커짐
+    nodes.muffle.frequency.setTargetAtTime(above ? 9000 : 1900 - deep * 1100, t, above ? 0.15 : 0.5);
+    nodes.wet.gain.setTargetAtTime(above ? 0.08 : 0.5, t, 0.3);
+    nodes.bedGain.gain.setTargetAtTime(above ? 0.12 : 0.55 - deep * 0.15, t, 0.4);
+    nodes.rumbleGain.gain.setTargetAtTime(above ? 0.08 : 0.5 + deep * 0.35, t, 0.4);
+    const near = above ? 1.8 : clamp(state.nearSurface, 0, 1);
     nodes.washGain.gain.setTargetAtTime(near * 0.18, t, 0.5);
     nodes.washLfo.gain.setTargetAtTime(near * 0.12, t, 0.5);
+    nodes.rainGain.gain.setTargetAtTime((state.rain || 0) * (above ? 0.5 : 0.22 * (1 - deep * 0.6)), t, 0.6);
     // 오리발을 찰 때마다 물이 쓸리는 소리
     const sw = state.speed * (0.5 + 0.5 * Math.max(0, Math.sin(state.kick)));
     nodes.swimGain.gain.setTargetAtTime(sw * 0.16, t, 0.08);
     nodes.swimFilter.frequency.setTargetAtTime(240 + state.speed * 220, t, 0.2);
     // 딱총새우 타닥타닥 (산호초일수록 많음, 깊으면 조금 줄어듦)
-    crackleDebt += dt * (REEF_CRACKLE[siteId] ?? 6) * (1 - deep * 0.4);
+    crackleDebt += dt * (REEF_CRACKLE[siteId] ?? 6) * (1 - deep * 0.4) * (above ? 0.1 : 1);
     while (crackleDebt >= 1) {
       crackleDebt -= 1;
       burst(t + Math.random() * Math.min(dt, 0.1), rand(0.002, 0.006), { gainV: rand(0.015, 0.07), hp: rand(2500, 5000), pan: rand(-0.9, 0.9) });
