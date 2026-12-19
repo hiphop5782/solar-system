@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
 // 다이버 바닷속 생물 절차적 모델. 모든 모델은 -Z 방향이 앞이고 단위는 m 입니다.
 // 각 build 함수는 { group, animate(t) } 를 돌려줍니다.
@@ -277,7 +278,7 @@ const GLB_CREATURES = [
   // 물고기가 아닌 생물 (tools/ocean-creatures/build_creatures.py): 움직이는 부위가 이름 붙은 노드로 나뉘어 있음
   ...RIGGED
 ];
-const GLB_VERSION = 3;
+const GLB_VERSION = 4;
 const glbParts = {};
 const glbNodes = {};
 let glbPromise = null;
@@ -286,6 +287,9 @@ let glbDone = false;
 export function loadCreatureModels() {
   if (glbPromise) return glbPromise;
   const loader = new GLTFLoader();
+  const draco = new DRACOLoader(); // 물고기 GLB 는 Draco 로 압축돼 있음
+  draco.setDecoderPath('https://unpkg.com/three@0.170.0/examples/jsm/libs/draco/gltf/');
+  loader.setDRACOLoader(draco);
   glbPromise = Promise.all(
     GLB_CREATURES.map((id) =>
       loader
