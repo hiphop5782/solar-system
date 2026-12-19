@@ -246,6 +246,13 @@ export const DIVE_SITES = [
 
 // see: 이 거리(m) 안에서 화면에 보이면 도감에 기록
 export const SEA_CREATURES = {
+  // 청소 정거장에 사는 꼬마 물고기 (도감에는 없고 정보 카드에만 나옴)
+  cleanerwrasse: {
+    name: '청소놀래기',
+    emoji: '🧽',
+    see: 6,
+    desc: '큰 물고기 몸에 붙은 기생충과 죽은 피부를 쪼아 먹는 "바닷속 청소부"예요.'
+  },
   clownfish: {
     name: '흰동가리',
     emoji: '🐠',

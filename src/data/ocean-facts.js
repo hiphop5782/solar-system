@@ -3,6 +3,7 @@
 // depth: 주로 사는 깊이, food: 먹이, life: 수명(잘 모르면 생략), fact: 재미있는 사실,
 // status: IUCN 적색목록에서 위험한 쪽(NT 준위협, VU 취약, EN 위기, CR 위급)일 때만 적음
 export const SEA_FACTS = {
+  cleanerwrasse: { sci: 'Labroides dimidiatus', len: 0.1, size: '약 10cm', depth: '1–40m', food: '다른 물고기 몸의 기생충, 죽은 피부', life: '약 4년', fact: '하루에 손님을 2,000번 넘게 청소한대요. 거울에 비친 자기 모습을 알아보는 첫 물고기로도 유명해요.' },
   clownfish: { sci: 'Amphiprion ocellaris', len: 0.11, size: '약 11cm', depth: '1–15m', food: '플랑크톤, 작은 새우, 조류', life: '바다에서 6–10년', fact: '무리에서 가장 큰 물고기가 암컷이에요. 암컷이 사라지면 가장 큰 수컷이 암컷으로 바뀌어요.' },
   bluetang: { sci: 'Paracanthurus hepatus', len: 0.3, size: '약 30cm', depth: '2–40m', food: '플랑크톤, 조류', fact: '위험하면 산호 가지 사이에 몸을 쏙 끼워 넣고 꼼짝하지 않아요.' },
   butterfly: { sci: 'Chaetodon 속', len: 0.2, size: '15–20cm', depth: '1–30m', food: '산호 폴립, 작은 갯지렁이', fact: '대부분 둘씩 짝을 지어 다니고, 오래도록 같은 짝과 지내기도 해요.' },

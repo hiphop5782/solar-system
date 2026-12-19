@@ -6,7 +6,28 @@ import * as THREE from 'three';
 //  - bubblenet: 혹등고래 무리가 멸치 떼 아래를 빙글빙글 돌며 거품 커튼을 치고, 한꺼번에 입을 벌리고 솟구침
 // ocean.js 가 createEventStage(...) 로 무대를 만들고 매 프레임 update 를 부름.
 
-export const SITE_EVENTS = { hawaii: ['lava', 'bubblenet'], dokdo: ['baitball'], kelp: ['baitball'], maldives: ['baitball'] };
+//  - cleaning: 산호 바위 '청소 정거장'에 큰 손님이 와서 멈추면 청소놀래기들이 몸을 쪼아 청소함 (바위와 놀래기는 늘 있음)
+//  - mantacyclone: 쥐가오리 여러 마리가 플랑크톤 기둥 둘레를 꼬리 물고 돌며 먹고, 가끔 공중제비
+//  - spawning: 산호가 분홍 알 덩어리를 한꺼번에 뿜어 올림
+//  - hatchlings: 막 깨어난 아기 바다거북들이 수면 바로 아래로 먼바다를 향해 헤엄쳐 감
+//  - jellybloom: 보름달물해파리 떼가 해류를 타고 흘러감
+export const SITE_EVENTS = {
+  hawaii: ['lava', 'bubblenet', 'cleaning'],
+  dokdo: ['baitball'],
+  kelp: ['baitball'],
+  maldives: ['baitball', 'cleaning', 'mantacyclone'],
+  reef: ['cleaning', 'spawning', 'hatchlings'],
+  redsea: ['cleaning'],
+  jeju: ['jellybloom']
+};
+
+// 청소 정거장에 오는 손님
+export const CLEANING_CLIENT = {
+  reef: { id: 'grouper', name: '커다란 바리(그루퍼)가', scale: 0.9, hover: 1.6 },
+  maldives: { id: 'manta', name: '쥐가오리가', scale: 0.75, hover: 2.6 },
+  hawaii: { id: 'manta', name: '쥐가오리가', scale: 0.7, hover: 2.6 },
+  redsea: { id: 'napoleon', name: '나폴레옹피시가', scale: 1.1, hover: 1.5 }
+};
 
 // 베이트볼 사냥: 바다마다 사냥꾼이 다름
 // who 는 조사(이/가)까지 붙인 사냥꾼 이름
@@ -17,9 +38,71 @@ const BAIT = {
 };
 
 export const EVENT_INFO = {
+  cleaning: {
+    emoji: '🧽',
+    button: '🧽 청소 정거장',
+    auto: true,
+    fixed: true,
+    title: '🧽 청소 정거장에 손님이 와요',
+    desc: (site) => `산호 바위에 사는 작은 청소놀래기들의 "세차장"이에요. ${CLEANING_CLIENT[site]?.name || '큰 물고기가'} 찾아와서 가만히 멈춰요. 지켜봐요!`,
+    end: '🧽 청소 끝!',
+    endDesc: '깨끗해진 손님은 떠나고, 청소놀래기는 배를 채웠어요. 이렇게 서로 돕고 사는 사이를 "공생"이라고 해요.',
+    dist: 0,
+    keep: 6.5,
+    dy: 0.8
+  },
+  mantacyclone: {
+    emoji: '🌀',
+    button: '🌀 쥐가오리 회오리',
+    auto: true,
+    title: '🌀 쥐가오리들이 회오리를 만들어요!',
+    desc: '플랑크톤이 몰린 곳에서 쥐가오리 여러 마리가 꼬리를 물고 빙글빙글 돌아요. 물이 소용돌이치면 플랑크톤이 한가운데로 모여서, 입만 벌리고 지나가도 배가 불러요. 가끔은 뒤로 공중제비도 돌아요!',
+    end: '🌀 쥐가오리들이 흩어졌어요',
+    endDesc: '몰디브 하니파루 만에서는 플랑크톤이 많아지는 계절마다 이런 쥐가오리 회오리가 생겨서, 세계 곳곳의 다이버들이 보러 와요.',
+    dist: 19,
+    keep: 12,
+    dy: 0
+  },
+  spawning: {
+    emoji: '🌸',
+    button: '🌸 산호 산란',
+    auto: true,
+    flat: true,
+    title: '🌸 산호가 알을 낳아요!',
+    desc: '일 년에 딱 며칠, 보름달이 뜨고 며칠 뒤에 산호들이 한꺼번에 분홍빛 알 덩어리를 뿜어 올려요. 물 위로 떠올라 다른 산호의 알과 만나 새 산호가 돼요. (진짜로는 밤에 일어나요!)',
+    end: '🌸 수면에 분홍 띠가 생겼어요',
+    endDesc: '수면에 모인 알 덩어리는 며칠 동안 떠다니다가 아기 산호가 되어 바닥에 내려앉아요. 그레이트배리어리프에서는 주로 11~12월에 볼 수 있어요.',
+    dist: 12,
+    keep: 8,
+    dy: 3
+  },
+  hatchlings: {
+    emoji: '🐢',
+    button: '🐢 아기 거북',
+    auto: true,
+    title: '🐢 아기 바다거북들이 바다로 나왔어요!',
+    desc: '모래사장에서 막 깨어난 아기 거북들이에요. 처음 며칠은 쉬지 않고 헤엄쳐서 먼바다로 나가요. 어른이 될 때까지 살아남는 건 1,000마리 중 1마리쯤이래요.',
+    end: '🐢 아기 거북들이 먼바다로 떠났어요',
+    endDesc: '수십 년 뒤 어른이 되면, 태어난 해변을 기억했다가 알을 낳으러 돌아와요.',
+    dist: 9,
+    keep: 5,
+    dy: -0.6
+  },
+  jellybloom: {
+    emoji: '🪼',
+    button: '🪼 해파리 떼',
+    auto: true,
+    title: '🪼 해파리 떼가 몰려와요!',
+    desc: '바닷물이 따뜻해지는 여름이면 보름달물해파리가 한꺼번에 불어나 떼로 떠다녀요. 헤엄치는 힘이 약해서 해류를 타고 둥둥 흘러가요. 쏘이지 않게 조금 떨어져서 봐요!',
+    end: '🪼 해파리 떼가 흘러갔어요',
+    endDesc: '해파리가 너무 많아지면 어부들의 그물을 막기도 해요. 쥐치와 바다거북이 해파리를 먹어 주는 고마운 친구예요.',
+    dist: 13,
+    keep: 7,
+    dy: 0
+  },
   lava: {
     emoji: '🌋',
-    button: '🌋 용암 분출 보기',
+    button: '🌋 용암 분출',
     auto: false,
     title: '🌋 잠깐! 용암 분출을 보여 줄게요',
     desc: '하와이 섬 아래에는 뜨거운 마그마가 있어요. 바닥 틈으로 새어 나온 용암은 바닷물에 닿자마자 겉이 식어 베개처럼 둥글게 굳어요. 진짜 분출은 물을 흐리고 뜨겁게 만들어 물고기에게 위험해서, 여기서는 잠깐만 보여 줄게요.',
@@ -30,7 +113,7 @@ export const EVENT_INFO = {
   },
   bubblenet: {
     emoji: '🐋',
-    button: '🐋 고래 사냥 보기',
+    button: '🐋 고래 사냥',
     auto: true,
     title: '🐋 혹등고래가 사냥을 시작해요!',
     desc: '멸치 떼가 공처럼 뭉쳤어요. 혹등고래들이 그 아래를 빙글빙글 돌며 거품을 뿜어 "거품 그물"을 쳐요. 잘 봐요!',
@@ -41,7 +124,7 @@ export const EVENT_INFO = {
   },
   baitball: {
     emoji: '🐟',
-    button: '🐟 물고기 떼 사냥 보기',
+    button: '🐟 물고기 떼 사냥',
     auto: true,
     title: '🐟 물고기 떼가 공처럼 뭉쳤어요!',
     desc: (site) => `작은 물고기들이 잡아먹히지 않으려고 둥글게 뭉쳐 빙글빙글 돌아요. 이걸 "베이트볼"이라고 해요. ${BAIT[site]?.who || '사냥꾼들이'} 몰려와요!`,
@@ -783,22 +866,371 @@ export function createEventStage(ctx) {
     return true;
   }
 
+  // ---------- 🧽 청소 정거장 (바위와 청소놀래기는 늘 있고, 손님이 오는 게 사건) ----------
+  const station = ctx.station ? buildStation(ctx.station) : null;
+  function cleanerFish() {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ color: '#cfe6ff', roughness: 0.5 }));
+    body.scale.set(0.022, 0.03, 0.08);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.012, 0.15), new THREE.MeshStandardMaterial({ color: '#101418', roughness: 0.6 }));
+    stripe.position.set(0, 0.002, 0.004);
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.05, 6), new THREE.MeshStandardMaterial({ color: '#2f6fe0', roughness: 0.5 }));
+    tail.rotation.x = Math.PI / 2;
+    tail.position.z = 0.09;
+    g.add(body, stripe, tail);
+    g.rotation.order = 'YXZ';
+    g.scale.setScalar(2.2); // 실제(약 10cm)보다 크게 그려야 보임
+    return g;
+  }
+  function buildStation({ pos }) {
+    const st = { pos: pos.clone(), cleaners: [], mats: [] };
+    const rockMat = new THREE.MeshStandardMaterial({ color: '#b09676', roughness: 0.95 });
+    const rock = new THREE.Mesh(lump, rockMat);
+    rock.scale.set(1.5, 0.95, 1.3);
+    rock.position.set(pos.x, pos.y + 0.45, pos.z);
+    group.add(rock);
+    st.mats.push(rockMat);
+    // 바위 위 산호·해면 몇 개
+    const deco = ['#ff7a9c', '#ffb347', '#8f6ad8', '#4fd1c5', '#f25f5c', '#ffd166', '#c084fc', '#2dd4bf', '#fb7185'];
+    deco.forEach((col, i) => {
+      const m = new THREE.MeshStandardMaterial({ color: col, roughness: 0.8 });
+      st.mats.push(m);
+      const a = (i / deco.length) * Math.PI * 2 + i;
+      const rr = 0.3 + (i % 3) * 0.35;
+      const x = pos.x + Math.cos(a) * rr * 1.4;
+      const z = pos.z + Math.sin(a) * rr * 1.2;
+      const y = pos.y + 0.45 + 0.95 * Math.sqrt(Math.max(0, 1 - (rr / 1.25) ** 2));
+      if (i % 3 === 1) {
+        // 가지 산호
+        for (let k = 0; k < 4; k++) {
+          const br = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.04, 0.35, 5), m);
+          br.position.set(x + Math.sin(k * 1.7) * 0.08, y + 0.15, z + Math.cos(k * 1.7) * 0.08);
+          br.rotation.set(Math.sin(k * 2.3) * 0.5, 0, Math.cos(k * 2.3) * 0.5);
+          group.add(br);
+        }
+      } else {
+        const blob = new THREE.Mesh(lump, m);
+        const r = 0.16 + (i % 2) * 0.08;
+        blob.scale.set(r, r * 0.75, r);
+        blob.position.set(x, y, z);
+        group.add(blob);
+      }
+    });
+    st.top = pos.y + 1.6;
+    for (let i = 0; i < 8; i++) {
+      const f = cleanerFish();
+      f.position.set(pos.x + rand(-1, 1), st.top + rand(0, 0.5), pos.z + rand(-1, 1));
+      group.add(f);
+      st.cleaners.push({ f, goal: f.position.clone(), timer: rand(0, 1), vel: new THREE.Vector3(), local: new THREE.Vector3(), onClient: false });
+    }
+    return st;
+  }
+  // 놀래기 한 프레임: 손님이 있으면 손님 몸 여기저기로, 없으면 바위 위에서 위아래로 춤추듯
+  function updateStation(dt, t, client) {
+    if (!station) return;
+    for (const c of station.cleaners) {
+      c.timer -= dt;
+      if (c.timer < 0) {
+        c.timer = client ? rand(0.6, 1.6) : rand(1, 2.5);
+        c.onClient = !!client && Math.random() < 0.85;
+        if (c.onClient) {
+          const L = client.len;
+          c.local.set(rand(-0.5, 0.5) * L * 0.5, rand(-0.25, 0.3) * L * 0.25, rand(-0.5, 0.45) * L);
+        } else c.goal.set(station.pos.x + rand(-1.1, 1.1), station.top + rand(-0.1, 0.7), station.pos.z + rand(-1.1, 1.1));
+      }
+      if (c.onClient && client) {
+        c.goal.copy(c.local).applyMatrix4(client.obj.matrixWorld);
+        // 몸에 닿을 듯 가까이 붙어서 콕콕 쪼기
+        c.goal.x += Math.sin(t * 21 + c.timer * 9) * 0.04;
+      }
+      const p = c.f.position;
+      v.copy(c.goal).sub(p);
+      const dl = v.length();
+      const sp = c.onClient ? 3.2 : 1.2;
+      if (dl > 0.001) v.multiplyScalar(Math.min(sp, dl * 5) / dl);
+      c.vel.lerp(v, 1 - Math.exp(-8 * dt));
+      p.addScaledVector(c.vel, dt);
+      orient(c.f, c.vel.x, c.vel.y, c.vel.z, dt, 10);
+      c.f.rotation.z = Math.sin(t * 14 + c.timer) * 0.15;
+    }
+  }
+  function startClean(viewer) {
+    const cfg = CLEANING_CLIENT[ctx.siteId] || CLEANING_CLIENT.reef;
+    const m = ctx.makeCreature(cfg.id);
+    m.group.rotation.order = 'YXZ';
+    m.group.scale.setScalar(cfg.scale);
+    const hover = new THREE.Vector3(station.pos.x, station.top + cfg.hover, station.pos.z);
+    // 다이버 옆쪽에서 들어와서 다이버 반대쪽으로 떠남
+    const side = viewer ? Math.atan2(hover.z - viewer.z, hover.x - viewer.x) + Math.PI / 2 : rand(0, 6.28);
+    const from = new THREE.Vector3(hover.x + Math.cos(side) * 24, hover.y + 2, hover.z + Math.sin(side) * 24);
+    m.group.position.copy(from);
+    group.add(m.group);
+    const len = cfg.id === 'manta' ? 2.6 : 1.8;
+    const box = new THREE.Box3().setFromObject(m.group);
+    return { kind: 'cleaning', t: 0, focus: hover.clone(), hover, from, side, client: { obj: m.group, m, len: Math.max(len, box.getSize(v).length() * 0.5) }, vel: new THREE.Vector3(), said: 0, cfg };
+  }
+  function updateClean(e, dt, t) {
+    e.t += dt;
+    const T = e.t;
+    const o = e.client.obj;
+    const p = o.position;
+    let goal;
+    if (T < 12) goal = e.hover;
+    else if (T < 36) goal = e.hover;
+    else goal = v.set(e.hover.x - Math.cos(e.side) * 40, e.hover.y + 1, e.hover.z - Math.sin(e.side) * 40);
+    const want = new THREE.Vector3().copy(goal).sub(p);
+    const d = want.length();
+    const sp = T < 36 ? Math.min(1.6, d * 0.45) : 1.8 * smooth(T, 36, 40) + 0.2;
+    if (d > 0.001) want.multiplyScalar(sp / d);
+    e.vel.lerp(want, 1 - Math.exp(-1.2 * dt));
+    p.addScaledVector(e.vel, dt);
+    const still = smooth(T, 9, 13) * (1 - smooth(T, 35, 38));
+    // 멈춰 있는 동안은 몸을 살짝 비스듬히 하고 입·아가미를 벌린 채 가만히 (지느러미만 천천히)
+    if (still < 0.5) orient(o, e.vel.x, e.vel.y, e.vel.z, dt, 2);
+    o.rotation.x += (-0.12 * still - o.rotation.x * still) * dt * 2;
+    o.rotation.z = Math.sin(t * 0.6) * 0.05 + still * 0.06;
+    p.y += Math.sin(t * 0.8) * 0.002 * still;
+    e.client.m.animate(t * (1 - still * 0.75));
+    o.updateMatrixWorld();
+    updateStation(dt, t, T > 9 && T < 37 ? e.client : null);
+    if (T > 13 && !e.said) {
+      e.said = 1;
+      ctx.say('🧽 청소 시간이에요', '작은 청소놀래기들이 몸에 붙은 기생충과 죽은 피부를 쪼아 먹어요. 큰 물고기는 잡아먹지 않고 가만히 몸을 맡겨요. 입 안까지 들어가게 해 줄 때도 있어요!');
+    }
+    e.focus.lerp(T < 36 ? e.hover : p, 1 - Math.exp(-dt));
+    if (T > 50) {
+      group.remove(o);
+      return false;
+    }
+    return true;
+  }
+
+  // ---------- 🌀 쥐가오리 회오리 ----------
+  function startCyclone(center, viewer) {
+    const c = center.clone();
+    const floor = ctx.floorY(c.x, c.z);
+    c.y = THREE.MathUtils.clamp(floor + 6, -9, -4.5);
+    const mantas = [];
+    for (let i = 0; i < 6; i++) {
+      const m = ctx.makeCreature('manta');
+      m.group.rotation.order = 'YXZ';
+      m.group.scale.setScalar(rand(0.5, 0.62));
+      m.group.visible = false;
+      group.add(m.group);
+      mantas.push({ m, i, ph: (i / 6) * Math.PI * 2, prev: new THREE.Vector3(), loop: -1, loopT: rand(6, 14), vel: new THREE.Vector3() });
+    }
+    const away = viewer ? Math.atan2(c.z - viewer.z, c.x - viewer.x) : 0;
+    return { kind: 'mantacyclone', t: 0, focus: c.clone(), center: c, mantas, away, plankT: 0, said: 0 };
+  }
+  function updateCyclone(e, dt, t) {
+    e.t += dt;
+    const T = e.t;
+    const c = e.center;
+    const gather = smooth(T, 0, 8);
+    const leave = smooth(T, 40, 50);
+    // 플랑크톤 기둥
+    e.plankT -= dt;
+    if (T < 42 && e.plankT < 0) {
+      e.plankT = 0.03;
+      const a = rand(0, 6.28);
+      const r = rand(0, 3.2);
+      murk.spawn(c.x + Math.cos(a) * r, c.y + rand(-3, 3), c.z + Math.sin(a) * r, { vx: -Math.sin(a) * 0.6, vz: Math.cos(a) * 0.6, vy: rand(-0.05, 0.1), s: rand(0.12, 0.3), life: 6, a: 0.35 });
+    }
+    for (const w of e.mantas) {
+      const o = w.m.group;
+      const ang = w.ph + T * 0.42;
+      const r = THREE.MathUtils.lerp(16, 4.2, gather) + Math.sin(T * 0.5 + w.i) * 0.5 + leave * 30;
+      const lift = Math.sin(ang * 1.0 + w.i) * 2.2;
+      const ax = leave > 0 ? e.away * leave + ang * (1 - leave) : ang;
+      v.set(c.x + Math.cos(ax) * r, c.y + lift, c.z + Math.sin(ax) * r);
+      if (!o.visible) {
+        o.position.copy(v);
+        w.prev.copy(v);
+        o.visible = true;
+      }
+      o.position.copy(v);
+      w.vel.subVectors(v, w.prev).divideScalar(Math.max(dt, 1e-4));
+      w.prev.copy(v);
+      orient(o, w.vel.x, w.vel.y, w.vel.z, dt, 5);
+      o.rotation.z = -0.35;
+      // 가끔 뒤로 공중제비 (3초에 한 바퀴)
+      w.loopT -= dt;
+      if (w.loop < 0 && w.loopT < 0 && T > 8 && T < 38) w.loop = 0;
+      if (w.loop >= 0) {
+        w.loop += dt / 3;
+        const L = Math.min(w.loop, 1) * Math.PI * 2;
+        o.rotation.x -= L;
+        o.position.y += (1 - Math.cos(L)) * 1.3;
+        if (w.loop >= 1) {
+          w.loop = -1;
+          w.loopT = rand(8, 16);
+        }
+      }
+      w.m.animate(t * 1.2 + w.i);
+    }
+    if (T > 10 && !e.said) {
+      e.said = 1;
+      ctx.say('🌀 꼬리에 꼬리를 물고 빙글빙글', '앞의 쥐가오리가 만든 물살을 뒤따라가며 돌아요. 입을 크게 벌린 채로 플랑크톤을 걸러 먹고 있어요. 공중제비 도는 친구를 찾아봐요!');
+    }
+    if (T > 54) {
+      for (const w of e.mantas) group.remove(w.m.group);
+      return false;
+    }
+    return true;
+  }
+
+  // ---------- 🌸 산호 산란 ----------
+  const spawnPts = createParticles(2600, true, '#ff9bb8');
+  group.add(spawnPts.points);
+  function startSpawning(center) {
+    const c = center.clone();
+    c.y = ctx.floorY(c.x, c.z);
+    return { kind: 'spawning', t: 0, focus: new THREE.Vector3(c.x, c.y + 2.5, c.z), center: c, emit: 0, said: 0 };
+  }
+  function updateSpawning(e, dt, t) {
+    e.t += dt;
+    const T = e.t;
+    const c = e.center;
+    const rate = smooth(T, 2, 6) * (1 - smooth(T, 26, 32)) * 150;
+    e.emit += rate * dt;
+    while (e.emit >= 1) {
+      e.emit -= 1;
+      const a = rand(0, 6.28);
+      const r = Math.sqrt(Math.random()) * 7;
+      const x = c.x + Math.cos(a) * r;
+      const z = c.z + Math.sin(a) * r;
+      spawnPts.spawn(x, ctx.floorY(x, z) + rand(0.3, 1), z, { vy: rand(0.3, 0.55), s: rand(0.1, 0.16), life: rand(24, 34), froth: rand(8, 14), top: -0.15, a: 1 });
+    }
+    e.focus.y = c.y + 2.5 + smooth(T, 8, 30) * 3;
+    if (T > 14 && !e.said) {
+      e.said = 1;
+      ctx.say('🌸 알 덩어리가 눈처럼 떠올라요', '작은 분홍 구슬 하나에 알과 정자가 함께 들어 있어요. 위로 떠오르면서 터지고, 다른 산호의 것과 만나야 아기 산호가 돼요.');
+    }
+    return T < 52;
+  }
+
+  // ---------- 🐢 아기 거북 ----------
+  function startHatch(center, viewer) {
+    const c = center.clone();
+    // 다이버 옆쪽 먼 곳(해변 쪽)에서 나와 다이버 앞을 지나 먼바다로
+    const dir = viewer ? Math.atan2(c.z - viewer.z, c.x - viewer.x) + Math.PI / 2 : 0;
+    const babies = [];
+    for (let i = 0; i < 12; i++) {
+      const m = ctx.makeCreature('turtle');
+      m.group.rotation.order = 'YXZ';
+      m.group.scale.setScalar(0.11 + Math.random() * 0.02);
+      const lane = rand(-3.5, 3.5);
+      const start = -16 - i * rand(1.2, 2.2);
+      m.group.position.set(c.x + Math.cos(dir) * start - Math.sin(dir) * lane, rand(-0.5, -1.4), c.z + Math.sin(dir) * start + Math.cos(dir) * lane);
+      group.add(m.group);
+      babies.push({ m, sp: rand(1.1, 1.5), lane, ph: rand(0, 6), y0: m.group.position.y });
+    }
+    return { kind: 'hatchlings', t: 0, focus: new THREE.Vector3(c.x, -0.9, c.z), center: c, dir, babies, said: 0 };
+  }
+  function updateHatch(e, dt, t) {
+    e.t += dt;
+    const T = e.t;
+    const dx = Math.cos(e.dir);
+    const dz = Math.sin(e.dir);
+    let mid = 0;
+    for (const b of e.babies) {
+      const o = b.m.group;
+      o.position.x += dx * b.sp * dt;
+      o.position.z += dz * b.sp * dt;
+      o.position.y = b.y0 + Math.sin(t * 2.2 + b.ph) * 0.12;
+      orient(o, dx, Math.cos(t * 2.2 + b.ph) * 0.1, dz, dt, 6);
+      o.rotation.z = Math.sin(t * 7 + b.ph) * 0.12;
+      b.m.animate(t * 3.2 + b.ph); // 앞발을 바쁘게 퍼덕퍼덕
+      mid += (o.position.x - e.center.x) * dx + (o.position.z - e.center.z) * dz;
+    }
+    mid /= e.babies.length;
+    // 무리 가운데를 따라가며 봄
+    e.focus.set(e.center.x + dx * mid, -0.9, e.center.z + dz * mid);
+    if (T > 15 && !e.said) {
+      e.said = 1;
+      ctx.say('🐢 수면 바로 아래로 헤엄쳐요', '아기 거북은 숨 쉬러 자주 올라와야 해서 수면 가까이 다녀요. 달빛과 파도 방향을 보고 먼바다 쪽을 알아낸대요.');
+    }
+    if (T > 44) {
+      for (const b of e.babies) group.remove(b.m.group);
+      return false;
+    }
+    return true;
+  }
+
+  // ---------- 🪼 해파리 떼 ----------
+  function startJelly(center, viewer) {
+    const c = center.clone();
+    const floor = ctx.floorY(c.x, c.z);
+    c.y = THREE.MathUtils.clamp(floor + 4, -6, -2.5);
+    const dir = viewer ? Math.atan2(c.z - viewer.z, c.x - viewer.x) + Math.PI / 2 : 0;
+    const packs = [];
+    for (let i = 0; i < 4; i++) {
+      const m = ctx.makeCreature('moonjelly');
+      m.group.position.set(c.x - Math.cos(dir) * (14 + i * 3) + rand(-3, 3), c.y + rand(-1.5, 1.5), c.z - Math.sin(dir) * (14 + i * 3) + rand(-3, 3));
+      m.group.scale.setScalar(rand(0.9, 1.2));
+      group.add(m.group);
+      packs.push({ m, ph: rand(0, 6) });
+    }
+    return { kind: 'jellybloom', t: 0, focus: c.clone(), center: c, dir, packs, said: 0 };
+  }
+  function updateJelly(e, dt, t) {
+    e.t += dt;
+    const T = e.t;
+    const dx = Math.cos(e.dir) * 0.75;
+    const dz = Math.sin(e.dir) * 0.75;
+    let cx = 0;
+    let cz = 0;
+    for (const p of e.packs) {
+      const o = p.m.group;
+      o.position.x += dx * dt;
+      o.position.z += dz * dt;
+      o.position.y += Math.sin(t * 0.4 + p.ph) * 0.003;
+      p.m.animate(t + p.ph);
+      cx += o.position.x;
+      cz += o.position.z;
+    }
+    e.focus.set(cx / e.packs.length, e.center.y, cz / e.packs.length);
+    if (T > 16 && !e.said) {
+      e.said = 1;
+      ctx.say('🪼 우산을 오므렸다 폈다', '해파리는 우산을 오므려 물을 밀어내며 조금씩 나아가요. 그래도 대부분은 바닷물이 흐르는 대로 실려 가요.');
+    }
+    if (T > 50) {
+      for (const p of e.packs) group.remove(p.m.group);
+      return false;
+    }
+    return true;
+  }
+
   return {
     get current() {
       return ev;
     },
     start(kind, center, viewer) {
       if (ev) return ev;
-      ev = kind === 'lava' ? startLava(center) : kind === 'baitball' ? startBait(center, viewer, ctx.siteId) : startNet(center, viewer);
+      const starts = {
+        lava: () => startLava(center),
+        baitball: () => startBait(center, viewer, ctx.siteId),
+        bubblenet: () => startNet(center, viewer),
+        cleaning: () => (station ? startClean(viewer) : null),
+        mantacyclone: () => startCyclone(center, viewer),
+        spawning: () => startSpawning(center),
+        hatchlings: () => startHatch(center, viewer),
+        jellybloom: () => startJelly(center, viewer)
+      };
+      ev = starts[kind]?.() || null;
       return ev;
     },
     update(dt, t, px) {
       bubbles.points.material.uniforms.uPx.value = px;
       murk.points.material.uniforms.uPx.value = px;
+      spawnPts.points.material.uniforms.uPx.value = px;
       bubbles.update(dt, t, 0.18);
       murk.update(dt, t, 0.1);
+      spawnPts.update(dt, t, 0.06);
+      if (ev?.kind !== 'cleaning') updateStation(dt, t, null);
       if (!ev) return null;
-      const going = ev.kind === 'lava' ? updateLava(ev, dt, t) : ev.kind === 'baitball' ? updateBait(ev, dt, t) : updateNet(ev, dt, t);
+      const updates = { lava: updateLava, baitball: updateBait, bubblenet: updateNet, cleaning: updateClean, mantacyclone: updateCyclone, spawning: updateSpawning, hatchlings: updateHatch, jellybloom: updateJelly };
+      const going = updates[ev.kind](ev, dt, t);
       if (!going) {
         const done = ev;
         ev = null;
@@ -806,6 +1238,7 @@ export function createEventStage(ctx) {
       }
       return null;
     },
+    station,
     dispose() {
       crust.dispose();
       lump.dispose();
