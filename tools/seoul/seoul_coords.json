@@ -31,7 +31,9 @@
     { "grid": "elev_s2_sw_guro_mokdong", "x_east": [-13250, -6880], "y_north": [-9450, -2580] },
     { "grid": "elev_s2_sw_dongjak_gwanak", "x_east": [-6950, -180], "y_north": [-12250, -3980] },
     { "grid": "elev_s2_ne_west", "x_east": [-1920, 5450], "y_north": [4120, 10650] },
-    { "grid": "elev_s2_ne_east", "x_east": [2260, 8980], "y_north": [1500, 12050] }
+    { "grid": "elev_s2_ne_east", "x_east": [2260, 8980], "y_north": [1500, 12050] },
+    { "grid": "elev_s3_se_gangnam_suseo", "x_east": [4580, 14250], "y_north": [-9850, -5600] },
+    { "grid": "elev_s3_north_dobong_suraksan", "x_east": [-1880, 9400], "y_north": [8600, 14600] }
   ],
   "seoul_stream_chunks_existing": [
     { "id": "namsan-west-baekbeom", "cx": -1260, "cz": 0, "loadR": 2900 },
@@ -84,10 +86,14 @@
     { "id": "city-cheongnyangni-koreauniv", "cx": 4550, "cz": -3670, "loadR": 4300 },
     { "id": "city-jungnang-sangbong", "cx": 7870, "cz": -3870, "loadR": 4000 },
     { "id": "city-mia-suyu", "cx": 3850, "cz": -8200, "loadR": 4200 },
-    { "id": "city-nowon-taereung", "cx": 7170, "cz": -8900, "loadR": 4600 }
+    { "id": "city-nowon-taereung", "cx": 7170, "cz": -8900, "loadR": 4600 },
+    { "id": "city-gangnam-gaepo-yangjae", "cx": 6565, "cz": 7822, "loadR": 4200 },
+    { "id": "city-songpa-suseo-munjeong", "cx": 11350, "cz": 7722, "loadR": 4600 },
+    { "id": "city-bukhansan-dobong", "cx": 190, "cz": -11100, "loadR": 4600 },
+    { "id": "city-dobong-sanggye", "cx": 3830, "cz": -12515, "loadR": 4200 },
+    { "id": "city-nowon-suraksan", "cx": 7380, "cz": -13325, "loadR": 4200 }
   ],
   "outer_seoul_uncovered_candidates": [
-    "수서·개포·강남남부 (양재·구룡산·대모산·수서역 SRT): x=+4600..+11500, y_north=-9500..-5600",
-    "도봉북부·수락산·창동북측: x=+2300..+8940, y_north=+10600..+14500"
+    "수도권·경기도 인접 확장 (과천·판교·성남·구리·부천·광명·고양 일산·하남 미사)"
   ]
 }
