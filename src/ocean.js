@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=160';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=160';
-import * as DECOR from './ocean-decor.js?v=160';
-import { createOceanAudio } from './ocean-audio.js?v=160';
-import { SITE_EVENTS, EVENT_INFO, createEventStage } from './ocean-events.js?v=160';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=161';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=161';
+import * as DECOR from './ocean-decor.js?v=161';
+import { createOceanAudio } from './ocean-audio.js?v=161';
+import { SITE_EVENTS, EVENT_INFO, createEventStage } from './ocean-events.js?v=161';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -713,6 +713,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     root.add(light);
     stage = createEventStage({
       root,
+      siteId: site.id,
       floorY,
       light,
       makeCreature: makeModel,
@@ -757,9 +758,11 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     }
     if (watch) endWatch();
     const ev = stage.start(kind, best, pos);
-    showInfo(info.title, info.desc);
+    showInfo(info.title, eventDesc(info));
     lookAtEvent(ev, 2.5);
   }
+
+  const eventDesc = (info) => (typeof info.desc === 'function' ? info.desc(site.id) : info.desc);
 
   function lookAtEvent(ev, secs) {
     if (autoSwim) return;
@@ -1117,7 +1120,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
         const cur = stage.current;
         if (cur) {
           const info = EVENT_INFO[cur.kind];
-          if (cur.kind === kind) showInfo(info.title, info.desc);
+          if (cur.kind === kind) showInfo(info.title, eventDesc(info));
           else showInfo(`${info.emoji} 지금은 다른 장면을 보는 중이에요`, '이 장면이 끝나면 다시 눌러 봐요.');
           lookAtEvent(cur, 2);
         } else startEvent(kind);

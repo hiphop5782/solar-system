@@ -6,7 +6,15 @@ import * as THREE from 'three';
 //  - bubblenet: 혹등고래 무리가 멸치 떼 아래를 빙글빙글 돌며 거품 커튼을 치고, 한꺼번에 입을 벌리고 솟구침
 // ocean.js 가 createEventStage(...) 로 무대를 만들고 매 프레임 update 를 부름.
 
-export const SITE_EVENTS = { hawaii: ['lava', 'bubblenet'] };
+export const SITE_EVENTS = { hawaii: ['lava', 'bubblenet'], dokdo: ['baitball'], kelp: ['baitball'], maldives: ['baitball'] };
+
+// 베이트볼 사냥: 바다마다 사냥꾼이 다름
+// who 는 조사(이/가)까지 붙인 사냥꾼 이름
+const BAIT = {
+  dokdo: { hunters: 'dolphin', birds: 'gannet', who: '참돌고래 무리와 바닷새가' },
+  kelp: { hunters: 'sealion', birds: 'pelican', who: '바다사자와 갈색펠리컨이' },
+  maldives: { hunters: 'reefshark', extra: 'trevally', who: '리프상어와 전갱이 떼가' }
+};
 
 export const EVENT_INFO = {
   lava: {
@@ -30,6 +38,17 @@ export const EVENT_INFO = {
     endDesc: '거품 커튼에 갇힌 멸치 떼를 고래들이 아래에서 한입에 삼켰어요. 혹등고래는 이렇게 친구들과 힘을 모아 사냥해요.',
     dist: 24,
     keep: 19
+  },
+  baitball: {
+    emoji: '🐟',
+    button: '🐟 물고기 떼 사냥 보기',
+    auto: true,
+    title: '🐟 물고기 떼가 공처럼 뭉쳤어요!',
+    desc: (site) => `작은 물고기들이 잡아먹히지 않으려고 둥글게 뭉쳐 빙글빙글 돌아요. 이걸 "베이트볼"이라고 해요. ${BAIT[site]?.who || '사냥꾼들이'} 몰려와요!`,
+    end: '🐟 물고기 떼가 흩어졌어요',
+    endDesc: '사냥꾼들이 배불리 먹고 떠났어요. 살아남은 물고기들은 다시 흩어져 제 갈 길을 가요. 뭉치면 한 마리 한 마리가 덜 잡아먹혀요.',
+    dist: 16,
+    keep: 11
   }
 };
 
@@ -449,13 +468,328 @@ export function createEventStage(ctx) {
     return true;
   }
 
+  // ---------- 🐟 베이트볼 사냥 ----------
+  // 사냥꾼(돌고래·바다사자·상어·새)이 물고기 떼를 빙 돌며 몰다가 한가운데로 돌진. 물고기는 사냥꾼을 피해 구멍이 뚫림
+  function seabird(kind) {
+    const g = new THREE.Group();
+    const white = new THREE.MeshStandardMaterial({ color: kind === 'pelican' ? '#8a7f72' : '#f4f2ec', roughness: 0.6 });
+    const dark = new THREE.MeshStandardMaterial({ color: kind === 'pelican' ? '#3d3833' : '#1c1c1e', roughness: 0.6 });
+    const beakM = new THREE.MeshStandardMaterial({ color: kind === 'pelican' ? '#d8a04a' : '#b9b7a8', roughness: 0.5 });
+    const headM = new THREE.MeshStandardMaterial({ color: kind === 'pelican' ? '#efe6c8' : '#f0e2a8', roughness: 0.6 });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), white);
+    body.scale.set(0.13, 0.12, 0.42);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), headM);
+    head.scale.set(0.08, 0.08, 0.1);
+    head.position.set(0, 0.03, -0.42);
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.035, kind === 'pelican' ? 0.42 : 0.2, 8), beakM);
+    beak.rotation.x = -Math.PI / 2;
+    beak.position.set(0, 0.01, kind === 'pelican' ? -0.7 : -0.6);
+    g.add(body, head, beak);
+    // 물에 뛰어들 때처럼 날개를 뒤로 바짝 접음
+    for (const sd of [-1, 1]) {
+      const w = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.6), white);
+      w.position.set(sd * 0.11, 0.05, 0.12);
+      w.rotation.y = sd * 0.12;
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.021, 0.22), dark);
+      tip.position.set(sd * 0.14, 0.05, 0.5);
+      g.add(w, tip);
+    }
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 6), dark);
+    tail.rotation.x = Math.PI / 2;
+    tail.position.z = 0.48;
+    g.add(tail);
+    g.rotation.order = 'YXZ';
+    return g;
+  }
+
+  function orient(o, vx, vy, vz, dt, rate = 4) {
+    const horiz = Math.hypot(vx, vz);
+    if (horiz + Math.abs(vy) < 1e-4) return;
+    const k = 1 - Math.exp(-rate * dt);
+    if (horiz > 1e-3) {
+      const yawGoal = Math.atan2(-vx, -vz);
+      o.rotation.y += Math.atan2(Math.sin(yawGoal - o.rotation.y), Math.cos(yawGoal - o.rotation.y)) * k;
+    }
+    o.rotation.x += (THREE.MathUtils.clamp(Math.atan2(vy, Math.max(horiz, 1e-4)), -1.5, 1.5) - o.rotation.x) * k;
+  }
+
+  function startBait(center, viewer, siteId) {
+    const cfg = BAIT[siteId] || BAIT.dokdo;
+    const c = center.clone();
+    const floor = ctx.floorY(c.x, c.z);
+    c.y = THREE.MathUtils.clamp(floor + 5, -7, -4);
+    const school = ctx.makeCreature('sardine');
+    group.add(school.group);
+    const ims = school.group.children.filter((o) => o.isInstancedMesh);
+    const N = ims[0].count;
+    const R = 3.0;
+    const fish = Array.from({ length: N }, () => {
+      const u = Math.random() * 2 - 1;
+      return {
+        th: Math.random() * Math.PI * 2,
+        el: Math.asin(u) * 0.9,
+        r: R * (0.45 + 0.55 * Math.cbrt(Math.random())),
+        w: rand(0.55, 0.85) * (Math.random() < 0.08 ? -1 : 1) * 0, // 아래에서 한 방향으로 정리
+        off: new THREE.Vector3(),
+        start: new THREE.Vector3(rand(-9, 9), rand(-3, 3), rand(-9, 9)),
+        alive: true,
+        s: rand(0.85, 1.2)
+      };
+    });
+    fish.forEach((f) => (f.w = rand(0.55, 0.85)));
+    // 사냥꾼
+    const hunters = [];
+    const addHunter = (obj, speed, anim) => {
+      obj.rotation.order = 'YXZ';
+      const a = Math.random() * Math.PI * 2;
+      obj.position.set(c.x + Math.cos(a) * 18, c.y - 2, c.z + Math.sin(a) * 18);
+      group.add(obj);
+      hunters.push({ obj, anim, speed, vel: new THREE.Vector3(), mode: 'circle', alpha: a, timer: rand(3, 6), dashTo: new THREE.Vector3(), dir: Math.random() < 0.5 ? 1 : -1 });
+    };
+    if (cfg.hunters === 'dolphin') {
+      for (let k = 0; k < 2; k++) {
+        const pod = ctx.makeCreature('dolphin');
+        for (const m of [...pod.group.children]) {
+          m.position.set(0, 0, 0);
+          addHunter(m, 7, null);
+        }
+      }
+    } else if (cfg.hunters === 'sealion') {
+      for (let k = 0; k < 3; k++) {
+        const m = ctx.makeCreature('sealion');
+        addHunter(m.group, 5.5, m);
+      }
+    } else {
+      for (let k = 0; k < 3; k++) {
+        const m = ctx.makeCreature('reefshark');
+        addHunter(m.group, 5, null);
+      }
+    }
+    let extra = null;
+    if (cfg.extra) {
+      extra = ctx.makeCreature(cfg.extra);
+      extra.group.rotation.order = 'YXZ';
+      extra.group.position.set(c.x + 16, c.y - 1, c.z);
+      group.add(extra.group);
+    }
+    const away = viewer ? Math.atan2(c.z - viewer.z, c.x - viewer.x) : 0;
+    return {
+      kind: 'baitball',
+      t: 0,
+      focus: c.clone(),
+      center: c,
+      base: c.y,
+      school,
+      ims,
+      fish,
+      R,
+      hunters,
+      extra,
+      extraA: 0,
+      birds: [],
+      birdKind: cfg.birds,
+      birdT: 12,
+      said: 0,
+      callT: 3,
+      cfg,
+      away,
+      d: new THREE.Object3D()
+    };
+  }
+
+  function updateBait(e, dt, t) {
+    e.t += dt;
+    const T = e.t;
+    const c = e.center;
+    // 사냥에 몰려 물고기 떼가 점점 수면 쪽으로 올라감
+    c.y = THREE.MathUtils.lerp(e.base, -2.6, smooth(T, 6, 34));
+    const form = smooth(T, 0, 4);
+    const scatter = smooth(T, 36, 44);
+    const hunting = T > 5 && T < 36;
+    // --- 사냥꾼 ---
+    for (const h of e.hunters) {
+      const p = h.obj.position;
+      const want = v;
+      if (T > 36) {
+        // 다이버 반대쪽으로 떠나감
+        want.set(c.x + Math.cos(e.away + h.alpha * 0.2) * 40, c.y - 3, c.z + Math.sin(e.away + h.alpha * 0.2) * 40);
+      } else if (h.mode === 'circle' || !hunting) {
+        h.alpha += h.dir * dt * (h.speed / (e.R + 4)) * 0.8;
+        want.set(c.x + Math.cos(h.alpha) * (e.R + 4), c.y + Math.sin(h.alpha * 1.7) * 1.2, c.z + Math.sin(h.alpha) * (e.R + 4));
+        h.timer -= dt;
+        if (hunting && h.timer < 0) {
+          // 한가운데로 돌진: 지금 자리에서 떼를 꿰뚫고 반대편까지
+          h.mode = 'dash';
+          h.dashTo.copy(c).sub(p).setY(0).normalize().multiplyScalar(e.R + 5).add(c);
+          h.dashTo.y = c.y + rand(-1, 1);
+          ctx.sound(e.cfg.hunters === 'sealion' ? 'sealion' : e.cfg.hunters === 'dolphin' ? 'dolphin' : 'whoosh', p);
+        }
+      } else {
+        want.copy(h.dashTo);
+        if (p.distanceTo(h.dashTo) < 1.5) {
+          h.mode = 'circle';
+          h.alpha = Math.atan2(p.z - c.z, p.x - c.x);
+          h.timer = rand(2.5, 5);
+        }
+      }
+      const sp = h.mode === 'dash' && T <= 36 ? h.speed * 1.5 : h.speed * 0.6;
+      want.sub(p);
+      const dl = want.length();
+      if (dl > 0.01) want.multiplyScalar(Math.min(sp, dl * 2) / dl);
+      h.vel.lerp(want, 1 - Math.exp(-2.5 * dt));
+      p.addScaledVector(h.vel, dt);
+      p.y = Math.max(p.y, ctx.floorY(p.x, p.z) + 1);
+      p.y = Math.min(p.y, -0.6);
+      h.anim?.animate(t);
+      orient(h.obj, h.vel.x, h.vel.y, h.vel.z, dt, 5);
+      h.obj.rotation.z = h.mode === 'circle' ? -h.dir * 0.4 : 0;
+    }
+    // 전갱이 떼(몰디브): 큰 무리로 떼 둘레를 돌다 한 번씩 훑고 지나감
+    if (e.extra) {
+      e.extraA += dt * 0.5;
+      const rr = e.R + 6 - 4 * Math.max(0, Math.sin(T * 0.4)) * (hunting ? 1 : 0);
+      const tx = c.x + Math.cos(e.extraA) * rr;
+      const tz = c.z + Math.sin(e.extraA) * rr;
+      const ep = e.extra.group.position;
+      const vx = tx - ep.x;
+      const vz = tz - ep.z;
+      ep.set(tx, c.y - 1, tz);
+      orient(e.extra.group, vx, 0, vz, dt, 3);
+      e.extra.animate(t);
+    }
+    // --- 바닷새: 하늘에서 거품 꼬리를 그리며 물속으로 꽂힘 ---
+    if (e.birdKind && hunting && T > 10) {
+      e.birdT -= dt;
+      if (e.birdT < 0) {
+        e.birdT = rand(1.2, 2.6);
+        const b = seabird(e.birdKind);
+        const a = Math.random() * Math.PI * 2;
+        const rr = rand(0, e.R * 0.8);
+        const tx = c.x + Math.cos(a) * rr;
+        const tz = c.z + Math.sin(a) * rr;
+        b.position.set(tx + rand(-1.5, 1.5), 3.5, tz + rand(-1.5, 1.5));
+        group.add(b);
+        e.birds.push({ b, vel: new THREE.Vector3(tx - b.position.x, -11, tz - b.position.z), age: 0, splashed: false, depth: rand(c.y + e.R * 0.3, -1.5) });
+        if (e.said === 1) {
+          e.said = 2;
+          ctx.say(e.birdKind === 'pelican' ? '🐦 갈색펠리컨이 다이빙해요!' : '🐦 바닷새가 다이빙해요!', '하늘에서 총알처럼 물속으로 뛰어들어 물고기를 낚아채요. 하얀 거품 꼬리가 보여요?');
+        }
+      }
+    }
+    for (let i = e.birds.length - 1; i >= 0; i--) {
+      const bd = e.birds[i];
+      bd.age += dt;
+      const p = bd.b.position;
+      if (p.y < 0 && !bd.splashed) {
+        bd.splashed = true;
+        ctx.sound('birdDive', p);
+        for (let k = 0; k < 40; k++) bubbles.spawn(p.x + rand(-0.4, 0.4), rand(-0.9, -0.1), p.z + rand(-0.4, 0.4), { vy: rand(0.3, 1.2), s: rand(0.04, 0.16), life: 5, froth: 1.5 });
+      }
+      if (p.y < 0) {
+        // 물속에서는 확 느려지고, 끝까지 가면 다시 떠오름
+        bd.vel.multiplyScalar(Math.exp(-2.2 * dt));
+        if (p.y < bd.depth || bd.vel.length() < 1.2) bd.vel.y = Math.max(bd.vel.y, 0) + dt * 3;
+        if (Math.random() < dt * 40) bubbles.spawn(p.x + rand(-0.08, 0.08), p.y + 0.2, p.z + rand(-0.08, 0.08), { vy: rand(0.4, 1), s: rand(0.02, 0.07), life: 6, froth: 0.8 });
+      }
+      p.addScaledVector(bd.vel, dt);
+      orient(bd.b, bd.vel.x, bd.vel.y, bd.vel.z, dt, 8);
+      if (bd.age > 1 && p.y > -0.1) {
+        group.remove(bd.b);
+        bd.b.traverse((o) => {
+          if (o.isMesh) o.geometry.dispose();
+        });
+        e.birds.splice(i, 1);
+      }
+    }
+    // --- 물고기 떼 ---
+    const d = e.d;
+    const huntersPos = e.hunters.map((h) => h.obj.position);
+    for (const bd of e.birds) if (bd.b.position.y < 0) huntersPos.push(bd.b.position);
+    if (e.extra) huntersPos.push(e.extra.group.position);
+    const squeeze = 1 - 0.3 * smooth(T, 5, 30);
+    e.fish.forEach((f, i) => {
+      if (!f.alive) {
+        d.scale.setScalar(0);
+        d.updateMatrix();
+        for (const im of e.ims) im.setMatrixAt(i, d.matrix);
+        return;
+      }
+      f.th += f.w * dt * (1 + 0.6 * smooth(T, 5, 30));
+      const r = f.r * squeeze;
+      const x = c.x + Math.cos(f.th) * Math.cos(f.el) * r;
+      const y = c.y + Math.sin(f.el) * r * 0.8;
+      const z = c.z + Math.sin(f.th) * Math.cos(f.el) * r;
+      // 사냥꾼이 가까우면 피함 → 떼에 구멍이 뚫림
+      let px = 0;
+      let py = 0;
+      let pz = 0;
+      for (const hp of huntersPos) {
+        const dx = x + f.off.x - hp.x;
+        const dy = y + f.off.y - hp.y;
+        const dz = z + f.off.z - hp.z;
+        const dd = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (dd < 2.4 && dd > 1e-3) {
+          const k = ((2.4 - dd) / dd) * 1.4;
+          px += dx * k;
+          py += dy * k;
+          pz += dz * k;
+        }
+
+      }
+      // 돌진하는 사냥꾼 입 근처에 있던 물고기는 미처 못 피하고 잡아먹힘
+      if (hunting) {
+        for (const hp of huntersPos) {
+          const ex = x - hp.x;
+          const ey = y - hp.y;
+          const ez = z - hp.z;
+          if (ex * ex + ey * ey + ez * ez < 0.8 && Math.random() < dt * 1.3) f.alive = false;
+        }
+      }
+      f.off.x += (px - f.off.x) * (1 - Math.exp(-6 * dt));
+      f.off.y += (py - f.off.y) * (1 - Math.exp(-6 * dt));
+      f.off.z += (pz - f.off.z) * (1 - Math.exp(-6 * dt));
+      // 처음엔 흩어진 곳에서 모이고, 끝나면 다시 흩어짐
+      const sx = (1 - form) * f.start.x + scatter * f.start.x * 2.5;
+      const sy = (1 - form) * f.start.y + scatter * f.start.y;
+      const sz = (1 - form) * f.start.z + scatter * f.start.z * 2.5;
+      d.position.set(x + f.off.x + sx, y + f.off.y + sy, z + f.off.z + sz);
+      // 둘레를 따라 헤엄치는 방향
+      const yawF = Math.atan2(Math.sin(f.th), -Math.cos(f.th)) + (scatter > 0 ? 0 : 0);
+      d.rotation.set(0, yawF + Math.PI, 0);
+      d.scale.setScalar(f.s * 1.6 * (1 - smooth(scatter, 0.6, 1)));
+      d.updateMatrix();
+      for (const im of e.ims) im.setMatrixAt(i, d.matrix);
+    });
+    for (const im of e.ims) im.instanceMatrix.needsUpdate = true;
+    e.school.group.position.set(0, 0, 0);
+    // 이야기
+    if (T > 8 && !e.said) {
+      e.said = 1;
+      ctx.say('🌀 사냥꾼들이 떼를 몰아요', `${e.cfg.who} 빙글빙글 돌며 물고기 떼를 수면 쪽으로 몰아요. 한 번씩 한가운데로 돌진하면 떼에 구멍이 뻥 뚫려요!`);
+    }
+    e.callT -= dt;
+    if (hunting && e.callT < 0) {
+      e.callT = rand(2.5, 5);
+      ctx.sound('schoolRush', c);
+    }
+    e.focus.set(c.x, c.y, c.z);
+    if (T > 46) {
+      group.remove(e.school.group);
+      for (const h of e.hunters) group.remove(h.obj);
+      if (e.extra) group.remove(e.extra.group);
+      for (const bd of e.birds) group.remove(bd.b);
+      return false;
+    }
+    return true;
+  }
+
   return {
     get current() {
       return ev;
     },
     start(kind, center, viewer) {
       if (ev) return ev;
-      ev = kind === 'lava' ? startLava(center) : startNet(center, viewer);
+      ev = kind === 'lava' ? startLava(center) : kind === 'baitball' ? startBait(center, viewer, ctx.siteId) : startNet(center, viewer);
       return ev;
     },
     update(dt, t, px) {
@@ -464,7 +798,7 @@ export function createEventStage(ctx) {
       bubbles.update(dt, t, 0.18);
       murk.update(dt, t, 0.1);
       if (!ev) return null;
-      const going = ev.kind === 'lava' ? updateLava(ev, dt, t) : updateNet(ev, dt, t);
+      const going = ev.kind === 'lava' ? updateLava(ev, dt, t) : ev.kind === 'baitball' ? updateBait(ev, dt, t) : updateNet(ev, dt, t);
       if (!going) {
         const done = ev;
         ev = null;
