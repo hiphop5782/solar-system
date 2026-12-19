@@ -1720,3 +1720,69 @@ body.ocean-ui-hidden .ocean-bottom {
 .ocean-caption.show {
   opacity: 1;
 }
+
+/* 바닷속: 제목은 숨기고, 오른쪽 위 버튼은 작은 아이콘으로 */
+.ocean-only {
+  display: none;
+}
+body.ocean-diving .brand {
+  display: none;
+}
+body.ocean-diving .hud-top {
+  justify-content: flex-end;
+}
+body.ocean-diving .hud-top-actions {
+  gap: 6px;
+}
+body.ocean-diving .ocean-only {
+  display: inline-flex;
+}
+body.ocean-diving #btn-hud-prev {
+  display: none; /* ✕ 나가기와 같은 일 */
+}
+body.ocean-diving .hud-top-actions .mobile-menu-btn:not(.hidden) {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 12px;
+  font-size: 18px;
+  line-height: 1;
+}
+body.ocean-diving #btn-hud-back,
+body.ocean-diving #btn-share-view,
+body.ocean-diving #btn-mobile-menu {
+  font-size: 0;
+}
+body.ocean-diving #btn-hud-back::before,
+body.ocean-diving #btn-share-view::before,
+body.ocean-diving #btn-mobile-menu::before {
+  font-size: 18px;
+}
+body.ocean-diving #btn-hud-back::before {
+  content: '🪐';
+}
+body.ocean-diving #btn-share-view::before {
+  content: '🔗';
+}
+body.ocean-diving #btn-mobile-menu::before {
+  content: '☰';
+}
+body.ocean-diving .ocean-close {
+  margin-left: 6px;
+  border-color: rgba(255, 209, 102, 0.55);
+  color: var(--accent);
+  font-weight: 700;
+}
+.ocean-actions .globe-city-btn {
+  flex: 1 1 0;
+  justify-content: center;
+  text-align: center;
+}
+@media (max-width: 480px) {
+  .ocean-actions .globe-city-btn {
+    font-size: 12px;
+    padding: 7px 4px;
+    white-space: nowrap;
+  }
+}
