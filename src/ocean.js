@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=149';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=149';
-import * as DECOR from './ocean-decor.js?v=149';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=150';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=150';
+import * as DECOR from './ocean-decor.js?v=150';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -699,7 +699,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   function setUiHidden(on) {
     uiHidden = on;
     document.body.classList.toggle('ocean-ui-hidden', on);
-    if (on) showCaption(autoSwim ? '👆 화면을 누르면 메뉴가 다시 보여요' : '👆 화면을 누르면 메뉴가 다시 보여요', 3);
+    if (on) showCaption('👆 화면을 클릭하면 메뉴가 다시 보여요', 3);
     else el.caption.classList.remove('show');
   }
   function showCaption(text, secs = 5) {
@@ -708,14 +708,12 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     el.caption.classList.add('show');
     captionTimer = secs;
   }
-  function wakeUi() {
+  // 메뉴는 화면을 클릭(터치)해야만 다시 보임. 키보드·휠은 숨김 타이머만 미룸
+  window.addEventListener('pointerdown', () => {
     idle = 0;
     if (uiHidden && active) setUiHidden(false);
-  }
-  for (const type of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(type, wakeUi, { passive: true });
-  window.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'mouse' && Math.abs(e.movementX) + Math.abs(e.movementY) > 2) wakeUi();
   }, { passive: true });
+  for (const type of ['keydown', 'wheel']) window.addEventListener(type, () => { if (!uiHidden) idle = 0; }, { passive: true });
   // 🔄 도감 초기화: 만난 친구 기록을 지우고 처음부터 다시 찾기
   el.resetBtn.addEventListener('click', () => {
     el.resetBtn.blur();
