@@ -1724,6 +1724,157 @@ body.ocean-ui-hidden :is(.hud-top, .planet-dock, .ocean-readout, .ocean-bottom) 
 .ocean-caption.show {
   opacity: 1;
 }
+/* 🪪 바다 친구 정보 카드 (발견하거나 따라갈 때 오른쪽에서 미끄러져 나옴) */
+.ocean-fact {
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  z-index: 40;
+  width: min(290px, 42vw);
+  max-height: calc(100vh - 140px);
+  overflow: auto;
+  padding: 14px 16px 14px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(8, 46, 70, 0.82), rgba(4, 24, 40, 0.86));
+  border: 1px solid rgba(143, 227, 255, 0.3);
+  box-shadow: 0 12px 32px rgba(0, 10, 20, 0.4);
+  backdrop-filter: blur(8px);
+  color: #eafaff;
+  font-size: 13px;
+  line-height: 1.45;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(30px, -55%);
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+.ocean-fact.show {
+  opacity: 1;
+  transform: translate(0, -55%);
+  pointer-events: auto;
+}
+.ocean-fact-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: #cfefff;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ocean-fact-close:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+.ocean-fact-new {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(255, 214, 102, 0.2);
+  color: #ffe08a;
+  font-size: 12px;
+  font-weight: 700;
+}
+.ocean-fact-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding-right: 24px;
+}
+.ocean-fact-emoji {
+  font-size: 34px;
+  line-height: 1;
+}
+.ocean-fact-head strong {
+  display: block;
+  font-size: 18px;
+  color: #fff;
+}
+.ocean-fact-head em {
+  display: block;
+  color: #9fd6ea;
+  font-size: 12px;
+}
+.ocean-fact-status {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--c);
+  color: var(--c);
+  font-size: 12px;
+  font-weight: 700;
+}
+.ocean-fact-size {
+  margin: 10px 0 6px;
+  padding: 6px 8px 6px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.ocean-fact-size span {
+  display: block;
+  color: #bfe6f5;
+  font-size: 12px;
+  text-align: center;
+}
+.ocean-fact-rows {
+  margin: 0;
+}
+.ocean-fact-rows div {
+  display: flex;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.ocean-fact-rows dt {
+  flex: 0 0 76px;
+  color: #9fd6ea;
+}
+.ocean-fact-rows dd {
+  margin: 0;
+}
+.ocean-fact-fun {
+  margin: 8px 0 0;
+  color: #f2fbff;
+}
+.ocean-fact-fun b {
+  color: #ffe08a;
+}
+@media (max-width: 700px) {
+  /* 폰: 왼쪽 위 정보창 아래에 가로로 길게, 크기 그림과 표는 빼고 짧게 */
+  .ocean-fact {
+    top: 196px;
+    right: 10px;
+    width: auto;
+    left: 10px;
+    padding: 10px 12px;
+    font-size: 12px;
+    transform: translate(30px, 0);
+  }
+  .ocean-fact.show {
+    transform: none;
+  }
+  .ocean-fact-rows,
+  .ocean-fact-size svg {
+    display: none;
+  }
+  .ocean-fact-size {
+    margin: 6px 0 2px;
+    padding: 4px 8px;
+  }
+  body.ocean-ui-hidden .ocean-fact {
+    top: 64px;
+  }
+  .ocean-fact-emoji {
+    font-size: 26px;
+  }
+  .ocean-fact-head strong {
+    font-size: 15px;
+  }
+}
 /* 메뉴를 숨겼을 때만 오른쪽 위에 뜨는 다시 보이기 버튼 */
 .ocean-show-btn {
   position: absolute;
