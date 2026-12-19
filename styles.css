@@ -765,7 +765,7 @@ body:-webkit-full-screen {
   left: 50%;
   transform: translateX(-50%) translateY(0);
   z-index: 12;
-  width: min(760px, calc(100vw - 24px));
+  width: min(860px, calc(100vw - 24px));
   background: rgba(10, 17, 38, 0.86);
   backdrop-filter: blur(14px);
   border: 1px solid rgba(147, 197, 253, 0.35);
@@ -787,9 +787,12 @@ body:-webkit-full-screen {
 
 .sky-panel-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 .bottom-peek-btn {
@@ -822,9 +825,10 @@ body:-webkit-full-screen {
 
 .sky-panel-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 6px 10px;
   margin-bottom: 6px;
 }
 
@@ -833,6 +837,9 @@ body:-webkit-full-screen {
   font-size: 18px;
   font-weight: 400;
   color: var(--accent);
+  line-height: 1.25;
+  word-break: keep-all;
+  white-space: nowrap;
 }
 
 .sky-desc {
@@ -1379,6 +1386,11 @@ body:-webkit-full-screen {
   .sky-panel {
     max-height: 46vh;
     overflow-y: auto;
+  }
+
+  .sky-panel-header h3 {
+    white-space: normal;
+    font-size: 16px;
   }
 
   .info-card {
