@@ -7,7 +7,7 @@ import * as THREE from 'three';
 
 const BASE = './src/assets/terrain/';
 const VERTEX_STEP = 3; // 높이 격자 3칸(90m)마다 꼭짓점
-const MAX_RECTS = 48;
+const MAX_RECTS = 64;
 const HIDE_DEPTH = 45; // 청크 안쪽 꼭짓점을 이만큼 내림
 const DISCARD_INSET = 110; // 청크 가장자리에서 이만큼 안쪽부터는 아예 안 그림
 const SEAM_EDGE = 150; // 청크 땅에서 가장자리 이만큼 안쪽 꼭짓점을 이음새 기준으로 씀
