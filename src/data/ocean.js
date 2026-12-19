@@ -210,6 +210,36 @@ export const DIVE_SITES = [
     ]
   },
   {
+    id: 'galapagos',
+    name: '갈라파고스 제도',
+    shortName: '갈라파고스 화산섬',
+    emoji: '🦎',
+    lat: -0.6,
+    lon: -90.4,
+    depth: 16,
+    temp: 22,
+    visibility: 18,
+    terrain: 'galapagos',
+    water: { top: '#c8f3ea', mid: '#2aa6b0', low: '#0d5a6a', fog: 0.026 },
+    sand: ['#7a7468', '#4f4a42'],
+    intro: '적도에 있지만 차가운 해류가 올라와서 펭귄과 열대 물고기가 함께 사는 신기한 바다예요! 다윈이 진화를 떠올린 곳이기도 해요. 바다에서 헤엄치는 이구아나를 찾아봐요.',
+    creatures: [
+      { id: 'marineiguana', x: -8, z: -10, r: 6, h: 0.6, speed: 0.5 },
+      { id: 'penguin', x: 6, z: -14, r: 12, y: -1.2, speed: 2.4 },
+      { id: 'galapagossealion', x: -2, z: -20, r: 14, y: -3, speed: 2.2 },
+      { id: 'hammerhead', x: 4, z: -50, r: 20, h: 7, speed: 1.4 },
+      { id: 'whaleshark', x: -10, z: -46, r: 28, y: -6, speed: 1.1 },
+      { id: 'turtle', x: 10, z: -24, r: 10, h: 3, speed: 0.7 },
+      { id: 'eagleray', x: -14, z: -30, r: 14, y: -5, speed: 1.3 },
+      { id: 'moray', x: 12, z: -10, r: 0, h: 0 },
+      { id: 'barracuda', x: -6, z: -36, r: 10, h: 5, speed: 1.2 },
+      { id: 'sunfish', x: 14, z: -42, r: 16, y: -7, speed: 0.6 },
+      { id: 'puffer', x: -16, z: -16, r: 3, h: 1.2, speed: 0.3 },
+      { id: 'octopus', x: 2, z: -6, r: 0, h: 0 },
+      { id: 'sardine', x: 8, z: -32, r: 9, h: 5, speed: 1.4 }
+    ]
+  },
+  {
     id: 'dokdo',
     name: '독도 바다',
     shortName: '독도 바다',
@@ -246,6 +276,24 @@ export const DIVE_SITES = [
 
 // see: 이 거리(m) 안에서 화면에 보이면 도감에 기록
 export const SEA_CREATURES = {
+  marineiguana: {
+    name: '바다이구아나',
+    emoji: '🦎',
+    see: 9,
+    desc: '세상에서 하나뿐인 바다에서 헤엄치는 도마뱀이에요! 다리를 몸에 붙이고 꼬리를 흔들며 헤엄쳐 바위의 해조류를 뜯어 먹어요.'
+  },
+  penguin: {
+    name: '갈라파고스펭귄',
+    emoji: '🐧',
+    see: 9,
+    desc: '적도에 사는 단 하나의 펭귄이에요. 날개를 파닥이며 물속을 날 듯이 쌩쌩 헤엄쳐 작은 물고기를 잡아요.'
+  },
+  galapagossealion: {
+    name: '갈라파고스바다사자',
+    emoji: '🦭',
+    see: 14,
+    desc: '갈라파고스에만 사는 바다사자예요. 호기심이 많아서 다이버에게 다가와 빙글빙글 돌며 장난을 쳐요!'
+  },
   // 청소 정거장에 사는 꼬마 물고기 (도감에는 없고 정보 카드에만 나옴)
   cleanerwrasse: {
     name: '청소놀래기',

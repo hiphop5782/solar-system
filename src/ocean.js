@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=164';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=164';
-import * as DECOR from './ocean-decor.js?v=164';
-import { createOceanAudio } from './ocean-audio.js?v=164';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=164';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=164';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=165';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=165';
+import * as DECOR from './ocean-decor.js?v=165';
+import { createOceanAudio } from './ocean-audio.js?v=165';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=165';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=165';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -35,8 +35,8 @@ const MOVE = {
   dart: ['triggerfish', 'puffer'],
   patrol: ['reefshark', 'hammerhead', 'eagleray'],
   cruise: ['whaleshark', 'manta', 'sunfish'],
-  breathe: ['turtle', 'humpback', 'sealion', 'dolphin'],
-  bottom: ['leopardshark', 'stingray', 'batray'],
+  breathe: ['turtle', 'humpback', 'sealion', 'galapagossealion', 'dolphin', 'penguin'],
+  bottom: ['leopardshark', 'stingray', 'batray', 'marineiguana'],
   drift: ['moonjelly', 'squid'],
   crawl: ['crab', 'lobster', 'octopus', 'nudibranch', 'seacucumber']
 };
@@ -120,6 +120,13 @@ const TERRAIN = {
     const knobs = Math.max(0, fbm(x * 0.12 + 3, z * 0.12) - 0.25) * 6 * (1 - cliff);
     return top + buttress + knobs + fbm(x * 0.06, z * 0.06) * 0.7 - smooth(x, 20, 70) * 10;
   },
+  galapagos(x, z) {
+    // 화산섬 바위 비탈: 한쪽은 검은 용암 바위 언덕, 가운데는 모래 골짜기, 큰 바위가 드문드문
+    const slope = smooth(x + Math.sin(z * 0.07) * 6 + fbm(x * 0.04, z * 0.04) * 6, -6, 30) * 9;
+    const boulders = Math.pow(Math.max(0, fbm(x * 0.11 + 5, z * 0.11) - 0.1), 1.2) * 5;
+    const ledges = Math.abs(noise2(x * 0.3, z * 0.3)) * 0.5 * smooth(slope, 1, 4);
+    return slope + boulders + ledges + fbm(x * 0.03, z * 0.03) * 1.5 - smooth(-z, 60, 100) * 8;
+  },
   lava(x, z) {
     // 굳은 용암이 손가락처럼 뻗은 능선과 모래 골짜기
     const ridge = 1 - Math.abs(noise2(x * 0.055 + fbm(x * 0.02, z * 0.02) * 1.5, z * 0.022));
@@ -144,6 +151,7 @@ const TERRAIN_STYLE = {
   lagoon: { rock: '#b49a72', mottle: ['#c58a6a', '#9a7fb0', '#7fa6a0', '#c4b26c', '#d08aa0'], rocky: (rel, steep) => smooth(rel, 0.9, 2.2) },
   wall: { rock: '#7a6a52', mottle: ['#7d5a5e', '#8a6648', '#665a74', '#5a7066', '#86784a', '#8a5a64'], rocky: (rel, steep) => Math.max(steep * 1.2, smooth(rel, 2, 4)) },
   lava: { rock: '#2b2a29', mottle: ['#5c5a3e', '#4d5a52', '#6a5848'], rocky: (rel, steep) => Math.max(steep * 1.5, smooth(rel, 1, 2.5)) },
+  galapagos: { rock: '#34322f', mottle: ['#5a5a3e', '#6a4a3e', '#4d5a52', '#7a6a4a'], rocky: (rel, steep) => Math.max(steep * 1.5, smooth(rel, 1.5, 3.5)) },
   dokdo: { rock: '#5d5a55', mottle: ['#6b5a3a', '#7a4f5a', '#5a6a4a', '#8a6a4a'], rocky: (rel, steep) => Math.max(steep * 1.4, smooth(rel, 2, 5)) }
 };
 
@@ -283,7 +291,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   const $ = (id) => document.getElementById(id);
   loadCreatureModels(); // Blender GLB 생물 미리 받기
   const audio = createOceanAudio();
-  const SOUNDY = new Set(['dolphin', 'humpback', 'sealion', 'parrotfish']); // 소리를 내는 생물
+  const SOUNDY = new Set(['dolphin', 'humpback', 'sealion', 'galapagossealion', 'parrotfish']); // 소리를 내는 생물
   const heard = [];
   const el = {
     soundBtn: $('btn-ocean-sound'),
@@ -541,6 +549,15 @@ export function createOceanController({ scene, camera, controls, ambientLight })
       scatter(DECOR.clumpGeo(), rigid(), 300, { where: (x, z, i) => (i.slope > 0.3 ? 0.8 : 0.1), scale: [0.3, 0.8], colors: ['#d4c27a', '#a78bfa', '#94a3b8', '#e2725b'], sink: 0.2, tilt: 0.6 });
       scatter(DECOR.urchinGeo('#ffffff'), rigid(), 120, { where: (x, z, i) => (i.slope > 0.15 ? 0.9 : 0.3), scale: [0.9, 1.5], colors: ['#7f1d1d', '#1f1f2e', '#4c1d95'], sink: 0 });
       scatter(DECOR.grassGeo(), swaying(0.1, 0.9), 300, { where: (x, z, i) => (i.rel < 0.6 ? 0.5 : 0), scale: [0.6, 1.1], colors: ['#7a8a3a', '#5f6e2e'], tilt: 0.3, avoidStart: 2 });
+    } else if (t === 'galapagos') {
+      // 검은 화산 바위 + 이구아나가 뜯어 먹는 초록·붉은 해조류 + 연필성게·초코칩불가사리
+      rocks(240, ['#2c2b29', '#3a3834', '#24231f', '#4a463f'], [0.7, 2.6]);
+      scatter(DECOR.grassGeo(), swaying(0.08, 0.5), 900, { where: (x, z, i) => (i.rel > 0.6 || i.slope > 0.2 ? 0.9 : 0.25), scale: [0.4, 0.8], colors: ['#4f8a3a', '#6aa04a', '#8a3a3a', '#a8543a'], tilt: 0.5 });
+      scatter(DECOR.clumpGeo(), rigid(), 260, { where: (x, z, i) => (i.slope > 0.3 ? 0.8 : 0.1), scale: [0.3, 0.8], colors: ['#f2a93b', '#e8833a', '#f4d35e', '#c9a0dc'], sink: 0.2, tilt: 0.6 });
+      const fanTex = DECOR.fanTexture();
+      scatter(DECOR.fanGeo(), fanMat(fanTex), 40, { where: (x, z, i) => (i.slope > 0.4 ? 0.9 : 0.02), scale: [0.6, 1.3], colors: ['#f2c94c', '#e07a5f', '#9a7fb0'], tilt: 0.3 });
+      scatter(DECOR.urchinGeo('#ffffff'), rigid(), 110, { where: (x, z, i) => (i.rel > 0.4 ? 0.9 : 0.3), scale: [1.1, 1.7], colors: ['#8a2a1e', '#5a2a1e', '#2a1f2e'], sink: 0 });
+      scatter(DECOR.starGeo(), rigid(), 40, { where: () => 1, scale: [0.9, 1.5], colors: ['#e9c46a', '#f4a261', '#d97706'], sink: 0, tilt: 0.2 });
     } else if (t === 'dokdo') {
       rocks(190, ['#6e6a62', '#5a5650', '#7c776d', '#4f4b45'], [0.8, 2.8]);
       // 감태 숲: 바위 위로 1~2m 자라는 갈색 해조류

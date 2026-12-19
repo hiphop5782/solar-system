@@ -266,7 +266,7 @@ const fishMat = (opts = {}) =>
 const RIGGED = [
   'turtle', 'manta', 'stingray', 'eagleray', 'batray', 'giantclam', 'octopus', 'moonjelly', 'dolphin', 'seahorse', 'sealion',
   'otter', 'urchin', 'humpback', 'moray', 'gardeneel', 'cuttlefish', 'squid', 'nudibranch', 'crab', 'lobster', 'seacucumber',
-  'abalone', 'seasquirt'
+  'abalone', 'seasquirt', 'marineiguana', 'penguin'
 ];
 const RIGGED_SET = new Set(RIGGED);
 // 미리 받아 두고, 받아졌으면 그 모델을, 아직이면 절차적 모델을 씁니다.
@@ -278,7 +278,7 @@ const GLB_CREATURES = [
   // 물고기가 아닌 생물 (tools/ocean-creatures/build_creatures.py): 움직이는 부위가 이름 붙은 노드로 나뉘어 있음
   ...RIGGED
 ];
-const GLB_VERSION = 4;
+const GLB_VERSION = 5;
 const glbParts = {};
 const glbNodes = {};
 let glbPromise = null;
@@ -1104,6 +1104,50 @@ function buildSardine() {
     swirl: 0.8,
     mat: fishMat({ metalness: 0.6, roughness: 0.25 })
   });
+}
+
+// 바다이구아나: 다리를 몸에 붙이고 꼬리를 좌우로 흔들며 헤엄침
+function buildMarineIguana() {
+  const rig = glbRig('marineiguana');
+  if (rig) {
+    const { group, parts: p } = rig;
+    setFx(p.body, { swim: 0.16, swimLen: 1.25, swimFreq: 2.6 });
+    const legs = [[p.legFR, 1, 0], [p.legFL, -1, 0], [p.legBR, 1, 1], [p.legBL, -1, 1]];
+    return {
+      group,
+      animate(t) {
+        for (const [l, s, k] of legs) {
+          if (!l) continue;
+          l.rotation.z = s * (0.5 + Math.sin(t * 2.6 + k * 2) * 0.12); // 몸쪽으로 접음
+          l.rotation.x = 0.35;
+        }
+      }
+    };
+  }
+  const group = new THREE.Group();
+  const prof = (k) => (k < 0.12 ? 0.4 + k * 4 : k < 0.45 ? 1 : Math.max(0.05, 1 - (k - 0.45) * 1.7));
+  group.add(mesh([streamlined(1.25, 0.09, prof, '#2f2e2a', '#3b3a35'), ...eyes(0.045, 0.03, -0.55, 0.012)], { roughness: 0.8 }));
+  return { group, animate() {} };
+}
+
+// 갈라파고스펭귄: 날개(지느러미발)로 물속을 날 듯이
+function buildPenguin() {
+  const rig = glbRig('penguin');
+  if (rig) {
+    const { group, parts: p } = rig;
+    const flips = [[p.flipR, 1], [p.flipL, -1]];
+    return {
+      group,
+      animate(t) {
+        for (const [f, s] of flips) if (f) f.rotation.z = s * Math.sin(t * 7) * 0.7;
+        group.rotation.z = Math.sin(t * 1.3) * 0.15;
+      }
+    };
+  }
+  const group = new THREE.Group();
+  const prof = (k) => (k < 0.1 ? 0.3 + k * 5 : k < 0.6 ? 1 : Math.max(0.1, 1 - (k - 0.6) * 2.2));
+  group.add(mesh([streamlined(0.52, 0.1, prof, '#17191c', '#eef0f2'), ...eyes(0.032, 0.025, -0.24, 0.008)], { roughness: 0.6 }));
+  return { group, animate() {} };
 }
 
 function buildSeaLion() {
@@ -2056,7 +2100,10 @@ export const CREATURE_BUILDERS = {
   lobster: buildLobster,
   seacucumber: buildSeaCucumber,
   abalone: buildAbalone,
-  seasquirt: buildSeaSquirt
+  seasquirt: buildSeaSquirt,
+  marineiguana: buildMarineIguana,
+  penguin: buildPenguin,
+  galapagossealion: buildSeaLion
 };
 
 export function disposeObject(obj) {
