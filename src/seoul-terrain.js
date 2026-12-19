@@ -9,7 +9,7 @@ const BASE = './src/assets/terrain/';
 const VERTEX_STEP = 3; // 높이 격자 3칸(90m)마다 꼭짓점
 const MAX_RECTS = 64;
 const HIDE_DEPTH = 45; // 청크 안쪽 꼭짓점을 이만큼 내림
-const DISCARD_INSET = 110; // 청크 가장자리에서 이만큼 안쪽부터는 아예 안 그림
+const DISCARD_INSET = 14; // 청크 가장자리 바로 안쪽부터만 바탕 지형 숨김 (겹침/물 깎임 방지)
 const SEAM_EDGE = 150; // 청크 땅에서 가장자리 이만큼 안쪽 꼭짓점을 이음새 기준으로 씀
 const SEAM_BAND = 450; // 바탕 지형이 청크 땅에 맞춰지는 폭
 const SEAM_BUCKET = 150;
@@ -185,8 +185,7 @@ const FRAG_SURFACE = /* glsl */ `
     // 청크 가장자리 근처는 청크 땅색으로 서서히
     vec2 suv = vec2(((bx - uBounds.x) / uSeamGrid.x + 0.5) / uSeamGrid.y, ((uBounds.w - by) / uSeamGrid.x + 0.5) / uSeamGrid.z);
     vec4 seam = texture2D(uSeam, suv);
-    col = mix(col, seam.rgb, seam.a * 0.85);
-    water *= 1.0 - seam.a * 0.85;
+    col = mix(col, seam.rgb, seam.a * 0.85 * (1.0 - water));
 
     // 물: 물결 법선 애니메이션 + 한강 본류/지천 색 구분 + 주간 반사힌트
     {
@@ -257,7 +256,14 @@ export function createSeoulBackdrop() {
     uTime: { value: 0 }
   };
   // 청크 땅(NamsanTerrainMat)과 같은 거칠기 → 같은 조명·안개·톤매핑을 받음
-  const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, metalness: 0 });
+  const material = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.94,
+    metalness: 0,
+    polygonOffset: true,
+    polygonOffsetFactor: 2,
+    polygonOffsetUnits: 4
+  });
   material.onBeforeCompile = (shader) => patchShader(shader, uniforms);
   material.customProgramCacheKey = () => 'seoul-backdrop-v4';
 
@@ -286,6 +292,8 @@ export function createSeoulBackdrop() {
     ]);
     const [nx, ny] = meta.heightSize;
     const px = bitmapPixels(hBmp);
+    const [cw, ch] = meta.coverSize;
+    const cPx = bitmapPixels(cBmp);
     hBmp.close?.();
 
     // 높이 텍스처(반정밀 부동소수, 선형 보간) — 해발 그대로
@@ -328,7 +336,10 @@ export function createSeoulBackdrop() {
       for (let i = 0; i < gx; i++) {
         const si = Math.min(nx - 1, i * VERTEX_STEP);
         const sj = Math.min(ny - 1, j * VERTEX_STEP);
-        const y = dem[sj * nx + si] - meta.baseElev;
+        let y = dem[sj * nx + si] - meta.baseElev;
+        const ci = Math.min(cw - 1, Math.max(0, Math.round((si * meta.heightCell) / meta.coverCell)));
+        const cj = Math.min(ch - 1, Math.max(0, Math.round((sj * meta.heightCell) / meta.coverCell)));
+        if (cPx[(cj * cw + ci) * 4 + 1] >= 128 && y <= -22.2) y = -29.0;
         baseY[j * gx + i] = y;
         pos[p++] = meta.xMin + si * meta.heightCell;
         pos[p++] = y;
@@ -490,7 +501,7 @@ export function createSeoulBackdrop() {
             }
           }
           const fall = 1 - smooth(40, SEAM_BAND, dmin);
-          arr[k * 3 + 1] = baseY[k] + (dyS / wS) * fall;
+          if (baseY[k] > -28.5) arr[k * 3 + 1] = baseY[k] + (dyS / wS) * fall;
           if (cw > 0) {
             seamData[k * 4] = tf(rS / cw);
             seamData[k * 4 + 1] = tf(gS / cw);
