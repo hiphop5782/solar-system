@@ -1534,6 +1534,27 @@ body:-webkit-full-screen {
 
 .ocean-book {
   margin-bottom: 10px;
+  max-height: 86px;
+  overflow-y: auto;
+}
+
+.ocean-sites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 8px;
+  border-radius: 12px;
+  background: rgba(8, 47, 73, 0.45);
+}
+
+.ocean-sites[hidden] {
+  display: none;
+}
+
+#btn-ocean-sites.active {
+  background: rgba(255, 209, 102, 0.22);
+  color: var(--accent);
 }
 
 .ocean-book-item {
@@ -1643,4 +1664,47 @@ body:-webkit-full-screen {
     height: 32px;
     padding: 0;
   }
+}
+
+/* 바닷속: 도감에서 따라가는 친구 */
+.ocean-book-item.tracking {
+  outline: 2px solid #fde047;
+  outline-offset: 1px;
+  box-shadow: 0 0 10px rgba(253, 224, 71, 0.7);
+}
+
+/* 바닷속: 🙈 메뉴 숨기기 */
+body.ocean-ui-hidden .hud-top,
+body.ocean-ui-hidden .planet-dock,
+body.ocean-ui-hidden .ocean-readout,
+body.ocean-ui-hidden .ocean-bottom {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.6s ease;
+}
+.hud-top,
+.ocean-readout,
+.ocean-bottom {
+  transition: opacity 0.35s ease;
+}
+.ocean-caption {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  max-width: min(86vw, 560px);
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(6, 30, 48, 0.45);
+  color: #f0fbff;
+  font-weight: 700;
+  font-size: 15px;
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+.ocean-caption.show {
+  opacity: 1;
 }
