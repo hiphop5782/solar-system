@@ -226,6 +226,310 @@ SPECIES = {
                         pect=(0.3, 0.06, 0.4), body=stripedbeak_body, fin=stripedbeak_fin, tex=512, iris='#141820'),
 }
 
+# ---------------------------------------------------------------- 더 많은 종 (2차)
+def C(h):
+    return hexrgb(h)
+
+
+def full(shape, col):
+    return np.broadcast_to(col, shape + (3,)).astype(np.float32)
+
+
+def fin_simple(base, edge=None, edge_at=0.8, rays=None):
+    def f(slot, U, V):
+        col = full(U.shape, C(base[slot] if isinstance(base, (list, tuple)) else base))
+        if edge is not None:
+            e = C(edge[slot] if isinstance(edge, (list, tuple)) else edge)
+            col = mix(col, e, smooth(edge_at, edge_at + 0.08, V))
+        return col
+    return f
+
+
+def scale_grid(K, U, nk, nu, width=0.12):
+    fk = (K * nk + (np.floor(U * nu) % 2) * 0.5) % 1
+    fu = (U * nu) % 1
+    return (fk < width) | (np.abs(fu - 0.5) > 0.5 - width * 0.6)
+
+
+def clown_body(U, K, up, side, N):
+    col = full(K.shape, C('#f2640f'))
+    col = mix(col, C('#ff8a2a'), smooth(-0.8, 0.2, -up) * 0.4)
+    for c, wd in ((0.2, 0.055), (0.52, 0.06), (0.86, 0.04)):
+        bend = c + up * 0.03 * (1 if c < 0.5 else -1)
+        d = np.abs(K - bend)
+        col = np.where((d < wd + 0.014)[..., None], C('#14110f'), col)
+        col = np.where((d < wd)[..., None], C('#fbf8f2'), col)
+    return col
+
+
+def clown_fin(slot, U, V):
+    col = full(U.shape, C('#f2640f'))
+    col = mix(col, C('#fbf8f2'), smooth(0.78, 0.84, V) * (slot != 3))
+    return mix(col, C('#14110f'), smooth(0.88, 0.93, V) * (slot != 3))
+
+
+def parrot_body(U, K, up, side, N):
+    col = mix(C('#1aa597'), C('#2ec4b0'), smooth(0.4, -0.6, up))
+    col = np.where(scale_grid(K, U, 26, 44, 0.14)[..., None], mix(col, C('#f48cb8'), 0.75), col)
+    col = mix(col, C('#8fe0cf'), smooth(0.16, 0.06, K))
+    col = np.where((K < 0.045)[..., None], C('#e9efe6'), col)
+    col = np.where(((np.abs(K - 0.09) < 0.006) & (up < 0.2))[..., None], C('#f48cb8'), col)
+    return col
+
+
+def parrot_fin(slot, U, V):
+    col = full(U.shape, C('#18998c'))
+    col = mix(col, C('#f48cb8'), (np.abs(V - 0.45) < 0.07) * 0.9)
+    return mix(col, C('#2a6fd6'), smooth(0.82, 0.9, V))
+
+
+def napoleon_body(U, K, up, side, N):
+    col = mix(C('#2b7a70'), C('#3f9d8e'), smooth(0.4, -0.6, up))
+    col = mix(col, C('#1d5b55'), (np.sin(K * 160) > 0.75) * 0.55)
+    face = (K < 0.3)
+    lines = np.sin(K * 70 + np.sin(up * 9) * 1.2) > 0.55
+    col = np.where((face & lines)[..., None], C('#a3c25e'), col)
+    col = np.where(((np.abs(K - 0.06) < 0.02) & (up < 0.1))[..., None], C('#d9c27a'), col)
+    return col * (0.9 + 0.2 * N[..., None])
+
+
+def moorish_body(U, K, up, side, N):
+    col = full(K.shape, C('#f3f1e7'))
+    b1 = (K - 0.25 + up * 0.04 > 0) & (K - 0.43 + up * 0.04 < 0)
+    b2 = (K > 0.7) & (K < 0.86)
+    col = np.where((((K > 0.45) & (K < 0.69)) & (up > -0.1))[..., None], C('#f6d21b'), col)
+    col = np.where((b1 | b2)[..., None], C('#121216'), col)
+    col = np.where(((K < 0.1) & (up > -0.2))[..., None], C('#f19a1c'), col)
+    col = np.where((K < 0.035)[..., None], C('#121216'), col)
+    return col
+
+
+def moorish_fin(slot, U, V):
+    if slot == 0:
+        col = full(U.shape, C('#f3f1e7'))
+        return np.where(((U > 0.15) & (U < 0.45))[..., None], C('#121216'), col)
+    if slot == 2:
+        return mix(full(U.shape, C('#121216')), C('#f3f1e7'), smooth(0.85, 0.92, V))
+    if slot == 1:
+        return mix(full(U.shape, C('#121216')), C('#f6d21b'), (U > 0.6) * 1.0)
+    return full(U.shape, C('#f6d21b'))
+
+
+def trigger_body(U, K, up, side, N):
+    col = mix(C('#f2efe4'), C('#c9b48a'), smooth(-0.2, 0.5, up))
+    wedge = (K > 0.34) & (K < 0.78) & (up < 0.25 - (K - 0.34) * 0.9) & (up > -0.55)
+    col = np.where(wedge[..., None], C('#18181d'), col)
+    for i, c in enumerate(('#2f6fd1', '#f3d23a', '#2f6fd1', '#18181d')):
+        band = (np.abs(K - (0.14 + i * 0.025) - up * 0.04) < 0.009) & (up > -0.1)
+        col = np.where(band[..., None], C(c), col)
+    tri = (K > 0.8) & (np.abs(up) < 0.35 * (K - 0.8) / 0.2 + 0.05)
+    col = np.where(tri[..., None], C('#18181d'), col)
+    col = np.where((tri & (np.sin(up * 40) > 0.7))[..., None], C('#f2efe4'), col)
+    col = np.where(((K < 0.06) & (up < 0) & (up > -0.3))[..., None], C('#f3a12a'), col)
+    return col
+
+
+def grouper_body(U, K, up, side, N):
+    blot = fbm(K.shape[0], K.shape[1], (5, 9), seed=11)
+    col = mix(C('#7a6a40'), C('#3c3322'), smooth(0.45, 0.65, blot))
+    spots = np.sin(K * 120) * np.sin(U * 150) > 0.8
+    col = np.where(spots[..., None], mix(col, C('#e8d690'), 0.7), col)
+    return mix(col, C('#a89664'), smooth(-0.4, -0.9, up) * 0.6)
+
+
+def grouper_fin(slot, U, V):
+    col = full(U.shape, C('#b89a3a'))
+    return np.where((np.sin(U * 50) * np.sin(V * 40) > 0.7)[..., None], C('#2c2516'), col)
+
+
+def seabass_body(U, K, up, side, N):
+    col = mix(C('#3a3a40'), C('#1f1f25'), smooth(-0.2, 0.6, up))
+    blot = fbm(K.shape[0], K.shape[1], (6, 10), seed=21)
+    col = np.where((blot > 0.62)[..., None], C('#101014'), col)
+    return mix(col, C('#55565c'), smooth(-0.4, -0.9, up) * 0.5)
+
+
+def silver_body(back, belly, mark=None):
+    def f(U, K, up, side, N):
+        col = mix(C(belly), C(back), smooth(-0.15, 0.45, up))
+        col = mix(col, C('#ffffff'), smooth(-0.3, -0.9, up) * 0.35)
+        if mark:
+            col = mark(col, U, K, up, N)
+        return col
+    return f
+
+
+def barracuda_mark(col, U, K, up, N):
+    chev = (np.sin(K * 40 - np.abs(up) * 5) > 0.55) & (up > 0.05) & (K > 0.2) & (K < 0.9)
+    col = np.where(chev[..., None], mix(col, C('#2c3640'), 0.75), col)
+    return np.where(((N > 0.72) & (up < 0) & (K > 0.5))[..., None], C('#1b1f24'), col)
+
+
+def trevally_mark(col, U, K, up, N):
+    lateral = (K > 0.62) & (np.abs(up - 0.02 * np.sin(K * 20)) < 0.05)
+    col = np.where(lateral[..., None], mix(col, C('#d9c45a'), 0.6), col)
+    return np.where(((K < 0.12) & (up > 0.2))[..., None], C('#3a5a7a'), col)
+
+
+def mackerel_mark(col, U, K, up, N):
+    waves = (np.sin(K * 60 + np.sin(up * 14) * 1.6) > 0.45) & (up > 0.15)
+    return np.where(waves[..., None], C('#14232c'), col)
+
+
+def sardine_mark(col, U, K, up, N):
+    dots = (np.abs(up - 0.1) < 0.06) & (np.sin(K * 70) > 0.75) & (K > 0.2) & (K < 0.55)
+    return np.where(dots[..., None], C('#141a22'), col)
+
+
+def rockfish_body(U, K, up, side, N):
+    col = mix(C('#7a6450'), C('#3e3026'), smooth(-0.3, 0.6, up))
+    bands = np.sin(K * 22 + N * 3) > 0.35
+    col = np.where((bands & (up > -0.3))[..., None], mix(col, C('#2a1f19'), 0.6), col)
+    return col * (0.9 + 0.2 * N[..., None])
+
+
+def filefish_body(U, K, up, side, N):
+    col = mix(C('#a49464'), C('#7e6f44'), smooth(-0.3, 0.6, up))
+    blot = fbm(K.shape[0], K.shape[1], (6, 12), seed=31)
+    col = np.where((blot > 0.6)[..., None], C('#5f5233'), col)
+    return mix(col, C('#c9bd94'), smooth(-0.5, -0.95, up) * 0.6)
+
+
+def sheephead_body(U, K, up, side, N):
+    col = full(K.shape, C('#c7404f'))
+    col = np.where((K < 0.27 + up * 0.03)[..., None], C('#1b1a1e'), col)
+    col = np.where((K > 0.7 - up * 0.02)[..., None], C('#1b1a1e'), col)
+    col = np.where(((K < 0.12) & (up < -0.35))[..., None], C('#f4f1ea'), col)
+    return col * (0.92 + 0.16 * N[..., None])
+
+
+def garibaldi_body(U, K, up, side, N):
+    col = mix(C('#ff7a00'), C('#ff9a1e'), smooth(0.2, -0.8, up))
+    return col * (0.95 + 0.1 * N[..., None])
+
+
+def kobudai_body(U, K, up, side, N):
+    col = mix(C('#c8706a'), C('#a8504e'), smooth(-0.2, 0.6, up))
+    col = mix(col, C('#e8c9c0'), smooth(-0.3, -0.8, up) * 0.6)
+    col = np.where(((K < 0.22) & (np.abs(up + 0.35) < 0.05))[..., None], C('#f6eee6'), col)
+    return col * (0.93 + 0.14 * N[..., None])
+
+
+def leopard_body(U, K, up, side, N):
+    col = mix(C('#f0ece3'), C('#9a8e78'), smooth(-0.45, -0.15, up))
+    saddle = (np.sin(K * 3.1415 * 11) > 0.55) & (up > 0.35) & (K > 0.1)
+    col = np.where(saddle[..., None], C('#2c2620'), col)
+    spots = (np.sin(K * 110 + up * 3) * np.sin(U * 130) > 0.8) & (up > -0.2) & ~saddle
+    return np.where(spots[..., None], C('#3a3128'), col)
+
+
+def hammer_body(U, K, up, side, N):
+    col = mix(C('#eef2f5'), mix(C('#7d8a98'), C('#5a6b7d'), smooth(0.3, 0.9, up)), smooth(-0.45, -0.1, up))
+    return col * (0.93 + 0.14 * N[..., None])
+
+
+def damsel_body(U, K, up, side, N):
+    col = mix(C('#6b6e6a'), C('#3a3f45'), smooth(-0.2, 0.6, up))
+    col = np.where(((K > 0.6) & (K < 0.72) & (up > 0.4))[..., None], C('#e9ecef'), col)
+    return col
+
+
+def anthias_body(U, K, up, side, N):
+    col = mix(C('#ff9a4a'), C('#ff6a3a'), smooth(-0.4, 0.6, up))
+    stripe = (K < 0.3) & (np.abs(up - (-0.1 - K * 0.6)) < 0.04)
+    return np.where(stripe[..., None], C('#b58ae6'), col)
+
+
+TAIL_FORK = [(0, -0.02), (0.2, 0.14), (0.12, 0.02), (0.12, -0.02), (0.2, -0.14), (0, 0.02)]
+TAIL_ROUND = [(0, -0.02), (0.12, 0.07), (0.16, 0.03), (0.17, -0.02), (0.13, -0.07), (0, 0.02)]
+TAIL_SQUARE = [(0, -0.02), (0.15, 0.09), (0.17, 0.0), (0.15, -0.09), (0, 0.02)]
+LOW = dict(ring=14, stations=16, cuts=0, eyeseg=(8, 6), school=True, tex=128)
+
+SPECIES.update({
+    'clownfish': dict(len=0.2, H=0.05, W=0.024, peak=0.38, ped=0.22, nose=0.9, belly=1.0, mouth=0.0, eye=0.14, eyeK=0.12,
+                      dorsal=[(0.25, 0), (0.3, 0.1), (0.42, 0.07), (0.5, 0.12), (0.78, 0.1), (0.84, 0)],
+                      anal=[(0.55, 0), (0.6, 0.09), (0.8, 0.08), (0.84, 0)], tail=TAIL_ROUND, pect=(0.3, 0.035, 0.5),
+                      body=clown_body, fin=clown_fin, tex=256, school=True, iris='#2a1606'),
+    'parrotfish': dict(len=0.65, H=0.12, W=0.06, peak=0.4, ped=0.2, nose=0.9, belly=0.95, mouth=0.0, eye=0.08, eyeK=0.11,
+                       dorsal=[(0.2, 0), (0.25, 0.07), (0.8, 0.07), (0.84, 0)], anal=[(0.6, 0), (0.64, 0.07), (0.82, 0.06), (0.85, 0)],
+                       tail=[(0, -0.02), (0.17, 0.11), (0.13, 0.0), (0.17, -0.11), (0, 0.02)], pect=(0.3, 0.07, 0.4),
+                       body=parrot_body, fin=parrot_fin, tex=512, school=True, iris='#6a3a10'),
+    'napoleon': dict(len=1.4, H=0.27, W=0.13, peak=0.38, ped=0.22, nose=0.7, belly=0.95, mouth=0.02, hump=0.35, eye=0.05, eyeK=0.11,
+                     dorsal=[(0.3, 0), (0.34, 0.06), (0.78, 0.08), (0.86, 0.12), (0.9, 0)], anal=[(0.6, 0), (0.64, 0.07), (0.84, 0.1), (0.88, 0)],
+                     tail=TAIL_ROUND, pect=(0.3, 0.14, 0.5), body=napoleon_body,
+                     fin=fin_simple('#2f8577', '#c9cf66', 0.82), tex=1024, iris='#c4a23a'),
+    'moorishidol': dict(len=0.22, H=0.085, W=0.012, peak=0.42, ped=0.18, nose=0.4, belly=1.0, mouth=0.01, eye=0.09, eyeK=0.16,
+                        dorsal=[(0.3, 0), (0.34, 0.3), (0.38, 0.7), (0.43, 1.05), (0.47, 1.1), (0.46, 0.95), (0.43, 0.5), (0.6, 0.18), (0.82, 0.1), (0.86, 0)],
+                        anal=[(0.4, 0), (0.48, 0.3), (0.62, 0.2), (0.85, 0.08), (0.87, 0)], tail=TAIL_SQUARE, pect=(0.32, 0.03, 0.4),
+                        body=moorish_body, fin=moorish_fin, tex=256, school=True, iris='#121216'),
+    'triggerfish': dict(len=0.3, H=0.08, W=0.03, peak=0.45, ped=0.18, nose=0.55, belly=1.0, mouth=0.0, eye=0.08, eyeK=0.2,
+                        dorsal=[(0.5, 0), (0.55, 0.12), (0.8, 0.07), (0.85, 0)], anal=[(0.52, 0), (0.57, 0.11), (0.8, 0.07), (0.85, 0)],
+                        tail=TAIL_SQUARE, pect=(0.33, 0.03, 0.4), body=trigger_body,
+                        fin=fin_simple(['#e9e4d2', '#e9e4d2', '#c9b48a', '#e9e4d2']), tex=512, iris='#1b1b20'),
+    'grouper': dict(len=1.8, H=0.3, W=0.22, peak=0.36, ped=0.24, nose=0.75, belly=0.95, mouth=0.025, eye=0.045, eyeK=0.11,
+                    dorsal=[(0.25, 0), (0.3, 0.06), (0.55, 0.05), (0.62, 0.09), (0.82, 0.08), (0.86, 0)],
+                    anal=[(0.62, 0), (0.66, 0.08), (0.82, 0.07), (0.85, 0)], tail=TAIL_ROUND, pect=(0.3, 0.2, 0.5),
+                    body=grouper_body, fin=grouper_fin, tex=1024, iris='#c9a23a', rough=0.55),
+    'seabass': dict(len=1.8, H=0.3, W=0.22, peak=0.36, ped=0.24, nose=0.75, belly=0.95, mouth=0.025, eye=0.045, eyeK=0.11,
+                    dorsal=[(0.25, 0), (0.3, 0.09), (0.5, 0.06), (0.56, 0.08), (0.82, 0.07), (0.86, 0)],
+                    anal=[(0.62, 0), (0.66, 0.08), (0.82, 0.07), (0.85, 0)], tail=TAIL_SQUARE, pect=(0.3, 0.2, 0.5),
+                    body=seabass_body, fin=fin_simple('#26262c'), tex=1024, iris='#1a1a1a', rough=0.55),
+    'barracuda': dict(len=0.95, H=0.055, W=0.045, peak=0.45, ped=0.28, nose=0.35, belly=1.0, mouth=-0.01, eye=0.12, eyeK=0.09,
+                      dorsal=[(0.4, 0), (0.43, 0.06), (0.47, 0.0)], anal=[(0.68, 0), (0.7, 0.04), (0.74, 0)], tail=TAIL_FORK,
+                      pect=(0.27, 0.05, 0.4), body=silver_body('#5d6b78', '#d2dae0', barracuda_mark),
+                      fin=fin_simple('#5d6b78', '#20262c', 0.7), tex=256, school=True, ring=24, stations=30, eyeseg=(10, 8), cuts=1, tailk=0.8, metal=0.55, rough=0.28, iris='#d8c67a'),
+    'trevally': dict(len=0.6, H=0.12, W=0.04, peak=0.38, ped=0.12, nose=0.7, belly=1.0, mouth=0.0, eye=0.1, eyeK=0.11,
+                     dorsal=[(0.38, 0), (0.42, 0.14), (0.5, 0.07), (0.8, 0.04), (0.84, 0)], anal=[(0.55, 0), (0.58, 0.1), (0.8, 0.04), (0.84, 0)],
+                     tail=TAIL_FORK, pect=(0.3, 0.1, 0.3), body=silver_body('#3b5f7a', '#dce4ea', trevally_mark),
+                     fin=fin_simple('#3a6fb0', '#9fc4ef', 0.85), tex=256, school=True, ring=24, stations=30, eyeseg=(10, 8), cuts=1, metal=0.6, rough=0.25, iris='#1b1f24'),
+    'rockfish': dict(len=0.28, H=0.05, W=0.028, peak=0.36, ped=0.22, nose=0.7, belly=1.0, mouth=0.012, eye=0.18, eyeK=0.11,
+                     dorsal=[(0.25, 0), (0.3, 0.1), (0.5, 0.05), (0.56, 0.08), (0.8, 0.07), (0.84, 0)],
+                     anal=[(0.6, 0), (0.63, 0.07), (0.8, 0.06), (0.83, 0)], tail=TAIL_SQUARE, pect=(0.3, 0.05, 0.5),
+                     body=rockfish_body, fin=fin_simple('#4a3a2c', '#2a1f19', 0.8), tex=256, school=True, iris='#c9a227'),
+    'filefish': dict(len=0.32, H=0.09, W=0.014, peak=0.45, ped=0.2, nose=0.5, belly=1.0, mouth=0.012, eye=0.08, eyeK=0.18,
+                     dorsal=[(0.22, 0), (0.24, 0.14), (0.27, 0.0), (0.5, 0), (0.55, 0.06), (0.82, 0.06), (0.86, 0)],
+                     anal=[(0.5, 0), (0.55, 0.06), (0.82, 0.06), (0.86, 0)], tail=TAIL_ROUND, pect=(0.32, 0.025, 0.4),
+                     body=filefish_body, fin=fin_simple('#8f8050', '#5f5233', 0.85), tex=256, school=True, iris='#1a1a14'),
+    'sheephead': dict(len=0.7, H=0.13, W=0.06, peak=0.36, ped=0.22, nose=0.75, belly=0.95, mouth=0.01, hump=0.15, eye=0.07, eyeK=0.11,
+                      dorsal=[(0.25, 0), (0.3, 0.07), (0.82, 0.07), (0.86, 0)], anal=[(0.58, 0), (0.62, 0.07), (0.82, 0.06), (0.85, 0)],
+                      tail=TAIL_SQUARE, pect=(0.3, 0.07, 0.4), body=sheephead_body,
+                      fin=fin_simple(['#1b1a1e', '#1b1a1e', '#1b1a1e', '#c7404f']), tex=512, iris='#b0201a'),
+    'garibaldi': dict(len=0.32, H=0.075, W=0.028, peak=0.38, ped=0.2, nose=0.85, belly=1.0, mouth=0.0, eye=0.11, eyeK=0.12,
+                      dorsal=[(0.25, 0), (0.3, 0.08), (0.8, 0.1), (0.85, 0)], anal=[(0.58, 0), (0.62, 0.08), (0.82, 0.08), (0.85, 0)],
+                      tail=TAIL_ROUND, pect=(0.3, 0.05, 0.4), body=garibaldi_body, fin=fin_simple('#ff8a10', '#ffb04a', 0.85),
+                      tex=256, iris='#0e1a3a'),
+    'kobudai': dict(len=0.95, H=0.17, W=0.08, peak=0.36, ped=0.22, nose=0.8, belly=0.95, mouth=0.015, hump=0.9, eye=0.06, eyeK=0.13,
+                    dorsal=[(0.3, 0), (0.34, 0.06), (0.82, 0.07), (0.86, 0)], anal=[(0.6, 0), (0.64, 0.07), (0.82, 0.07), (0.85, 0)],
+                    tail=TAIL_ROUND, pect=(0.3, 0.09, 0.45), body=kobudai_body, fin=fin_simple('#b0584f', '#6a2a28', 0.82),
+                    tex=512, iris='#2a1414'),
+    'leopardshark': dict(len=1.5, H=0.095, W=0.09, peak=0.32, ped=0.16, nose=1.2, belly=0.8, mouth=-0.02, eye=0.08, eyeK=0.09,
+                         dorsal=[(0.34, 0), (0.4, 0.12), (0.45, 0.1), (0.47, 0.0)], anal=[(0.66, 0), (0.68, 0.05), (0.71, 0)],
+                         tail=[(0, -0.01), (0.22, 0.12), (0.2, 0.08), (0.07, 0.01), (0.1, -0.05), (0.0, -0.02)],
+                         pect=(0.26, 0.16, 0.9), body=leopard_body, fin=fin_simple('#8a7e68', '#3a3128', 0.85), tex=512,
+                         iris='#3a3020', shark=True),
+    'hammerhead': dict(len=2.6, H=0.17, W=0.14, peak=0.33, ped=0.15, nose=1.3, belly=0.8, mouth=-0.02, eye=0.05, eyeK=0.035,
+                       hammer=0.3, dorsal=[(0.3, 0), (0.37, 0.26), (0.42, 0.24), (0.45, 0.0)], anal=[(0.68, 0), (0.7, 0.05), (0.73, 0)],
+                       tail=[(0, -0.01), (0.22, 0.27), (0.2, 0.22), (0.07, 0.02), (0.12, -0.1), (0.0, -0.02)],
+                       pect=(0.27, 0.3, 0.85), body=hammer_body, fin=fin_simple('#6f7f90'), tex=512, iris='#101418', shark=True,
+                       school=True),
+    'damsel': dict(len=0.15, H=0.04, W=0.018, peak=0.38, ped=0.2, nose=0.85, belly=1.0, mouth=0.0, eye=0.14, eyeK=0.12,
+                   dorsal=[(0.25, 0), (0.3, 0.07), (0.8, 0.08), (0.85, 0)], anal=[(0.58, 0), (0.62, 0.07), (0.82, 0.06), (0.85, 0)],
+                   tail=TAIL_FORK, pect=(0.3, 0.03, 0.4), body=damsel_body, fin=fin_simple('#3a3f45'), iris='#1a1a1a', **LOW),
+    'anthias': dict(len=0.11, H=0.026, W=0.012, peak=0.4, ped=0.2, nose=0.8, belly=1.0, mouth=0.0, eye=0.16, eyeK=0.12,
+                    dorsal=[(0.25, 0), (0.28, 0.18), (0.32, 0.08), (0.8, 0.08), (0.85, 0)], anal=[(0.58, 0), (0.62, 0.07), (0.82, 0.06), (0.85, 0)],
+                    tail=[(0, -0.02), (0.3, 0.16), (0.14, 0.03), (0.14, -0.03), (0.3, -0.16), (0, 0.02)], pect=(0.3, 0.02, 0.4),
+                    body=anthias_body, fin=fin_simple('#ff7a4a', '#ff4a7a', 0.7), iris='#4a1a40', **LOW),
+    'mackerel': dict(len=0.35, H=0.04, W=0.032, peak=0.42, ped=0.22, nose=0.45, belly=1.0, mouth=0.0, eye=0.16, eyeK=0.09,
+                     dorsal=[(0.3, 0), (0.33, 0.07), (0.4, 0.0)], anal=[(0.62, 0), (0.64, 0.04), (0.7, 0)], tail=TAIL_FORK,
+                     pect=(0.27, 0.03, 0.35), body=silver_body('#2f6a6e', '#e4ebee', mackerel_mark), fin=fin_simple('#3a5a5e'), tailk=0.95,
+                     metal=0.5, rough=0.3, iris='#141414', **LOW),
+    'sardine': dict(len=0.2, H=0.022, W=0.014, peak=0.42, ped=0.22, nose=0.45, belly=1.0, mouth=0.0, eye=0.2, eyeK=0.09,
+                    dorsal=[(0.4, 0), (0.44, 0.06), (0.52, 0.0)], anal=[(0.66, 0), (0.68, 0.03), (0.74, 0)], tail=TAIL_FORK,
+                    pect=(0.27, 0.02, 0.35), body=silver_body('#2a5a8a', '#e8eef2', sardine_mark), fin=fin_simple('#9fb3c4'), tailk=0.95,
+                    metal=0.6, rough=0.25, iris='#141414', **LOW),
+})
+
+
 # ---------------------------------------------------------------- 몸통 단면
 BODY_FRAC = 0.8  # 몸통이 차지하는 길이 비율(나머지는 꼬리지느러미)
 RING = 40
@@ -244,6 +548,8 @@ def profile(sp, k):
     wfront = sp.get('wfront', 0)
     wenv = env if k > p else env * (1 - wfront) + wfront * min(1, k / p * 3)
     hu = sp['H'] * env
+    if sp.get('hump'):
+        hu *= 1 + sp['hump'] * math.exp(-((k - 0.16) / 0.09) ** 2)
     hl = sp['H'] * env * sp['belly']
     w = sp['W'] * max(wenv, 0.0)
     cz = sp['mouth'] * sp['len'] * (1 - min(1, k / p)) ** 2
@@ -260,6 +566,8 @@ def build_body(sp, name):
     uv = bm.loops.layers.uv.new('UVMap')
     rings = []
     n_exp = 2.3
+    RING = sp.get('ring', 40)
+    STATIONS = sp.get('stations', 56)
     for s in range(1, STATIONS + 1):
         k = s / STATIONS
         hu, hl, w, cz = profile(sp, k)
@@ -304,14 +612,15 @@ def build_body(sp, name):
 
 
 # ---------------------------------------------------------------- 지느러미
-def fin_object(name, pts3d, slot, thickness):
+def fin_object(name, pts3d, slot, thickness, cuts=2):
     """평면 다각형(3D 점) → 얇은 지느러미. UV 는 2x2 아틀라스의 slot 칸."""
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new('UVMap')
     vs = [bm.verts.new(p) for p in pts3d]
     f = bm.faces.new(vs)
     bmesh.ops.triangulate(bm, faces=[f], quad_method='BEAUTY', ngon_method='BEAUTY')
-    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=2, use_grid_fill=True)
+    if cuts:
+        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=cuts, use_grid_fill=True)
     arr = np.array([v.co[:] for v in bm.verts])
     # 지느러미 평면 안 좌표: 뿌리 방향(첫 점→마지막 점)과 그에 수직
     a, b = np.array(pts3d[0]), np.array(pts3d[-1])
@@ -355,12 +664,12 @@ def build_fins(sp, name):
     # 등지느러미 / 뒷지느러미: (k, 높이비율 × len)
     for slot, key, sign in ((0, 'dorsal', 1), (1, 'anal', -1)):
         pts = [(0.0, body_y(sp, k), top_at(k, sign) + sign * d * L) for k, d in sp[key]]
-        fins.append(fin_object(f'{name}_{key}', pts, slot, th))
+        fins.append(fin_object(f'{name}_{key}', pts, slot, th, sp.get('cuts', 2)))
     # 꼬리: 꼬리자루 끝에서 (뒤로, 위아래) × len
     root_y = body_y(sp, 1) + L * 0.02
-    tk = 1.0 if sp.get('shark') else 1.35
+    tk = sp.get('tailk', 1.0 if sp.get('shark') else 1.35)
     pts = [(0.0, root_y - dy * L * tk, dz * L * tk) for dy, dz in sp['tail']]
-    fins.append(fin_object(f'{name}_tail', pts, 2, th))
+    fins.append(fin_object(f'{name}_tail', pts, 2, th, sp.get('cuts', 2)))
     # 가슴지느러미 좌우 + 배지느러미
     pk, plen, pspread = sp['pect']
     hu, hl, w, cz = profile(sp, pk)
@@ -374,14 +683,14 @@ def build_fins(sp, name):
         else:
             pts = [(x0, y0 + plen * 0.1, z0), (x0 + s * plen * pspread, y0 - plen * 0.5, z0 - plen * 0.1),
                    (x0 + s * plen * pspread * 0.6, y0 - plen * 0.95, z0 - plen * 0.15), (x0, y0 - plen * 0.3, z0)]
-        fins.append(fin_object(f'{name}_pect{s}', pts, 3, th))
+        fins.append(fin_object(f'{name}_pect{s}', pts, 3, th, sp.get('cuts', 2)))
         kk = pk + 0.12
         hu2, hl2, w2, cz2 = profile(sp, kk)
         y1 = body_y(sp, kk)
         pl = plen * 0.55
         pts = [(s * w2 * 0.3, y1, cz2 - hl2 * 0.9), (s * (w2 * 0.3 + pl * 0.35), y1 - pl * 0.8, cz2 - hl2 * 0.9 - pl * 0.5),
                (s * w2 * 0.3, y1 - pl * 0.6, cz2 - hl2 * 0.9)]
-        fins.append(fin_object(f'{name}_pelv{s}', pts, 3, th))
+        fins.append(fin_object(f'{name}_pelv{s}', pts, 3, th, sp.get('cuts', 2)))
     return fins
 
 
@@ -394,12 +703,13 @@ def build_eyes(sp, name, mat_white, mat_black):
     for s in (-1, 1):
         x = s * w * 0.78
         z = cz + hu * 0.28
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=r, location=(x, y, z))
+        seg, rings_ = sp.get('eyeseg', (16, 10))
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=rings_, radius=r, location=(x, y, z))
         e = bpy.context.active_object
         e.scale = (0.55, 1, 1)
         e.data.materials.append(mat_white)
         objs.append(e)
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=r * 0.62, location=(x + s * r * 0.3, y + r * 0.05, z))
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=max(6, seg - 4), ring_count=max(4, rings_ - 2), radius=r * 0.62, location=(x + s * r * 0.3, y + r * 0.05, z))
         p = bpy.context.active_object
         p.scale = (0.5, 1, 1)
         p.data.materials.append(mat_black)
@@ -498,9 +808,9 @@ def build(species_id, sp):
         apply_mods(body)
     for p in body.data.polygons:
         p.use_smooth = True
-    body.data.materials.append(make_material(f'{species_id}_skin', body_texture(sp, species_id), rough=0.35 if not sp.get('shark') else 0.55, spec=0.6))
+    body.data.materials.append(make_material(f'{species_id}_skin', body_texture(sp, species_id), rough=sp.get('rough', 0.35 if not sp.get('shark') else 0.55), metal=sp.get('metal', 0.0), spec=0.6))
 
-    fin_mat = make_material(f'{species_id}_fin', fin_texture(sp, species_id), rough=0.5)
+    fin_mat = make_material(f'{species_id}_fin', fin_texture(sp, species_id), rough=0.5, metal=sp.get('metal', 0.0) * 0.4)
     fins = build_fins(sp, species_id)
     for f in fins:
         apply_mods(f)
@@ -517,8 +827,25 @@ def build(species_id, sp):
         for p in e.data.polygons:
             p.use_smooth = True
 
+    extra = []
+    if sp.get('hammer'):
+        # 귀상어 머리: 납작하고 옆으로 긴 망치
+        hk = 0.035
+        y = body_y(sp, hk)
+        hu, hl, w, cz = profile(sp, hk)
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=10, radius=1, location=(0, y, cz))
+        hm = bpy.context.active_object
+        hm.scale = (sp['hammer'], sp['len'] * 0.06, sp['H'] * 0.32)
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        hm.data.materials.append(make_material(f'{species_id}_hammer', color=sp.get('hammerColor', '#7d8996'), rough=0.55))
+        for p in hm.data.polygons:
+            p.use_smooth = True
+        extra.append(hm)
+        for e in eyes:  # 눈은 망치 양 끝으로
+            for v in e.data.vertices:
+                v.co.x += math.copysign(sp['hammer'] * 0.92, v.co.x) - math.copysign(abs(v.co.x) * 0, v.co.x)
     bpy.ops.object.select_all(action='DESELECT')
-    for o in [body, *fins, *eyes]:
+    for o in [body, *fins, *eyes, *extra]:
         o.select_set(True)
     bpy.context.view_layer.objects.active = body
     bpy.ops.object.join()
