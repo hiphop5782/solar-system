@@ -243,4 +243,206 @@ export function starGeo() {
   return paint(g, '#ffffff');
 }
 
+// ---------- 바다 식물(해초·해조류) ----------
+// 잎 한 장: 아래가 좁고 끝이 둥근 띠. bend(앞으로 휘는 정도), ripple(가장자리 물결)
+function blade(w, h, { segs = 8, bend = 0.25, ripple = 0, taper = 0.35, tip = '#ffffff', base = '#bdbdbd' } = {}) {
+  const g = new THREE.PlaneGeometry(w, h, 2, segs);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const t = (p.getY(i) + h / 2) / h; // 0 아래 ~ 1 끝
+    const x = p.getX(i);
+    // 아래는 좁게, 가운데 넓게, 끝은 둥글게 모아짐
+    const wk = (taper + (1 - taper) * Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.5)) * (t > 0.85 ? Math.sqrt(Math.max(0, (1 - t) / 0.15)) * 0.8 + 0.2 : 1);
+    const edge = Math.abs(x) / (w / 2);
+    const wave = ripple * edge * Math.sin(t * 22 + Math.sign(x) * 1.3) * w;
+    p.setXYZ(i, x * wk, t * h, wave + bend * t * t * h);
+  }
+  g.computeVertexNormals();
+  return paintBy(g, (x, y) => (y > h * 0.7 ? tip : y > h * 0.3 ? '#e2e2e2' : base));
+}
+
+// 잘피(거머리말)·거북말 풀밭: 넓적한 띠 잎이 한 포기에 여러 장
+export function seagrassGeo() {
+  const parts = [];
+  for (let i = 0; i < 7; i++) {
+    const h = 0.55 + hashNoise(i, 5, 1) * 0.5;
+    const a = i * 0.9 + hashNoise(i, 1, 9);
+    parts.push(
+      blade(0.07, h, { bend: 0.18 + hashNoise(i, 2, 7) * 0.2, segs: 8, taper: 0.8 }).applyMatrix4(
+        new THREE.Matrix4().compose(
+          new THREE.Vector3((hashNoise(i, 3, 3) - 0.5) * 0.1, 0, (hashNoise(i, 4, 4) - 0.5) * 0.1),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler((hashNoise(i, 6, 6) - 0.5) * 0.3, a, 0)),
+          new THREE.Vector3(1, 1, 1)
+        )
+      )
+    );
+  }
+  return mergeParts(parts);
+}
+
+// 미역: 가운데 줄기(중륵) 양옆으로 넓은 잎이 깃털처럼 갈라지고 가장자리가 물결침
+export function wakameGeo() {
+  const parts = [paint(new THREE.CylinderGeometry(0.012, 0.02, 1, 5, 6), '#bdbdbd', { pos: [0, 0.5, 0] })];
+  for (let i = 0; i < 9; i++) {
+    const y = 0.18 + i * 0.085;
+    const len = 0.34 * Math.sin(((i + 1) / 10) * Math.PI) + 0.08;
+    for (const side of [1, -1]) {
+      const g = blade(0.1, len, { segs: 5, bend: 0.1, ripple: 0.35, taper: 0.5 });
+      g.rotateZ(-side * (Math.PI / 2 - 0.5));
+      g.rotateY(hashNoise(i, side, 2) * 0.4);
+      g.translate(0, y, 0);
+      parts.push(g);
+    }
+  }
+  // 아래쪽 주름진 포자엽(미역귀)
+  for (let k = 0; k < 6; k++) {
+    const g = blade(0.06, 0.12, { segs: 3, ripple: 0.6, bend: 0.2 });
+    g.rotateY(k * 1.05);
+    g.translate(0, 0.02, 0);
+    parts.push(g);
+  }
+  return mergeParts(parts);
+}
+
+// 모자반: 갈색 줄기에 작은 잎과 동글동글한 공기주머니가 줄줄이 (물에 떠서 똑바로 섬)
+export function sargassumGeo() {
+  const parts = [];
+  for (let s = 0; s < 3; s++) {
+    const a = s * 2.1;
+    const lean = new THREE.Vector3(Math.cos(a) * 0.18, 1, Math.sin(a) * 0.18).normalize();
+    const H = 0.8 + s * 0.12;
+    const stem = new THREE.CylinderGeometry(0.008, 0.014, H, 4, 6);
+    stem.translate(0, H / 2, 0);
+    stem.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), lean));
+    parts.push(paint(stem, '#a8a8a8'));
+    for (let i = 0; i < 14; i++) {
+      const t = 0.12 + (i / 14) * 0.85;
+      const at = lean.clone().multiplyScalar(t * H);
+      const ang = i * 2.4 + s;
+      const leaf = blade(0.035, 0.11, { segs: 2, bend: 0.1, taper: 0.4 });
+      leaf.rotateZ(-0.9);
+      leaf.rotateY(ang);
+      leaf.translate(at.x, at.y, at.z);
+      parts.push(leaf);
+      if (i % 2 === 0) {
+        const r = 0.016;
+        parts.push(paint(new THREE.IcosahedronGeometry(1, 0), '#ffffff', { pos: [at.x + Math.cos(ang + 1) * 0.04, at.y + 0.02, at.z + Math.sin(ang + 1) * 0.04], scale: [r, r, r] }));
+      }
+    }
+  }
+  return mergeParts(parts);
+}
+
+// 파래(갈파래·바다상추): 바위에 붙은 둥글고 주름진 얇은 잎 다발 (바다이구아나가 뜯어 먹는 것)
+function ruffleLeaf(w, h, ruffle, lean) {
+  const g = new THREE.PlaneGeometry(1, 1, 8, 8);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i) * 2; // -1 ~ 1
+    const t = p.getY(i) + 0.5; // 0 아래 ~ 1 위
+    // 아래 꼭지에서 둥글게 넓어지는 달걀 모양
+    const half = Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.62 + 0.25) * Math.sqrt(Math.max(0.02, 1 - Math.max(0, t - 0.55) ** 2 * 3.2));
+    const x = u * half * w * 0.5;
+    const edge = Math.abs(u) * t;
+    const z = Math.sin(u * 7 + t * 9) * ruffle * edge * w + lean * t * t * h;
+    p.setXYZ(i, x, t * h, z);
+  }
+  g.computeVertexNormals();
+  return paintBy(g, (x, y) => (y > h * 0.6 ? '#ffffff' : y > h * 0.25 ? '#e4e4e4' : '#c4c4c4'));
+}
+export function ulvaGeo() {
+  const parts = [];
+  for (let i = 0; i < 6; i++) {
+    const h = 0.16 + hashNoise(i, 8, 2) * 0.14;
+    const g = ruffleLeaf(0.2 + hashNoise(i, 1, 5) * 0.08, h, 0.12, 0.35 + hashNoise(i, 7, 7) * 0.3);
+    g.rotateY(i * 1.05 + hashNoise(i, 2, 1));
+    g.translate((hashNoise(i, 3, 1) - 0.5) * 0.1, 0, (hashNoise(i, 4, 1) - 0.5) * 0.1);
+    parts.push(g);
+  }
+  return mergeParts(parts);
+}
+
+// 할리메다(동전 해조): 납작한 동전 마디가 줄줄이 이어져 선인장처럼 갈라짐
+export function halimedaGeo() {
+  const parts = [];
+  const disc = new THREE.CylinderGeometry(1, 1, 0.25, 9);
+  const grow = (pos, dir, depth, size) => {
+    let p = pos.clone();
+    const n = 3;
+    for (let k = 0; k < n; k++) {
+      const r = size * (1 - k * 0.05);
+      p = p.clone().addScaledVector(dir, r * 1.7);
+      const g = disc.clone();
+      g.scale(r, r, r);
+      g.rotateX(Math.PI / 2);
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
+      g.translate(p.x, p.y, p.z);
+      parts.push(paint(g, k % 2 ? '#e8e8e8' : '#ffffff'));
+    }
+    if (depth <= 0) return;
+    for (const sd of [-1, 1]) {
+      const d = dir.clone().applyAxisAngle(new THREE.Vector3(Math.cos(depth), 0, Math.sin(depth)), sd * 0.55).normalize();
+      grow(p, d, depth - 1, size * 0.9);
+    }
+  };
+  grow(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1, 0), 2, 0.045);
+  disc.dispose();
+  return mergeParts(parts);
+}
+
+// 공작꼬리말(파디나): 짧은 꼭지 위로 둥근 부채가 서고 가장자리가 안쪽으로 말림, 동심원 줄무늬
+export function padinaGeo() {
+  const parts = [];
+  for (let i = 0; i < 4; i++) {
+    const R = 0.17 + hashNoise(i, 2, 3) * 0.08;
+    const g = new THREE.PlaneGeometry(1, 1, 10, 8);
+    const p = g.attributes.position;
+    for (let k = 0; k < p.count; k++) {
+      const a = p.getX(k) * Math.PI * 0.85; // 부채 펼친 각도
+      const rr = (p.getY(k) + 0.5) * R; // 꼭지에서 바깥까지
+      // 부채를 세우고, 바깥 가장자리일수록 앞쪽으로 말려 깔때기처럼
+      const curl = (rr / R) ** 2 * 0.55;
+      const x = Math.sin(a) * rr * (1 - curl * 0.35);
+      const y = Math.cos(a) * rr * 0.9 + 0.03;
+      const z = curl * R * (0.6 + Math.cos(a) * 0.4) + Math.sin(a * 6) * 0.004;
+      p.setXYZ(k, x, Math.max(0.01, y), z);
+    }
+    g.computeVertexNormals();
+    g.rotateY(i * 1.6 + hashNoise(i, 1, 1));
+    g.translate((hashNoise(i, 5, 1) - 0.5) * 0.14, 0, (hashNoise(i, 6, 1) - 0.5) * 0.14);
+    parts.push(
+      paintBy(g, (x, y, z) => {
+        const band = Math.sin(Math.hypot(x, y, z) * 120);
+        return band > 0.6 ? '#bcbcbc' : band < -0.85 ? '#f3f3f3' : '#ffffff';
+      })
+    );
+  }
+  return mergeParts(parts);
+}
+
+// 바다포도(우미부도): 바닥을 기는 줄기에서 꼿꼿한 줄기가 서고, 알알이 포도알
+export function caulerpaGeo() {
+  const parts = [];
+  const runner = new THREE.CylinderGeometry(0.008, 0.008, 0.5, 4);
+  runner.rotateZ(Math.PI / 2);
+  runner.translate(0, 0.01, 0);
+  parts.push(paint(runner, '#bdbdbd'));
+  const grape = new THREE.IcosahedronGeometry(1, 1);
+  for (let s = 0; s < 6; s++) {
+    const x = -0.22 + s * 0.09;
+    const h = 0.12 + hashNoise(s, 3, 3) * 0.12;
+    const stem = new THREE.CylinderGeometry(0.006, 0.008, h, 4);
+    stem.translate(x, h / 2, 0);
+    parts.push(paint(stem, '#d0d0d0'));
+    for (let k = 0; k < 16; k++) {
+      const y = 0.03 + (k / 16) * h;
+      const a = k * 2.3 + s;
+      const r = 0.011;
+      parts.push(paint(grape.clone(), '#ffffff', { pos: [x + Math.cos(a) * 0.014, y, Math.sin(a) * 0.014], scale: [r, r, r] }));
+    }
+  }
+  grape.dispose();
+  return mergeParts(parts);
+}
+
 export { anemoneGeo, urchinGeo };
