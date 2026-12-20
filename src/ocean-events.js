@@ -304,6 +304,77 @@ export function createEventStage(ctx) {
   const lump = lumpGeometry();
   let ev = null;
   const v = new THREE.Vector3();
+  // 지형을 뚫지 않게: 몸 둘레(r)까지 바닥 높이를 재서 가장 높은 곳 + clear 아래로는 못 내려감
+  function floorUnder(x, z, r) {
+    let f = ctx.floorY(x, z);
+    if (r > 0) for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r], [r * 0.7, r * 0.7], [-r * 0.7, r * 0.7], [r * 0.7, -r * 0.7], [-r * 0.7, -r * 0.7]]) f = Math.max(f, ctx.floorY(x + dx, z + dz));
+    return f;
+  }
+  // 사건 생물에 표시해 두면 매 프레임 update 끝에서 바닥 위로 올려 줌
+  // margin: 몸의 점과 바닥 사이 여유. 고래는 커서 점 사이로 바닥 돌기가 끼지 않게 넉넉히
+  function solid(o, r, clear = 0.6, margin = 0.35) {
+    o.userData.keepUp = { r, clear, margin, pts: null };
+    return o;
+  }
+  // 몸에서 고른 점들(메시와 꼭짓점 번호). 고래처럼 큰 몸은 가운데만 재면 꼬리·지느러미가 바위에 박혀서, 몸 곳곳을 직접 잼.
+  // 지느러미·꼬리가 움직이니 매 프레임 지금 자세로 다시 계산함
+  const BODY_PTS = 56;
+  const inv = new THREE.Matrix4();
+  const rel = new THREE.Matrix4();
+  function bodyPoints(o, extra = 0) {
+    o.updateMatrixWorld(true);
+    inv.copy(o.matrixWorld).invert();
+    const all = [];
+    o.traverse((m) => {
+      if (!m.isMesh || m.isInstancedMesh || !m.geometry?.attributes.position) return;
+      const p = m.geometry.attributes.position;
+      rel.multiplyMatrices(inv, m.matrixWorld);
+      const step = Math.max(1, Math.floor(p.count / 150));
+      for (let i = 0; i < p.count; i += step) {
+        v.fromBufferAttribute(p, i).applyMatrix4(rel);
+        all.push({ m, i, x: v.x, y: v.y, z: v.z });
+      }
+    });
+    if (all.length <= BODY_PTS) return all;
+    // 몸을 가장 긴 축으로 14토막 내고, 토막마다 위·아래·양옆 끝점(몸의 겉모양을 감싸는 점)을 고름 — 어느 쪽으로 기울어도 맞음
+    const span = (key) => Math.max(...all.map((q) => q[key])) - Math.min(...all.map((q) => q[key]));
+    const axis = ['x', 'y', 'z'].reduce((a, b) => (span(b) > span(a) ? b : a));
+    const others = ['x', 'y', 'z'].filter((q) => q !== axis);
+    const lo = Math.min(...all.map((q) => q[axis]));
+    const len = span(axis) || 1;
+    const slices = Array.from({ length: 14 }, () => []);
+    for (const q of all) slices[Math.min(13, Math.floor(((q[axis] - lo) / len) * 14))].push(q);
+    const out = new Set();
+    for (const sl of slices) {
+      if (!sl.length) continue;
+      for (const key of others) {
+        out.add(sl.reduce((a, b) => (b[key] < a[key] ? b : a)));
+        out.add(sl.reduce((a, b) => (b[key] > a[key] ? b : a)));
+      }
+    }
+    // 큰 몸(고래)은 겉모양 점에 더해 몸 전체에서 고르게 더 뽑음(가파른 절벽은 가까운 점 사이에서도 높이가 크게 달라서)
+    for (let i = 0; i < extra; i++) out.add(all[Math.floor((i / extra) * all.length)]);
+    return [...out];
+  }
+  function keepAboveFloor() {
+    for (const o of group.children) {
+      const k = o.userData.keepUp;
+      if (!k || !o.visible) continue;
+      // 1) 몸 둘레 바닥 + 여유
+      const min = floorUnder(o.position.x, o.position.z, k.r) + k.clear;
+      if (o.position.y < min) o.position.y = min;
+      // 2) 몸의 점들이 지형 아래로 들어갔으면 그만큼 올림(물고기 떼처럼 인스턴스인 것은 1만)
+      if (!k.pts) k.pts = bodyPoints(o, k.r >= 3 ? 110 : 0);
+      if (!k.pts.length) continue;
+      o.updateMatrixWorld(true);
+      let lift = 0;
+      for (const { m, i } of k.pts) {
+        v.fromBufferAttribute(m.geometry.attributes.position, i).applyMatrix4(m.matrixWorld);
+        lift = Math.max(lift, ctx.floorY(v.x, v.z) + k.margin - v.y);
+      }
+      if (lift > 0) o.position.y += lift;
+    }
+  }
   // 사건이 끝나 장면에서 뺀 것은 GPU 메모리(지오메트리·재질·질감)까지 비움.
   // 그냥 빼기만 하면 전시 모드로 몇 시간 틀어 두는 동안 사건마다 쌓여 TV 같은 기기가 멈춤
   function drop(o) {
@@ -436,13 +507,13 @@ export function createEventStage(ctx) {
     const ball = ctx.makeCreature('sardine');
     ball.group.position.copy(c);
     ball.group.scale.setScalar(0.01);
-    group.add(ball.group);
+    group.add(solid(ball.group, 2.2, 1));
     const whales = [0, 1, 2].map((i) => {
       const w = ctx.makeCreature('humpback');
       w.group.rotation.order = 'YXZ';
       w.group.scale.setScalar(i === 0 ? 0.75 : 0.65);
       w.group.visible = false;
-      group.add(w.group);
+      group.add(solid(w.group, 5, 2.2, 1.1));
       return { ...w, i, ph: (i * Math.PI * 2) / 3, prev: new THREE.Vector3(), emit: 0 };
     });
     const deep = Math.max(floor + 4.5, c.y - 9);
@@ -453,6 +524,8 @@ export function createEventStage(ctx) {
 
   function placeWhale(w, x, y, z, e, dt) {
     const g = w.group;
+    // 고래는 길이 약 10m: 몸 둘레 5m까지 재고, 몸을 세우면(솟구칠 때) 꼬리가 내려가는 만큼 더 띄움
+    y = Math.max(y, floorUnder(x, z, 5) + 2.2 + Math.abs(Math.sin(g.rotation.x)) * 3.5);
     const dx = x - g.position.x;
     const dy = y - g.position.y;
     const dz = z - g.position.z;
@@ -641,7 +714,7 @@ export function createEventStage(ctx) {
     const floor = ctx.floorY(c.x, c.z);
     c.y = THREE.MathUtils.clamp(floor + 5, -7, -4);
     const school = ctx.makeCreature('sardine');
-    group.add(school.group);
+    group.add(solid(school.group, 2.2, 1));
     const ims = school.group.children.filter((o) => o.isInstancedMesh);
     const N = ims[0].count;
     const R = 3.0;
@@ -665,7 +738,7 @@ export function createEventStage(ctx) {
       obj.rotation.order = 'YXZ';
       const a = Math.random() * Math.PI * 2;
       obj.position.set(c.x + Math.cos(a) * 18, c.y - 2, c.z + Math.sin(a) * 18);
-      group.add(obj);
+      group.add(solid(obj, 1.4, 1.2));
       hunters.push({ obj, anim, speed, vel: new THREE.Vector3(), mode: 'circle', alpha: a, timer: rand(3, 6), dashTo: new THREE.Vector3(), dir: Math.random() < 0.5 ? 1 : -1 });
     };
     if (cfg.hunters === 'dolphin') {
@@ -699,7 +772,7 @@ export function createEventStage(ctx) {
       extra = ctx.makeCreature(cfg.extra);
       extra.group.rotation.order = 'YXZ';
       extra.group.position.set(c.x + 16, c.y - 1, c.z);
-      group.add(extra.group);
+      group.add(solid(extra.group, 2, 0.8));
     }
     const away = viewer ? Math.atan2(c.z - viewer.z, c.x - viewer.x) : 0;
     return {
@@ -1007,7 +1080,7 @@ export function createEventStage(ctx) {
     const side = viewer ? Math.atan2(hover.z - viewer.z, hover.x - viewer.x) + Math.PI / 2 : rand(0, 6.28);
     const from = new THREE.Vector3(hover.x + Math.cos(side) * 24, hover.y + 2, hover.z + Math.sin(side) * 24);
     m.group.position.copy(from);
-    group.add(m.group);
+    group.add(solid(m.group, 1.6, 0.4));
     const len = cfg.id === 'manta' ? 2.6 : 1.8;
     const box = new THREE.Box3().setFromObject(m.group);
     return { kind: 'cleaning', t: 0, focus: hover.clone(), hover, from, side, client: { obj: m.group, m, len: Math.max(len, box.getSize(v).length() * 0.5) }, vel: new THREE.Vector3(), said: 0, cfg };
@@ -1059,7 +1132,7 @@ export function createEventStage(ctx) {
       m.group.rotation.order = 'YXZ';
       m.group.scale.setScalar(rand(0.5, 0.62));
       m.group.visible = false;
-      group.add(m.group);
+      group.add(solid(m.group, 1.8, 1.2));
       mantas.push({ m, i, ph: (i / 6) * Math.PI * 2, prev: new THREE.Vector3(), loop: -1, loopT: rand(6, 14), vel: new THREE.Vector3() });
     }
     const away = viewer ? Math.atan2(c.z - viewer.z, c.x - viewer.x) : 0;
@@ -1165,7 +1238,7 @@ export function createEventStage(ctx) {
       const lane = rand(-3.5, 3.5);
       const start = -16 - i * rand(1.2, 2.2);
       m.group.position.set(c.x + Math.cos(dir) * start - Math.sin(dir) * lane, rand(-0.5, -1.4), c.z + Math.sin(dir) * start + Math.cos(dir) * lane);
-      group.add(m.group);
+      group.add(solid(m.group, 0.3, 0.3));
       babies.push({ m, sp: rand(1.1, 1.5), lane, ph: rand(0, 6), y0: m.group.position.y });
     }
     return { kind: 'hatchlings', t: 0, focus: new THREE.Vector3(c.x, -0.9, c.z), center: c, dir, babies, said: 0 };
@@ -1211,7 +1284,7 @@ export function createEventStage(ctx) {
       const m = ctx.makeCreature('moonjelly');
       m.group.position.set(c.x - Math.cos(dir) * (14 + i * 3) + rand(-3, 3), c.y + rand(-1.5, 1.5), c.z - Math.sin(dir) * (14 + i * 3) + rand(-3, 3));
       m.group.scale.setScalar(rand(0.9, 1.2));
-      group.add(m.group);
+      group.add(solid(m.group, 1.2, 0.8));
       packs.push({ m, ph: rand(0, 6) });
     }
     return { kind: 'jellybloom', t: 0, focus: c.clone(), center: c, dir, packs, said: 0 };
@@ -1274,6 +1347,7 @@ export function createEventStage(ctx) {
       if (!ev) return null;
       const updates = { lava: updateLava, baitball: updateBait, bubblenet: updateNet, cleaning: updateClean, mantacyclone: updateCyclone, spawning: updateSpawning, hatchlings: updateHatch, jellybloom: updateJelly };
       const going = updates[ev.kind](ev, dt, t);
+      keepAboveFloor();
       if (!going) {
         const done = ev;
         ev = null;

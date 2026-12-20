@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=170';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=170';
-import * as DECOR from './ocean-decor.js?v=170';
-import { createOceanAudio } from './ocean-audio.js?v=170';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=170';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=170';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=170';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=171';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=171';
+import * as DECOR from './ocean-decor.js?v=171';
+import { createOceanAudio } from './ocean-audio.js?v=171';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=171';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=171';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=171';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -918,6 +918,17 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   }
 
   // 특별한 순간을 다이버 앞쪽(잘 보이는 곳)에서 시작. kind 가 없으면 저절로 일어나는(auto) 것 중에서 차례로
+  // 사건이 펼쳐지는 둘레(m): 고래는 17m 밖에서 다가오며 돌고, 물고기 떼 사냥꾼은 18m 밖에서 들어옴
+  const EVENT_REACH = { bubblenet: 17, baitball: 14, mantacyclone: 10, jellybloom: 12, hatchlings: 6 };
+  function highestFloor(x, z, R) {
+    let f = floorY(x, z);
+    for (const k of [0.5, 1])
+      for (let j = 0; j < 8; j++) {
+        const a = (j / 8) * Math.PI * 2;
+        f = Math.max(f, floorY(x + Math.cos(a) * R * k, z + Math.sin(a) * R * k));
+      }
+    return f;
+  }
   function startEvent(kind) {
     if (!stage || stage.current) return;
     hideFactCard();
@@ -939,10 +950,10 @@ export function createOceanController({ scene, camera, controls, ambientLight })
         x = AREA.x + ((x - AREA.x) * (AREA.r - 10)) / r;
         z = AREA.z + ((z - AREA.z) * (AREA.r - 10)) / r;
       }
-      // 용암은 평평하고 다이버보다 충분히 아래, 고래는 물이 깊은 곳
+      // 용암은 평평하고 다이버보다 충분히 아래, 다른 사건은 둘레(reach)까지 탁 트인 깊은 물(가장 높은 바위가 낮은 곳)
       const f = floorY(x, z);
       const flat = -Math.abs(floorY(x + 2, z) - floorY(x - 2, z)) - Math.abs(floorY(x, z + 2) - floorY(x, z - 2));
-      const score = (kind === 'lava' || info.flat ? Math.min(pos.y - f, 6) + flat * 2 : -f) - Math.ceil(i / 2) * 0.3;
+      const score = (kind === 'lava' || info.flat ? Math.min(pos.y - f, 6) + flat * 2 : -highestFloor(x, z, EVENT_REACH[kind] ?? 8)) - Math.ceil(i / 2) * 0.3;
       if (score > bestScore) {
         bestScore = score;
         best = new THREE.Vector3(x, 0, z);
