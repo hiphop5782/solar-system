@@ -3,14 +3,15 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=157';
-import { CONSTELLATIONS } from './data/constellations.js?v=157';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=157';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=157';
-import { createSpaceEventsController } from './events.js?v=157';
-import { createCityDioramaController } from './city.js?v=157';
-import { createOceanController } from './ocean.js?v=157';
-import { DIVE_SITES } from './data/ocean.js?v=157';
+import { CELESTIAL_BODIES } from './data/planets.js?v=173';
+import { CONSTELLATIONS } from './data/constellations.js?v=173';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=173';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=173';
+import { createSpaceEventsController } from './events.js?v=173';
+import { createCityDioramaController } from './city.js?v=173';
+import { createOceanController } from './ocean.js?v=173';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=173';
+import { DIVE_SITES } from './data/ocean.js?v=173';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -72,10 +73,11 @@ const camera = new THREE.PerspectiveCamera(
 );
 camera.position.set(0, 62, 135);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+// TV 는 메모리·그래픽이 약함: 해상도 1배, 안티에일리어싱·그림자 끔 (몇 시간 틀어 둬도 버티게)
+const renderer = new THREE.WebGLRenderer({ antialias: !TV_BROWSER, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
+renderer.setPixelRatio(TV_BROWSER ? 1 : Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = !TV_BROWSER;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
@@ -864,7 +866,7 @@ const globeLandmarkEntries = new Map();
 let globeLandmarksBuilt = false;
 const globeLandmarkLoader = new GLTFLoader();
 const globeDracoLoader = new DRACOLoader();
-globeDracoLoader.setDecoderPath('https://unpkg.com/three@0.170.0/examples/jsm/libs/draco/gltf/');
+globeDracoLoader.setDecoderPath('./src/assets/draco/');
 globeLandmarkLoader.setDRACOLoader(globeDracoLoader);
 const cityController = createCityDioramaController({ scene, camera, controls, ambientLight });
 const oceanController = createOceanController({ scene, camera, controls, ambientLight });
@@ -4133,13 +4135,33 @@ function getFullscreenElement() {
   );
 }
 
+// 바닷속 오른쪽 위 ⛶ 아이콘 (메뉴를 숨겨도 남음). 전체화면을 못 쓰는 브라우저(아이폰 사파리 등)에선 숨김
+const btnOceanFullscreen = document.getElementById('btn-ocean-fullscreen');
+const fullscreenSupported = Boolean(
+  document.fullscreenEnabled || document.webkitFullscreenEnabled || document.mozFullScreenEnabled || document.msFullscreenEnabled
+);
+if (btnOceanFullscreen && !fullscreenSupported) btnOceanFullscreen.classList.add('ocean-fs-unsupported');
+
 function updateFullscreenButton() {
   const isFull = Boolean(getFullscreenElement());
   btnFullscreen.classList.toggle('active', isFull);
   btnFullscreen.textContent = isFull ? '⛶ 창모드' : '⛶ 전체화면';
+  if (btnOceanFullscreen) {
+    const label = isFull ? '전체화면 끝내기' : '전체화면으로 보기';
+    btnOceanFullscreen.title = label;
+    btnOceanFullscreen.setAttribute('aria-label', label);
+    btnOceanFullscreen.setAttribute('aria-pressed', isFull ? 'true' : 'false');
+  }
 }
 
-btnFullscreen.addEventListener('click', async () => {
+btnOceanFullscreen?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  btnOceanFullscreen.blur();
+  toggleFullscreen();
+});
+btnFullscreen.addEventListener('click', () => toggleFullscreen());
+
+async function toggleFullscreen() {
   const root = document.documentElement;
   const req =
     root.requestFullscreen ||
@@ -4167,7 +4189,7 @@ btnFullscreen.addEventListener('click', async () => {
     alert('전체화면 전환이 브라우저에서 차단되었어요. 키보드의 F11 키를 눌러보세요!');
   }
   updateFullscreenButton();
-});
+}
 
 document.addEventListener('fullscreenchange', updateFullscreenButton);
 document.addEventListener('webkitfullscreenchange', updateFullscreenButton);
@@ -4246,6 +4268,77 @@ btnCloseMobileMenu?.addEventListener('click', closeMobileMenu);
 mobileMenuBackdrop?.addEventListener('click', closeMobileMenu);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeMobileMenu();
+});
+
+// 📺 TV 리모컨 (tv-remote.js): 리모컨에선 큰 버튼 몇 개짜리 TV 메뉴가 기본 — 아무 키나 누르면 뜨고, TV 로 열면 바로 뜸
+const clickById = (id) => document.getElementById(id)?.click();
+const isOn = (id) => document.getElementById(id)?.classList.contains('active');
+// 어디에 있든 바다로: 지구본을 거쳐 그 바다에 들어가서 전시 모드(여러 바다 차례로) 또는 자동헤엄
+function tvEnterOcean(siteId, show) {
+  closeMobileMenu();
+  if (!state.oceanMode) {
+    if (state.cityMode) exitCityDiorama(false);
+    if (!state.earthGlobeMode || state.inspectBodyId !== 'earth') enterEarthGlobeMode('earth');
+  }
+  enterOceanDive(siteId);
+  if (!state.oceanMode) return;
+  if (show) oceanController.applyOptions({ show: true });
+  else if (!isOn('btn-ocean-auto')) clickById('btn-ocean-auto');
+  scheduleUrlSync();
+}
+function tvSeaMenu() {
+  return {
+    title: '🌊 어느 바다로 갈까요?',
+    items: DIVE_SITES.map((site) => ({ label: `${site.emoji} ${site.name}`, run: () => tvEnterOcean(site.id, false) }))
+  };
+}
+function tvMainMenu() {
+  const inOcean = state.oceanMode && oceanController.isActive();
+  const showing = document.body.classList.contains('ocean-show');
+  const items = [];
+  if (showing) items.push({ label: '⏹️ 바다 자동 구경 끝내기', run: () => clickById('btn-ocean-tv') });
+  else items.push({ label: '📺 바다 자동 구경', sub: '여러 바다를 차례로 돌며 알아서 보여줘요', run: () => tvEnterOcean(inOcean ? oceanController.getShareState().id : DIVE_SITES[0].id, true) });
+  items.push({ label: '🌊 바다 골라서 구경', sub: '고른 바다에서 자동으로 헤엄쳐요', run: tvSeaMenu });
+  if (inOcean) {
+    if (!showing) items.push({ label: isOn('btn-ocean-auto') ? '⏸️ 자동 헤엄 멈추기' : '🏊 여기서 자동 헤엄', run: () => clickById('btn-ocean-auto') });
+    const wx = document.getElementById('btn-ocean-weather');
+    items.push({ label: `${wx?.textContent || '☀️'} 날씨 바꾸기`, sub: wx?.title || '', run: () => (clickById('btn-ocean-weather'), 'stay') });
+    const sound = document.getElementById('btn-ocean-sound')?.getAttribute('aria-pressed') === 'true';
+    items.push({ label: sound ? '🔇 소리 끄기' : '🔊 소리 켜기', run: () => (clickById('btn-ocean-sound'), 'stay') });
+    items.push({ label: '🌍 바다에서 나가기', run: () => goBackOneStep() });
+  } else {
+    if (!state.earthGlobeMode) items.push({ label: '🌍 지구본 보기', run: () => (closeMobileMenu(), enterEarthGlobeMode('earth'), scheduleUrlSync()) });
+    else
+      items.push({
+        label: '🌌 태양계 보기',
+        run: () => {
+          if (state.cityMode) exitCityDiorama(false);
+          exitEarthGlobeMode();
+          scheduleUrlSync();
+        }
+      });
+  }
+  items.push({ label: '🎛️ 화면 버튼 직접 고르기', sub: '방향키로 화면의 모든 버튼을 골라요 (뒤로 → 이 메뉴)', run: () => {
+      remote.free = true;
+    }
+  });
+  items.push({ label: '✕ 닫기', run: () => {} });
+  return { title: '📺 TV 메뉴', items };
+}
+installRemote({
+  mainMenu: tvMainMenu,
+  // 직접 고르기 중 그 방향에 더 고를 버튼이 없으면 화면(태양계·지구본)을 그쪽으로 돌림
+  onEdge(dir) {
+    if (state.cityMode || !controls.enabled) return;
+    const off = camera.position.clone().sub(controls.target);
+    const sph = new THREE.Spherical().setFromVector3(off);
+    if (dir === 'ArrowLeft') sph.theta -= 0.3;
+    else if (dir === 'ArrowRight') sph.theta += 0.3;
+    else if (dir === 'ArrowUp') sph.phi = Math.max(0.15, sph.phi - 0.25);
+    else sph.phi = Math.min(Math.PI - 0.15, sph.phi + 0.25);
+    camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sph));
+    controls.update();
+  }
 });
 
 window.addEventListener('solar:open-country-drawer', () => {
@@ -4373,6 +4466,8 @@ function buildShareUrl() {
     params.set('m', 'o');
     params.set('id', d.id);
     params.set('v', d.pose.join('_'));
+    if (d.weather && d.weather !== 'clear') params.set('wx', d.weather === 'sunset' ? 's' : 'r');
+    if (d.show) params.set('tv', '1');
   } else if (state.cityMode && cityController.isActive() && state.activeTouristId) {
     params.set('m', 'c');
     params.set('id', state.activeTouristId);
@@ -4542,6 +4637,10 @@ function applyShareParamsFromUrl() {
     const pose = (params.get('v') || '').split('_').map(Number);
     if (state.oceanMode && pose.length === 5 && pose.every(Number.isFinite)) {
       oceanController.restorePose(pose);
+    }
+    if (state.oceanMode) {
+      const wx = params.get('wx');
+      oceanController.applyOptions({ weather: wx === 's' ? 'sunset' : wx === 'r' ? 'rain' : null, show: params.get('tv') === '1' });
     }
   } else if (mode === 'city') {
     const lmId = params.get('id');

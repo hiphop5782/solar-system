@@ -6,7 +6,7 @@
 // 브라우저는 사용자가 화면을 누르거나 키를 눌러야 소리를 낼 수 있어서 그때 켜짐.
 
 const PREF_KEY = 'solar-ocean-sound';
-const REEF_CRACKLE = { reef: 26, maldives: 22, redsea: 22, hawaii: 16, jeju: 8, dokdo: 6, kelp: 5 };
+const REEF_CRACKLE = { reef: 26, maldives: 22, redsea: 22, hawaii: 16, galapagos: 12, jeju: 8, dokdo: 6, kelp: 5 };
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -126,7 +126,11 @@ export function createOceanAudio() {
     n.swimFilter = filter('bandpass', 320, 0.9);
     n.swimGain = gain(0);
     chain(swim, n.swimFilter, n.swimGain, n.breath);
-    for (const s of [bed, rumble, wash, swim, swell, waves]) s.start();
+    // 비: 수면을 두드리는 쏴아 소리 (물속에서는 먹먹하게, 물 밖에서는 또렷하게)
+    const rain = loop(n.white, 0.9);
+    n.rainGain = gain(0);
+    chain(rain, filter('highpass', 900, 0.5), filter('lowpass', 6000, 0.5), n.rainGain, n.world);
+    for (const s of [bed, rumble, wash, swim, swell, waves, rain]) s.start();
     return n;
   }
 
@@ -316,10 +320,175 @@ export function createOceanAudio() {
     }
   }
 
+  // ---------- 특별한 순간 소리 ----------
+  function panner(pan) {
+    const p = ctx.createStereoPanner();
+    p.pan.value = clamp(pan, -1, 1);
+    return p;
+  }
+
+  // 용암: 땅이 낮게 우르릉 + 지글지글 끓는 소리, dur 초 동안
+  function lavaRumble(pan, vol, { dur = 30 } = {}) {
+    const t = ctx.currentTime;
+    const s = loop(nodes.brown, 0.5);
+    const g = gain(0);
+    const am = ctx.createOscillator();
+    am.frequency.value = 3.3;
+    const amK = gain(0.25 * vol);
+    chain(am, amK, g.gain);
+    chain(s, filter('lowpass', 110, 0.9), g, panner(pan), nodes.world);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.9 * vol, t + 2.5);
+    g.gain.setValueAtTime(0.9 * vol, t + dur - 6);
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    const fizz = loop(nodes.white);
+    const fg = gain(0);
+    chain(fizz, filter('bandpass', 2600, 0.6), fg, panner(pan), nodes.world);
+    fg.gain.setValueAtTime(0, t);
+    fg.gain.linearRampToValueAtTime(0.05 * vol, t + 3);
+    fg.gain.setValueAtTime(0.05 * vol, t + dur - 6);
+    fg.gain.linearRampToValueAtTime(0, t + dur);
+    for (const n of [s, am, fizz]) {
+      n.start(t);
+      n.stop(t + dur + 0.1);
+    }
+    // 지글지글: 짧게 튀는 소리를 듬성듬성
+    for (let at = 1.5; at < dur - 4; at += rand(0.05, 0.35)) burst(t + at, rand(0.004, 0.02), { gainV: rand(0.02, 0.07) * vol, hp: 1800, pan });
+  }
+
+  // 새 용암 덩이가 터져 나옴: 쿵 + 거품 한 움큼
+  function lavaPop(pan, vol) {
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = gain(0);
+    chain(o, g, panner(pan), nodes.world);
+    o.frequency.setValueAtTime(70, t);
+    o.frequency.exponentialRampToValueAtTime(32, t + 0.5);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.55 * vol, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+    o.start(t);
+    o.stop(t + 0.75);
+    for (let i = 0; i < 14; i++) bubble(t + Math.random() * 0.6, rand(180, 600), rand(0.03, 0.08) * vol, pan, nodes.world);
+  }
+
+  // 거품 커튼: 수많은 거품이 쏴아 올라가는 소리
+  function netBubbles(pan, vol, { dur = 18 } = {}) {
+    const t = ctx.currentTime;
+    const s = loop(nodes.white);
+    const g = gain(0);
+    chain(s, filter('bandpass', 900, 0.5), filter('lowpass', 2200, 0.6), g, panner(pan), nodes.world);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.14 * vol, t + 3);
+    g.gain.setValueAtTime(0.14 * vol, t + dur - 3);
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    s.start(t);
+    s.stop(t + dur + 0.1);
+    for (let at = 0.5; at < dur; at += rand(0.015, 0.06)) bubble(t + at, rand(220, 1100), rand(0.01, 0.05) * vol, clamp(pan + rand(-0.4, 0.4), -1, 1), nodes.world);
+  }
+
+  // 사냥 신호: 낮고 굵게 '우-웅' 하고 올라가는 고래 울음
+  function whaleCall(pan, vol) {
+    const t = ctx.currentTime;
+    for (const [f0, f1, d] of [[95, 210, 1.6], [140, 330, 1.2]]) {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      const g = gain(0);
+      chain(o, filter('lowpass', 900, 1.5), g, panner(pan), nodes.world);
+      o.frequency.setValueAtTime(f0, t);
+      o.frequency.exponentialRampToValueAtTime(f1, t + d);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.16 * vol, t + 0.3);
+      g.gain.linearRampToValueAtTime(0, t + d);
+      o.start(t);
+      o.stop(t + d + 0.05);
+    }
+  }
+
+  // 고래가 솟구쳐 수면을 깸: 쏴아아 + 거품 우르르
+  function splash(pan, vol) {
+    const t = ctx.currentTime;
+    const s = loop(nodes.white);
+    const lp = filter('lowpass', 3000, 0.5);
+    const g = gain(0);
+    chain(s, lp, g, panner(pan), nodes.world);
+    lp.frequency.setValueAtTime(3500, t);
+    lp.frequency.exponentialRampToValueAtTime(300, t + 2.5);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.4 * vol, t + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 3);
+    s.start(t);
+    s.stop(t + 3.1);
+    for (let i = 0; i < 70; i++) bubble(t + Math.pow(Math.random(), 1.5) * 2.5, rand(150, 900), rand(0.03, 0.1) * vol, clamp(pan + rand(-0.6, 0.6), -1, 1), nodes.world);
+  }
+
+  // 물고기 떼가 한꺼번에 방향을 틀 때 '쏴아'
+  function schoolRush(pan, vol) {
+    const t = ctx.currentTime;
+    const s = loop(nodes.white);
+    const bp = filter('bandpass', 700, 0.8);
+    const g = gain(0);
+    chain(s, bp, g, panner(pan), nodes.world);
+    bp.frequency.setValueAtTime(500, t);
+    bp.frequency.linearRampToValueAtTime(1400, t + 0.6);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.1 * vol, t + 0.15);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+    s.start(t);
+    s.stop(t + 1);
+  }
+
+  // 큰 몸이 훅 지나가는 소리
+  function whoosh(pan, vol) {
+    const t = ctx.currentTime;
+    const s = loop(nodes.brown, 1.2);
+    const lp = filter('lowpass', 400, 0.7);
+    const g = gain(0);
+    chain(s, lp, g, panner(pan), nodes.world);
+    lp.frequency.setValueAtTime(250, t);
+    lp.frequency.linearRampToValueAtTime(900, t + 0.4);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.4 * vol, t + 0.3);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 1.2);
+    s.start(t);
+    s.stop(t + 1.3);
+  }
+
+  // 바닷새가 물에 꽂힘: 퐁 + 거품
+  function birdDive(pan, vol) {
+    const t = ctx.currentTime;
+    burst(t, 0.12, { gainV: 0.2 * vol, hp: 300, lp: 3000, pan });
+    const o = ctx.createOscillator();
+    const g = gain(0);
+    chain(o, g, panner(pan), nodes.world);
+    o.frequency.setValueAtTime(900, t);
+    o.frequency.exponentialRampToValueAtTime(250, t + 0.12);
+    g.gain.setValueAtTime(0.12 * vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+    o.start(t);
+    o.stop(t + 0.2);
+    for (let i = 0; i < 18; i++) bubble(t + 0.05 + Math.random() * 0.7, rand(300, 1000), rand(0.03, 0.08) * vol, pan, nodes.world);
+  }
+
+  const EVENT_SOUNDS = {
+    lavaRumble,
+    lavaPop,
+    netBubbles,
+    whaleCall,
+    splash,
+    schoolRush,
+    whoosh,
+    birdDive,
+    whaleSong: (pan, vol) => whaleSong(pan, vol),
+    dolphin: (pan, vol) => (Math.random() < 0.5 ? dolphinWhistle(pan, vol) : dolphinClicks(pan, vol)),
+    sealion: (pan, vol) => seaLionBark(pan, vol)
+  };
+
   const VOICES = {
     dolphin: { range: 40, every: [2.5, 7], play: (pan, v) => (Math.random() < 0.6 ? dolphinWhistle(pan, v) : dolphinClicks(pan, v)) },
     humpback: { range: 400, every: [9, 20], play: whaleSong, floor: 0.35 },
     sealion: { range: 25, every: [5, 12], play: seaLionBark },
+    galapagossealion: { range: 25, every: [5, 12], play: seaLionBark },
     parrotfish: { range: 12, every: [3, 8], play: crunch }
   };
 
@@ -381,18 +550,21 @@ export function createOceanAudio() {
     if (!live()) return;
     const t = ctx.currentTime;
     const deep = clamp(state.depth / 30, 0, 1);
-    nodes.muffle.frequency.setTargetAtTime(1900 - deep * 1100, t, 0.5);
-    nodes.bedGain.gain.setTargetAtTime(0.55 - deep * 0.15, t, 0.8);
-    nodes.rumbleGain.gain.setTargetAtTime(0.5 + deep * 0.35, t, 0.8);
-    const near = clamp(state.nearSurface, 0, 1);
+    const above = state.above ? 1 : 0; // 수면 위로 고개를 내밀면 먹먹함이 걷히고 파도 소리가 커짐
+    nodes.muffle.frequency.setTargetAtTime(above ? 9000 : 1900 - deep * 1100, t, above ? 0.15 : 0.5);
+    nodes.wet.gain.setTargetAtTime(above ? 0.08 : 0.5, t, 0.3);
+    nodes.bedGain.gain.setTargetAtTime(above ? 0.12 : 0.55 - deep * 0.15, t, 0.4);
+    nodes.rumbleGain.gain.setTargetAtTime(above ? 0.08 : 0.5 + deep * 0.35, t, 0.4);
+    const near = above ? 1.8 : clamp(state.nearSurface, 0, 1);
     nodes.washGain.gain.setTargetAtTime(near * 0.18, t, 0.5);
     nodes.washLfo.gain.setTargetAtTime(near * 0.12, t, 0.5);
+    nodes.rainGain.gain.setTargetAtTime((state.rain || 0) * (above ? 0.5 : 0.22 * (1 - deep * 0.6)), t, 0.6);
     // 오리발을 찰 때마다 물이 쓸리는 소리
     const sw = state.speed * (0.5 + 0.5 * Math.max(0, Math.sin(state.kick)));
     nodes.swimGain.gain.setTargetAtTime(sw * 0.16, t, 0.08);
     nodes.swimFilter.frequency.setTargetAtTime(240 + state.speed * 220, t, 0.2);
     // 딱총새우 타닥타닥 (산호초일수록 많음, 깊으면 조금 줄어듦)
-    crackleDebt += dt * (REEF_CRACKLE[siteId] ?? 6) * (1 - deep * 0.4);
+    crackleDebt += dt * (REEF_CRACKLE[siteId] ?? 6) * (1 - deep * 0.4) * (above ? 0.1 : 1);
     while (crackleDebt >= 1) {
       crackleDebt -= 1;
       burst(t + Math.random() * Math.min(dt, 0.1), rand(0.002, 0.006), { gainV: rand(0.015, 0.07), hp: rand(2500, 5000), pan: rand(-0.9, 0.9) });
@@ -421,9 +593,16 @@ export function createOceanAudio() {
   });
   for (const type of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(type, unlock, { passive: true });
 
+  // 특별한 순간 소리 (ocean-events 가 부름)
+  function play(name, pan = 0, vol = 1, extra) {
+    if (!live() || !EVENT_SOUNDS[name]) return;
+    EVENT_SOUNDS[name](pan, vol, extra);
+  }
+
   return {
     start,
     stop,
+    play,
     update,
     inhale,
     exhale,

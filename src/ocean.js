@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=156';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=156';
-import * as DECOR from './ocean-decor.js?v=156';
-import { createOceanAudio } from './ocean-audio.js?v=156';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=172';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=172';
+import * as DECOR from './ocean-decor.js?v=172';
+import { createOceanAudio } from './ocean-audio.js?v=172';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=172';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=172';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=172';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -14,6 +17,15 @@ const START = new THREE.Vector3(0, -3.5, 10);
 const SWIM_SPEED = 1.5;
 const TURN_SPEED = 1.6; // A·D 회전 속도(라디안/초)
 const HEAD_CLEAR = 0.7;
+const HEAD_UP = 0.32; // 수면 위로 고개를 내밀 수 있는 높이
+
+// 🌤️ 시간대·날씨: 물빛(tint·dark), 햇빛(sun·rays), 물 밖 하늘 색, 비
+const WEATHER = {
+  clear: { icon: '☀️', label: '맑은 낮', sunUp: 0.75, tint: [1, 1, 1], dark: 1, sun: 1, rays: 1, sunCol: '#fff4dc', skyTop: '#2f7fd6', skyHor: '#c4e6ff', rain: 0, cloud: 0.25 },
+  sunset: { icon: '🌅', label: '노을 질 무렵', sunUp: 0.08, tint: [1.22, 0.8, 0.56], dark: 0.8, sun: 0.65, rays: 0.8, sunCol: '#ff9a55', skyTop: '#3b4288', skyHor: '#ffad6b', rain: 0, cloud: 0.35 },
+  rain: { icon: '🌧️', label: '비 오는 날', sunUp: 0.6, tint: [0.8, 0.86, 0.9], dark: 0.66, sun: 0.28, rays: 0.12, sunCol: '#cfd6dc', skyTop: '#5d6772', skyHor: '#a9b3bb', rain: 1, cloud: 0.95 }
+};
+const WEATHER_ORDER = ['clear', 'sunset', 'rain'];
 const SURFACE_Y = -0.45;
 const SUN_DIR = new THREE.Vector3(0.35, 1, 0.22).normalize();
 const AUTO_SPEED = 1.05;
@@ -24,8 +36,8 @@ const MOVE = {
   dart: ['triggerfish', 'puffer'],
   patrol: ['reefshark', 'hammerhead', 'eagleray'],
   cruise: ['whaleshark', 'manta', 'sunfish'],
-  breathe: ['turtle', 'humpback', 'sealion', 'dolphin'],
-  bottom: ['leopardshark', 'stingray', 'batray'],
+  breathe: ['turtle', 'humpback', 'sealion', 'galapagossealion', 'dolphin', 'penguin'],
+  bottom: ['leopardshark', 'stingray', 'batray', 'marineiguana'],
   drift: ['moonjelly', 'squid'],
   crawl: ['crab', 'lobster', 'octopus', 'nudibranch', 'seacucumber']
 };
@@ -109,6 +121,13 @@ const TERRAIN = {
     const knobs = Math.max(0, fbm(x * 0.12 + 3, z * 0.12) - 0.25) * 6 * (1 - cliff);
     return top + buttress + knobs + fbm(x * 0.06, z * 0.06) * 0.7 - smooth(x, 20, 70) * 10;
   },
+  galapagos(x, z) {
+    // 화산섬 바위 비탈: 한쪽은 검은 용암 바위 언덕, 가운데는 모래 골짜기, 큰 바위가 드문드문
+    const slope = smooth(x + Math.sin(z * 0.07) * 6 + fbm(x * 0.04, z * 0.04) * 6, -6, 30) * 9;
+    const boulders = Math.pow(Math.max(0, fbm(x * 0.11 + 5, z * 0.11) - 0.1), 1.2) * 5;
+    const ledges = Math.abs(noise2(x * 0.3, z * 0.3)) * 0.5 * smooth(slope, 1, 4);
+    return slope + boulders + ledges + fbm(x * 0.03, z * 0.03) * 1.5 - smooth(-z, 60, 100) * 8;
+  },
   lava(x, z) {
     // 굳은 용암이 손가락처럼 뻗은 능선과 모래 골짜기
     const ridge = 1 - Math.abs(noise2(x * 0.055 + fbm(x * 0.02, z * 0.02) * 1.5, z * 0.022));
@@ -133,6 +152,7 @@ const TERRAIN_STYLE = {
   lagoon: { rock: '#b49a72', mottle: ['#c58a6a', '#9a7fb0', '#7fa6a0', '#c4b26c', '#d08aa0'], rocky: (rel, steep) => smooth(rel, 0.9, 2.2) },
   wall: { rock: '#7a6a52', mottle: ['#7d5a5e', '#8a6648', '#665a74', '#5a7066', '#86784a', '#8a5a64'], rocky: (rel, steep) => Math.max(steep * 1.2, smooth(rel, 2, 4)) },
   lava: { rock: '#2b2a29', mottle: ['#5c5a3e', '#4d5a52', '#6a5848'], rocky: (rel, steep) => Math.max(steep * 1.5, smooth(rel, 1, 2.5)) },
+  galapagos: { rock: '#34322f', mottle: ['#5a5a3e', '#6a4a3e', '#4d5a52', '#7a6a4a'], rocky: (rel, steep) => Math.max(steep * 1.5, smooth(rel, 1.5, 3.5)) },
   dokdo: { rock: '#5d5a55', mottle: ['#6b5a3a', '#7a4f5a', '#5a6a4a', '#8a6a4a'], rocky: (rel, steep) => Math.max(steep * 1.4, smooth(rel, 2, 5)) }
 };
 
@@ -157,6 +177,44 @@ const moteFragment = `
     float r = length(gl_PointCoord - 0.5) * 2.0;
     gl_FragColor = vec4(uColor, smoothstep(1.0, 0.1, r) * vFade * uAlpha);
   }`;
+
+// 물 밖에서 보이는 빗줄기: 카메라 둘레 상자 안에서 계속 떨어지는 짧은 선
+function createRainStreaks(count = 900) {
+  const pos = new Float32Array(count * 2 * 3);
+  const end = new Float32Array(count * 2);
+  for (let i = 0; i < count; i++) {
+    const x = (Math.random() - 0.5) * 30;
+    const y = Math.random() * 14;
+    const z = (Math.random() - 0.5) * 30;
+    pos.set([x, y, z, x, y, z], i * 6);
+    end[i * 2] = 0;
+    end[i * 2 + 1] = 1;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aEnd', new THREE.BufferAttribute(end, 1));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uK: { value: 0 } },
+    vertexShader: `
+      attribute float aEnd; uniform vec3 uCam; uniform float uTime; varying float vA;
+      void main() {
+        vec3 p = position;
+        p.y = mod(p.y - uTime * 11.0, 14.0) - 1.0;
+        p.x = mod(p.x - uCam.x + 15.0, 30.0) - 15.0 + uCam.x;
+        p.z = mod(p.z - uCam.z + 15.0, 30.0) - 15.0 + uCam.z;
+        p += vec3(0.12, 0.55, 0.0) * aEnd;
+        vA = (1.0 - aEnd) * 0.5 + 0.2;
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: 'uniform float uK; varying float vA; void main(){ gl_FragColor = vec4(0.85, 0.9, 0.95, vA * 0.45 * uK); }'
+  });
+  const lines = new THREE.LineSegments(geo, mat);
+  lines.frustumCulled = false;
+  lines.visible = false;
+  return lines;
+}
 
 function createMotes(count) {
   const pos = new Float32Array(count * 3);
@@ -234,14 +292,19 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   const $ = (id) => document.getElementById(id);
   loadCreatureModels(); // Blender GLB 생물 미리 받기
   const audio = createOceanAudio();
-  const SOUNDY = new Set(['dolphin', 'humpback', 'sealion', 'parrotfish']); // 소리를 내는 생물
+  const SOUNDY = new Set(['dolphin', 'humpback', 'sealion', 'galapagossealion', 'parrotfish']); // 소리를 내는 생물
   const heard = [];
   const el = {
     soundBtn: $('btn-ocean-sound'),
-    hideBtn: $('btn-ocean-hide'),
-    showBtn: $('btn-ocean-show'),
+    actions: document.querySelector('#ocean-hud .ocean-actions'),
+    uiBtn: $('btn-ocean-ui'),
     resetBtn: $('btn-ocean-reset'),
     caption: $('ocean-caption'),
+    weatherBtn: $('btn-ocean-weather'),
+    tvBtn: $('btn-ocean-tv'),
+    fade: $('ocean-fade'),
+    showTitle: $('ocean-show-title'),
+    fact: $('ocean-fact'),
     title: $('ocean-site'),
     depth: $('ocean-depth'),
     zone: $('ocean-zone'),
@@ -281,6 +344,16 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   let pointer = null;
   let found = loadFound();
   let bubbles = null;
+  // ✨ 특별한 순간(용암 분출·고래 사냥 등): 바다마다 가끔 일어남
+  let stage = null;
+  let weather = 'clear';
+  const wx = { tint: new THREE.Color(1, 1, 1), dark: 1, sun: 1, rays: 1, sunCol: new THREE.Color('#fff4dc'), skyTop: new THREE.Color('#2f7fd6'), skyHor: new THREE.Color('#c4e6ff'), rain: 0, cloud: 0.25, sunUp: 0.75 };
+  const wxGoal = { tint: new THREE.Color(), sunCol: new THREE.Color(), skyTop: new THREE.Color(), skyHor: new THREE.Color() };
+  let surfacedOnce = false;
+  let eventTimer = Infinity;
+  let eventIdx = 0;
+  let pxNow = 400;
+  const evTmp = new THREE.Vector3();
 
   const shared = { uTime: { value: 0 }, uCaustic: { value: 1 } };
   const pos = new THREE.Vector3();
@@ -476,6 +549,15 @@ export function createOceanController({ scene, camera, controls, ambientLight })
       scatter(DECOR.clumpGeo(), rigid(), 300, { where: (x, z, i) => (i.slope > 0.3 ? 0.8 : 0.1), scale: [0.3, 0.8], colors: ['#d4c27a', '#a78bfa', '#94a3b8', '#e2725b'], sink: 0.2, tilt: 0.6 });
       scatter(DECOR.urchinGeo('#ffffff'), rigid(), 120, { where: (x, z, i) => (i.slope > 0.15 ? 0.9 : 0.3), scale: [0.9, 1.5], colors: ['#7f1d1d', '#1f1f2e', '#4c1d95'], sink: 0 });
       scatter(DECOR.grassGeo(), swaying(0.1, 0.9), 300, { where: (x, z, i) => (i.rel < 0.6 ? 0.5 : 0), scale: [0.6, 1.1], colors: ['#7a8a3a', '#5f6e2e'], tilt: 0.3, avoidStart: 2 });
+    } else if (t === 'galapagos') {
+      // 검은 화산 바위 + 이구아나가 뜯어 먹는 초록·붉은 해조류 + 연필성게·초코칩불가사리
+      rocks(240, ['#2c2b29', '#3a3834', '#24231f', '#4a463f'], [0.7, 2.6]);
+      scatter(DECOR.grassGeo(), swaying(0.08, 0.5), 900, { where: (x, z, i) => (i.rel > 0.6 || i.slope > 0.2 ? 0.9 : 0.25), scale: [0.4, 0.8], colors: ['#4f8a3a', '#6aa04a', '#8a3a3a', '#a8543a'], tilt: 0.5 });
+      scatter(DECOR.clumpGeo(), rigid(), 260, { where: (x, z, i) => (i.slope > 0.3 ? 0.8 : 0.1), scale: [0.3, 0.8], colors: ['#f2a93b', '#e8833a', '#f4d35e', '#c9a0dc'], sink: 0.2, tilt: 0.6 });
+      const fanTex = DECOR.fanTexture();
+      scatter(DECOR.fanGeo(), fanMat(fanTex), 40, { where: (x, z, i) => (i.slope > 0.4 ? 0.9 : 0.02), scale: [0.6, 1.3], colors: ['#f2c94c', '#e07a5f', '#9a7fb0'], tilt: 0.3 });
+      scatter(DECOR.urchinGeo('#ffffff'), rigid(), 110, { where: (x, z, i) => (i.rel > 0.4 ? 0.9 : 0.3), scale: [1.1, 1.7], colors: ['#8a2a1e', '#5a2a1e', '#2a1f2e'], sink: 0 });
+      scatter(DECOR.starGeo(), rigid(), 40, { where: () => 1, scale: [0.9, 1.5], colors: ['#e9c46a', '#f4a261', '#d97706'], sink: 0, tilt: 0.2 });
     } else if (t === 'dokdo') {
       rocks(190, ['#6e6a62', '#5a5650', '#7c776d', '#4f4b45'], [0.8, 2.8]);
       // 감태 숲: 바위 위로 1~2m 자라는 갈색 해조류
@@ -516,15 +598,41 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
-      uniforms: { uTop: { value: colTop }, uMid: { value: colMid }, uLow: { value: colLow }, uSun: { value: SUN_DIR } },
+      uniforms: {
+        uTop: { value: colTop },
+        uMid: { value: colMid },
+        uLow: { value: colLow },
+        uSun: { value: new THREE.Vector3().copy(SUN_DIR) },
+        uSunCol: { value: wx.sunCol },
+        uAbove: { value: 0 },
+        uCloud: { value: 0 },
+        uTime: { value: 0 }
+      },
       vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `
-        uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uLow; uniform vec3 uSun; varying vec3 vDir;
+        uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uLow; uniform vec3 uSun; uniform vec3 uSunCol;
+        uniform float uAbove; uniform float uCloud; uniform float uTime; varying vec3 vDir;
+        float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float vn(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
         void main() {
           vec3 d = normalize(vDir);
           float t = d.y;
           vec3 c = t > 0.0 ? mix(uMid, uTop, smoothstep(0.0, 0.85, t)) : mix(uMid, uLow, smoothstep(0.0, 0.6, -t));
-          c += vec3(0.9, 1.0, 0.95) * pow(max(dot(d, uSun), 0.0), 12.0) * 0.35;
+          if (uAbove > 0.5) {
+            // 물 밖 하늘: 해와 구름
+            float sd = max(dot(d, uSun), 0.0);
+            c += uSunCol * (pow(sd, 900.0) * 3.0 + pow(sd, 18.0) * 0.35);
+            if (t > 0.0) {
+              vec2 q = d.xz / (t + 0.12) * 1.6 + vec2(uTime * 0.02, 0.0);
+              float n = vn(q) * 0.55 + vn(q * 2.3) * 0.3 + vn(q * 5.1) * 0.15;
+              float cl = smoothstep(1.0 - uCloud * 0.75, 1.15 - uCloud * 0.5, n + uCloud * 0.35) * smoothstep(0.0, 0.12, t);
+              vec3 cc = mix(vec3(1.0), uMid * 0.85, uCloud * 0.6) + uSunCol * pow(sd, 6.0) * 0.4;
+              c = mix(c, cc, cl * 0.9);
+            }
+          } else {
+            c += vec3(0.9, 1.0, 0.95) * pow(max(dot(d, uSun), 0.0), 12.0) * 0.35;
+          }
           gl_FragColor = vec4(c, 1.0);
           #include <colorspace_fragment>
         }`
@@ -542,11 +650,34 @@ export function createOceanController({ scene, camera, controls, ambientLight })
         uCam: { value: new THREE.Vector3() },
         uMid: { value: colMid },
         uTop: { value: colTop },
-        uFog: { value: 0.02 }
+        uFog: { value: 0.02 },
+        uSkyTop: { value: wx.skyTop },
+        uSkyHor: { value: wx.skyHor },
+        uSunCol: { value: wx.sunCol },
+        uSunK: { value: 1 },
+        uRain: { value: 0 },
+        uDeep: { value: new THREE.Color() },
+        uSunDir: { value: new THREE.Vector3().copy(SUN_DIR) }
       },
       vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: `
         uniform float uTime; uniform vec3 uCam; uniform vec3 uMid; uniform vec3 uTop; uniform float uFog; varying vec3 vW;
+        uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform vec3 uSunCol; uniform float uSunK; uniform float uRain; uniform vec3 uDeep; uniform vec3 uSunDir;
+        // 빗방울이 만드는 동그란 물결
+        float rings(vec2 p, float t) {
+          float s = 0.0;
+          for (int k = 0; k < 3; k++) {
+            vec2 q = p * (3.2 + float(k) * 1.7) + float(k) * 7.31;
+            vec2 id = floor(q);
+            vec2 f = fract(q) - 0.5;
+            float h = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
+            vec2 o = vec2(fract(h * 13.1), fract(h * 7.7)) - 0.5;
+            float ph = fract(t * (0.8 + h * 0.4) + h);
+            float d = length(f - o * 0.5);
+            s += smoothstep(0.06, 0.0, abs(d - ph * 0.4)) * (1.0 - ph) * step(0.35, h);
+          }
+          return s;
+        }
         void main() {
           vec2 p = vW.xz * 0.45;
           float v = 0.0;
@@ -557,13 +688,42 @@ export function createOceanController({ scene, camera, controls, ambientLight })
           }
           v = pow(v / 4.0, 2.2);
           float h = distance(uCam.xz, vW.xz);
+          float rr = uRain > 0.01 ? rings(vW.xz, uTime) * uRain * exp(-h * 0.12) : 0.0;
+          if (uCam.y > 0.0) {
+            // 물 밖에서 내려다본 바다: 깊은 물빛 + 하늘이 비친 반사 + 반짝이는 햇빛
+            vec3 V = normalize(vW - uCam);
+            float fres = pow(1.0 - max(-V.y, 0.0), 3.0);
+            // 여러 방향 물결의 기울기로 표면 법선을 만듦 (멀수록 잔물결은 흐려짐)
+            vec2 g = vec2(0.0);
+            float fade = exp(-h * 0.03);
+            vec2 dirs[5];
+            dirs[0] = vec2(0.8, 0.6); dirs[1] = vec2(-0.5, 0.86); dirs[2] = vec2(0.96, -0.28); dirs[3] = vec2(-0.2, -0.98); dirs[4] = vec2(0.6, -0.8);
+            for (int i = 0; i < 5; i++) {
+              float k = 0.6 + float(i) * 0.9;
+              float a = 0.22 / (1.0 + float(i) * 0.8) * (i > 1 ? fade : 1.0);
+              g += dirs[i] * k * a * cos(dot(dirs[i], vW.xz) * k + uTime * (1.1 + float(i) * 0.35));
+            }
+            vec3 nrm = normalize(vec3(-g.x, 1.0, -g.y));
+            vec3 R = reflect(V, nrm);
+            R.y = abs(R.y);
+            vec3 refl = mix(uSkyHor, uSkyTop, clamp(R.y * 1.8, 0.0, 1.0));
+            float cosT = max(dot(-V, nrm), 0.0);
+            float fr = 0.02 + 0.98 * pow(1.0 - cosT, 5.0);
+            vec3 c = mix(uDeep * (0.75 + v * 0.4), refl, clamp(fr, 0.0, 1.0));
+            c += uSunCol * pow(max(dot(R, uSunDir), 0.0), 160.0) * 5.0 * uSunK;
+            c += vec3(0.8) * rr * 0.22;
+            c = mix(uSkyHor, c, exp(-h * 0.006));
+            gl_FragColor = vec4(c, 1.0);
+            #include <colorspace_fragment>
+            return;
+          }
           float up = max(0.05, -uCam.y);
           float win = smoothstep(1.2, 0.95, h / up + (v - 0.5) * 0.25);
-          vec3 sky = mix(vec3(0.78, 0.96, 1.0), vec3(1.0), v * 0.8);
+          vec3 sky = (mix(mix(vec3(0.78, 0.96, 1.0), uSkyHor * 1.15, 0.45), vec3(1.0), v * 0.7) + rr * 0.3) * (0.5 + 0.5 * uSunK);
           vec3 sunPos = uCam + vec3(0.35, 1.0, 0.22) / 1.0 * up;
           float sun = exp(-dot(vW.xz - sunPos.xz, vW.xz - sunPos.xz) / (0.08 + up * up * 0.06));
           vec3 under = mix(uMid * 1.2, uTop * 1.1, v * 0.75);
-          vec3 c = mix(under, sky, win) + vec3(1.0, 0.98, 0.9) * sun * 1.4;
+          vec3 c = mix(under, sky, win) + uSunCol * sun * 1.4 * uSunK;
           c = mix(uMid, c, exp(-h * uFog * 0.55));
           gl_FragColor = vec4(c, 1.0);
           #include <colorspace_fragment>
@@ -623,21 +783,28 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     parts.hemi = new THREE.HemisphereLight(0xc6f6ff, new THREE.Color(site.sand[0]), 1.1);
     root.add(parts.sun, parts.hemi);
 
+    parts.rain = createRainStreaks();
+    root.add(parts.rain);
     parts.motes = createMotes(700);
     bubbles = createBubbles();
     root.add(parts.motes, bubbles.pts);
   }
 
+  function makeModel(id) {
+    const model = CREATURE_BUILDERS[id]();
+    model.group.traverse((o) => {
+      if (!o.isMesh) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      mats.forEach((m) => {
+        if (m.isMeshStandardMaterial) patchOceanMaterial(m, shared, o.userData.fx || {});
+      });
+    });
+    return model;
+  }
+
   function buildCreatures() {
     creatures = site.creatures.map((place, i) => {
-      const model = CREATURE_BUILDERS[place.id]();
-      model.group.traverse((o) => {
-        if (!o.isMesh) return;
-        const mats = Array.isArray(o.material) ? o.material : [o.material];
-        mats.forEach((m) => {
-          if (m.isMeshStandardMaterial) patchOceanMaterial(m, shared, o.userData.fx || {});
-        });
-      });
+      const model = makeModel(place.id);
       model.group.rotation.order = 'YXZ';
       model.animate(0);
       _box.setFromObject(model.group);
@@ -689,6 +856,143 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     buildTerrain();
     buildDecor();
     buildCreatures();
+    buildEventStage();
+  }
+
+  // 청소 정거장 자리: 출발점에서 조금 떨어진, 평평하고 너무 얕지 않은 바닥
+  function pickStationSpot() {
+    let best = null;
+    let bestScore = -Infinity;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const r = 14 + (i % 3) * 5;
+      const x = AREA.x + Math.cos(a) * r;
+      const z = AREA.z + Math.sin(a) * r;
+      const f = floorY(x, z);
+      const flat = Math.abs(floorY(x + 2, z) - floorY(x - 2, z)) + Math.abs(floorY(x, z + 2) - floorY(x, z - 2));
+      const startD = Math.hypot(x - START.x, z - START.z);
+      const score = -flat * 3 - Math.abs(f + site.depth * 0.75) * 0.4 - (startD < 12 ? 10 : 0) - (f > -6 ? 10 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        best = new THREE.Vector3(x, f, z);
+      }
+    }
+    return best;
+  }
+
+  function buildEventStage() {
+    stage = null;
+    if (!SITE_EVENTS[site.id]) return;
+    // 용암 불빛: 처음부터 장면에 넣어 둬야(밝기 0) 나중에 켤 때 셰이더를 다시 만들며 멈칫하지 않음
+    const light = new THREE.PointLight(0xff6a20, 0, 18, 1.6);
+    root.add(light);
+    stage = createEventStage({
+      root,
+      siteId: site.id,
+      station: SITE_EVENTS[site.id].includes('cleaning') && CLEANING_CLIENT[site.id] ? { pos: pickStationSpot() } : null,
+      floorY,
+      light,
+      makeCreature: makeModel,
+      say: showInfo,
+      sound(name, wp, extra) {
+        evTmp.copy(wp).sub(pos);
+        const d = evTmp.length();
+        const pan = d > 0.01 ? THREE.MathUtils.clamp(evTmp.dot(right) / d, -1, 1) * 0.8 : 0;
+        audio.play(name, pan, THREE.MathUtils.clamp(1.15 - d / 50, 0.3, 1), extra);
+      }
+    });
+  }
+
+  // 청소 정거장 가까이 처음 오면 알려 줌
+  let stationSeen = false;
+  function checkStation() {
+    const st = stage?.station;
+    if (!st || stationSeen || stage.current) return;
+    tmp.set(st.pos.x, st.top, st.pos.z);
+    if (tmp.distanceTo(pos) > 8) return;
+    tmp.project(camera);
+    if (tmp.z > 1 || Math.abs(tmp.x) > 0.8 || Math.abs(tmp.y) > 0.8) return;
+    stationSeen = true;
+    showInfo('🧽 청소 정거장을 찾았어요!', '바위 위에서 파란 줄무늬 꼬마 물고기들이 춤추듯 오르내려요. 큰 물고기에게 "청소해 줄게요!" 하고 알리는 신호예요. 아래 🧽 버튼으로 손님이 오는 걸 볼 수 있어요.');
+    showFactCard('cleanerwrasse', true);
+  }
+
+  // 특별한 순간을 다이버 앞쪽(잘 보이는 곳)에서 시작. kind 가 없으면 저절로 일어나는(auto) 것 중에서 차례로
+  // 사건이 펼쳐지는 둘레(m): 고래는 17m 밖에서 다가오며 돌고, 물고기 떼 사냥꾼은 18m 밖에서 들어옴
+  const EVENT_REACH = { bubblenet: 17, baitball: 14, mantacyclone: 10, jellybloom: 12, hatchlings: 6 };
+  function highestFloor(x, z, R) {
+    let f = floorY(x, z);
+    for (const k of [0.5, 1])
+      for (let j = 0; j < 8; j++) {
+        const a = (j / 8) * Math.PI * 2;
+        f = Math.max(f, floorY(x + Math.cos(a) * R * k, z + Math.sin(a) * R * k));
+      }
+    return f;
+  }
+  function startEvent(kind) {
+    if (!stage || stage.current) return;
+    hideFactCard();
+    if (!kind) {
+      const list = SITE_EVENTS[site.id].filter((k) => EVENT_INFO[k].auto);
+      if (!list.length) return;
+      kind = list[eventIdx++ % list.length];
+    }
+    const info = EVENT_INFO[kind];
+    if (info.fixed && !stage.station) return;
+    let best = null;
+    let bestScore = -Infinity;
+    for (let i = 0; i < 9; i++) {
+      const h = yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.28;
+      let x = pos.x - Math.sin(h) * info.dist;
+      let z = pos.z - Math.cos(h) * info.dist;
+      const r = Math.hypot(x - AREA.x, z - AREA.z);
+      if (r > AREA.r - 10) {
+        x = AREA.x + ((x - AREA.x) * (AREA.r - 10)) / r;
+        z = AREA.z + ((z - AREA.z) * (AREA.r - 10)) / r;
+      }
+      // 용암은 평평하고 다이버보다 충분히 아래, 다른 사건은 둘레(reach)까지 탁 트인 깊은 물(가장 높은 바위가 낮은 곳)
+      const f = floorY(x, z);
+      const flat = -Math.abs(floorY(x + 2, z) - floorY(x - 2, z)) - Math.abs(floorY(x, z + 2) - floorY(x, z - 2));
+      const score = (kind === 'lava' || info.flat ? Math.min(pos.y - f, 6) + flat * 2 : -highestFloor(x, z, EVENT_REACH[kind] ?? 8)) - Math.ceil(i / 2) * 0.3;
+      if (score > bestScore) {
+        bestScore = score;
+        best = new THREE.Vector3(x, 0, z);
+      }
+    }
+    if (info.fixed) best = stage.station.pos.clone();
+    if (kind === 'cleaning') stationSeen = true;
+    if (watch) endWatch();
+    const ev = stage.start(kind, best, pos);
+    if (!ev) return;
+    showInfo(info.title, eventDesc(info));
+    lookAtEvent(ev, 2.5);
+  }
+
+  const eventDesc = (info) => (typeof info.desc === 'function' ? info.desc(site.id) : info.desc);
+
+  function lookAtEvent(ev, secs) {
+    if (autoSwim) return;
+    const goal = aimAt(ev.focus);
+    turnGoal = { yaw: goal.yaw, pitch: goal.pitch, left: secs };
+  }
+
+  function updateEvents(dt) {
+    if (!stage) return;
+    if (!stage.current && SITE_EVENTS[site.id].some((k) => EVENT_INFO[k].auto)) {
+      eventTimer -= dt;
+      if (eventTimer < 0) startEvent();
+    }
+    const r = stage.update(dt, time, pxNow);
+    if (r?.ended) {
+      const info = EVENT_INFO[r.ended.kind];
+      showInfo(info.end, info.endDesc);
+      eventTimer = 90 + Math.random() * 60;
+      if (autoSwim) {
+        autoMode = 'tour';
+        waypoint = null;
+        travelYaw = yaw;
+      }
+    }
   }
 
   // ---------- HUD ----------
@@ -703,11 +1007,15 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   let uiHidden = false;
   let idle = 0;
   let captionTimer = 0;
-  function setUiHidden(on) {
+  function setUiHidden(on, quiet = false) {
     uiHidden = on;
     document.body.classList.toggle('ocean-ui-hidden', on);
-    el.showBtn.hidden = !on;
-    if (on) showCaption('👀 오른쪽 위 버튼을 누르면 메뉴가 다시 보여요', 3);
+    // 숨기기·보이기는 오른쪽 위 버튼 하나: 누를 때마다 바뀜
+    el.uiBtn.textContent = on ? '👀' : '🙈';
+    el.uiBtn.title = on ? '메뉴 보이기' : '메뉴 숨기기';
+    el.uiBtn.setAttribute('aria-label', el.uiBtn.title);
+    el.uiBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (on && !quiet) showCaption('👀 오른쪽 위 버튼을 누르면 메뉴가 다시 보여요', 3);
     else el.caption.classList.remove('show');
   }
   function showCaption(text, secs = 5) {
@@ -716,13 +1024,16 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     el.caption.classList.add('show');
     captionTimer = secs;
   }
-  // 숨긴 메뉴는 👀 메뉴 보이기 버튼으로만 다시 보임. 다른 입력은 숨김 타이머만 미룸
+  // 숨긴 메뉴는 오른쪽 위 👀 버튼으로만 다시 보임. 다른 입력은 숨김 타이머만 미룸
   for (const type of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(type, () => { if (!uiHidden) idle = 0; }, { passive: true });
-  el.showBtn.addEventListener('click', (e) => {
+  el.uiBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    el.showBtn.blur();
+    el.uiBtn.blur();
     idle = 0;
-    setUiHidden(false);
+    if (uiHidden) {
+      setShowMode(false);
+      setUiHidden(false);
+    } else setUiHidden(true);
   });
   // 🔄 도감 초기화: 만난 친구 기록을 지우고 처음부터 다시 찾기
   el.resetBtn.addEventListener('click', () => {
@@ -753,14 +1064,9 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     audio.setEnabled(!audio.isEnabled());
     renderSoundBtn();
   });
-  el.hideBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    el.hideBtn.blur();
-    setUiHidden(true);
-  });
   function updateUiIdle(dt) {
     idle += dt;
-    if (!uiHidden && idle > IDLE_HIDE) setUiHidden(true);
+    if (!uiHidden && idle > IDLE_HIDE && (!remote.free || showMode)) setUiHidden(true); // 화면 버튼 직접 고르기 중엔 전시 모드 때만 저절로 숨김
     if (captionTimer > 0) {
       captionTimer -= dt;
       if (captionTimer <= 0) el.caption.classList.remove('show');
@@ -770,6 +1076,96 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   function showCreature(id, isNew = false) {
     const d = SEA_CREATURES[id];
     showInfo(`${d.emoji} ${isNew ? '새 친구 발견! ' : ''}${d.name}`, d.desc);
+    showFactCard(id, isNew);
+  }
+
+  // ---------- 🪪 정보 카드: 친구를 발견하거나 따라갈 때 화면 오른쪽에 ----------
+  let factId = null;
+  let factTimer = 0;
+  const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+  // 다이버(1.75m)와 나란히 그린 크기 비교
+  function sizeSvg(len, emoji) {
+    const W = 230;
+    const H = 66;
+    const DIVER = 1.75;
+    const k = Math.min((H - 10) / DIVER, (W - 70) / len);
+    const dh = DIVER * k;
+    const cw = Math.max(4, len * k);
+    const ch = Math.max(3, Math.min(cw * 0.42, H - 14));
+    const base = H - 4;
+    const dx = 22;
+    const head = dh * 0.075;
+    const cx = 52 + cw / 2;
+    const emo = cw > 26 ? `<text x="${cx}" y="${base - ch / 2 + Math.min(ch, 30) * 0.32}" font-size="${Math.min(ch * 0.9, 26)}" text-anchor="middle">${emoji}</text>` : '';
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" aria-hidden="true">
+      <line x1="2" y1="${base}" x2="${W - 2}" y2="${base}" stroke="rgba(255,255,255,0.25)" stroke-dasharray="3 4"/>
+      <g fill="rgba(255,255,255,0.85)">
+        <circle cx="${dx}" cy="${base - dh + head}" r="${head}"/>
+        <rect x="${dx - dh * 0.11}" y="${base - dh + head * 2.1}" width="${dh * 0.22}" height="${dh * 0.45}" rx="${dh * 0.06}"/>
+        <rect x="${dx - dh * 0.1}" y="${base - dh * 0.48}" width="${dh * 0.085}" height="${dh * 0.48}" rx="${dh * 0.03}"/>
+        <rect x="${dx + dh * 0.015}" y="${base - dh * 0.48}" width="${dh * 0.085}" height="${dh * 0.48}" rx="${dh * 0.03}"/>
+      </g>
+      <ellipse cx="${cx}" cy="${base - ch / 2}" rx="${cw / 2}" ry="${ch / 2}" fill="rgba(120,220,255,0.35)" stroke="#8fe3ff" stroke-width="1.5"/>
+      ${emo}
+    </svg>`;
+  }
+  const FACT_FADE_MS = 500; // styles.css .ocean-fact transition 과 맞춤
+  let factToken = 0;
+  // 따라가던 친구를 놓아주면(추적이 풀리면) 그 친구 카드도 닫음
+  function closeWatchedCard() {
+    if (watch && factId === watch.c.id) hideFactCard();
+  }
+  function showFactCard(id, isNew = false) {
+    const d = SEA_CREATURES[id];
+    const f = SEA_FACTS[id];
+    if (!d || !f) return;
+    factTimer = 14;
+    if (factId === id && el.fact.classList.contains('show')) return;
+    // 다른 친구 카드가 떠 있으면 먼저 스르르 사라진 뒤 새 카드가 나타남
+    const wasShown = el.fact.classList.contains('show');
+    factId = id;
+    const token = ++factToken;
+    if (wasShown) {
+      el.fact.classList.remove('show');
+      setTimeout(() => token === factToken && fillFactCard(id, isNew), FACT_FADE_MS);
+    } else fillFactCard(id, isNew);
+  }
+  function fillFactCard(id, isNew) {
+    const d = SEA_CREATURES[id];
+    const f = SEA_FACTS[id];
+    const st = f.status && STATUS_LABEL[f.status];
+    const rows = [
+      ['🌊', '사는 깊이', f.depth],
+      ['🍽️', '먹이', f.food],
+      f.life && ['⏳', '수명', f.life]
+    ].filter(Boolean);
+    el.fact.innerHTML = `
+      <button type="button" class="ocean-fact-close" aria-label="정보 카드 닫기" title="닫기">✕</button>
+      ${isNew ? '<span class="ocean-fact-new">✨ 새 친구 발견!</span>' : ''}
+      <div class="ocean-fact-head"><span class="ocean-fact-emoji">${d.emoji}</span><div><strong>${esc(d.name)}</strong><em>${esc(f.sci)}</em></div></div>
+      ${st ? `<span class="ocean-fact-status" style="--c:${st[1]}">⚠️ ${st[0]} (${f.status})</span>` : ''}
+      <div class="ocean-fact-size">${sizeSvg(f.len, d.emoji)}<span>🧍 다이버 1.75m · ${d.emoji} ${esc(f.size)}</span></div>
+      <dl class="ocean-fact-rows">${rows.map(([i, k, v]) => `<div><dt>${i} ${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      <p class="ocean-fact-fun"><b>💡 알고 있었나요?</b> ${esc(f.fact)}</p>`;
+    el.fact.querySelector('.ocean-fact-close').addEventListener('click', (e) => {
+      e.stopPropagation();
+      hideFactCard();
+    });
+    void el.fact.offsetWidth; // 다시 미끄러져 들어오게
+    el.fact.classList.add('show');
+  }
+  function hideFactCard() {
+    factToken++; // 나타나려고 기다리던 카드도 취소
+    factId = null;
+    factTimer = 0;
+    el.fact.classList.remove('show');
+  }
+  function updateFactCard(dt) {
+    if (!factId) return;
+    // 그 친구를 따라가는 동안은 계속 보여 줌
+    if (watch && watch.c.id === factId) factTimer = Math.max(factTimer, 4);
+    factTimer -= dt;
+    if (factTimer <= 0) hideFactCard();
   }
 
   function renderBook() {
@@ -800,7 +1196,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     const depth = Math.max(0, -pos.y);
     el.depth.textContent = `${depth.toFixed(1)} m`;
     const floorDepth = -floorY(pos.x, pos.z);
-    el.zone.textContent = floorDepth - depth < 2.5 ? '🐚 바닥 근처' : depth < 1.5 ? '🌤️ 수면 바로 아래' : `바닥까지 ${Math.round(floorDepth - depth)}m`;
+    el.zone.textContent = camera.position.y > 0 ? '🌤️ 물 밖으로 고개를 내밀었어요' : floorDepth - depth < 2.5 ? '🐚 바닥 근처' : depth < 1.5 ? '🌤️ 수면 바로 아래' : `바닥까지 ${Math.round(floorDepth - depth)}m`;
     const s = Math.floor(diveTime);
     const temp = site.temp - depth * 0.06;
     el.stats.textContent = `🌡️ ${Math.round(temp)}℃ · 👁️ 시야 약 ${site.visibility}m · ⏱️ ${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -827,9 +1223,11 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   }
 
   function setAutoSwim(on) {
+    if (!on && showMode && !switching) setShowMode(false); // 직접 움직이면 전시 모드는 끝
     autoSwim = on;
     autoMode = 'tour';
     waypoint = null;
+    closeWatchedCard();
     watch = null;
     travelYaw = yaw;
     el.auto.classList.toggle('active', on);
@@ -893,6 +1291,8 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   }
 
   function startWatch(c, pinned = false) {
+    // 다른 친구로 바꾸는데 새 친구 카드가 없으면(아직 못 만남) 이전 친구 카드는 닫음
+    if (watch && watch.c !== c && !found.has(c.id)) closeWatchedCard();
     autoMode = 'watch';
     watch = { c, left: pinned ? Infinity : found.has(c.id) ? 5 : 8, lost: 0, pinned };
     watchedAt.set(c.id, time);
@@ -900,6 +1300,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     if (pinned && found.has(c.id)) showInfo(`🎥 ${c.data.emoji} ${c.data.name} 따라가는 중`, `${c.data.desc} (도감에서 한 번 더 누르면 그만 따라가요)`);
     else if (pinned) showInfo('🎥 아직 못 만난 친구를 찾아가요', '카메라가 그 친구 쪽으로 데려다줄게요. 가까이 가면 누군지 알 수 있어요!');
     else if (found.has(c.id)) showInfo(`👀 ${c.data.emoji} ${c.data.name}`, c.data.desc);
+    if (found.has(c.id)) showFactCard(c.id);
     else showInfo('👀 앗, 저기 뭔가 있어요!', '천천히 따라가며 살펴볼게요…');
   }
 
@@ -920,6 +1321,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   }
 
   function endWatch() {
+    closeWatchedCard();
     if (watch) watchedAt.set(watch.c.id, time);
     autoMode = 'tour';
     watch = null;
@@ -931,6 +1333,21 @@ export function createOceanController({ scene, camera, controls, ambientLight })
 
   // 자동헤엄 한 프레임: 원하는 속도(wish)를 채우고 고개(yaw·pitch)를 돌림
   function updateAutoSwim(dt) {
+    // 특별한 순간이 벌어지는 동안은 그쪽을 보며 알맞은 거리에서 구경
+    if (stage?.current) {
+      const ev = stage.current;
+      const info = EVENT_INFO[ev.kind];
+      const aim = aimAt(ev.focus);
+      if (!pointer) steer(aim.yaw, aim.pitch, 2, dt);
+      tmp.copy(ev.focus).sub(pos);
+      tmp.y = 0;
+      const d = Math.max(tmp.length(), 0.01);
+      const k = THREE.MathUtils.clamp((d - info.keep) * 0.4, -0.6, 1.4);
+      const dy = info.dy ?? (ev.kind === 'lava' ? 3.5 : null);
+      const goalY = THREE.MathUtils.clamp(dy != null ? ev.focus.y + dy : -3.5, floorY(pos.x, pos.z) + 1.5, -1.2);
+      wish.set((tmp.x / d) * k, THREE.MathUtils.clamp((goalY - pos.y) * 0.5, -0.6, 0.6), (tmp.z / d) * k);
+      return;
+    }
     scanTimer -= dt;
     if (autoMode === 'tour' && scanTimer < 0) {
       scanTimer = 0.25;
@@ -994,6 +1411,28 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     showInfo('🧭 저쪽에 친구가 있어요', `앞쪽 약 ${Math.max(1, Math.round(goal.dist))}m에 아직 못 만난 친구가 있어요. 천천히 다가가 봐요!${hint}`);
   }
 
+  // 바다마다 특별한 순간 버튼 (용암 분출처럼 저절로 안 일어나는 것도 여기서 봄)
+  function renderEventButtons() {
+    el.actions.querySelectorAll('.ocean-event-btn').forEach((b) => b.remove());
+    for (const kind of SITE_EVENTS[site.id] || []) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'globe-city-btn ocean-event-btn';
+      b.textContent = EVENT_INFO[kind].button;
+      b.addEventListener('click', () => {
+        b.blur();
+        if (!active || !stage) return;
+        const cur = stage.current;
+        if (cur) {
+          const info = EVENT_INFO[cur.kind];
+          if (cur.kind === kind) showInfo(info.title, eventDesc(info));
+          else showInfo(`${info.emoji} 지금은 다른 장면을 보는 중이에요`, '이 장면이 끝나면 다시 눌러 봐요.');
+          lookAtEvent(cur, 2);
+        } else startEvent(kind);
+      });
+      el.actions.append(b);
+    }
+  }
   el.auto.addEventListener('click', () => {
     el.auto.blur();
     if (active) setAutoSwim(!autoSwim);
@@ -1035,12 +1474,94 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     if (active) findFriend();
   });
 
+  // ---------- 📺 전시 모드: 메뉴 없이 자동헤엄으로 바다를 차례로 돌며 구경 (카페·교실 화면용) ----------
+  const SHOW_STAY = 210; // 한 바다에 머무는 시간(초)
+  let showMode = false;
+  let showTimer = 0;
+  let switching = false;
+  let switchT = 0;
+  let titleT = 0;
+  let wakeLock = null;
+  const pickShowWeather = () => {
+    const r = Math.random();
+    return r < 0.6 ? 'clear' : r < 0.85 ? 'sunset' : 'rain';
+  };
+  function showSiteTitle() {
+    el.showTitle.innerHTML = `<strong>${site.emoji} ${esc(site.name)}</strong><span>${esc(site.shortName)} · ${WEATHER[weather].icon} ${WEATHER[weather].label}</span>`;
+    el.showTitle.classList.add('show');
+    titleT = 6;
+  }
+  function setShowMode(on) {
+    if (showMode === on || (on && !active)) return;
+    showMode = on;
+    document.body.classList.toggle('ocean-show', on);
+    el.tvBtn.classList.toggle('active', on);
+    el.tvBtn.textContent = on ? '📺 전시 모드 끝내기' : '📺 전시 모드';
+    if (on) {
+      showTimer = SHOW_STAY;
+      setSitePicker(false);
+      if (!autoSwim) setAutoSwim(true);
+      setUiHidden(true, true);
+      showSiteTitle();
+      eventTimer = Math.min(eventTimer, 30);
+      navigator.wakeLock
+        ?.request('screen')
+        .then((l) => (wakeLock = l))
+        .catch(() => {});
+    } else {
+      wakeLock?.release().catch(() => {});
+      wakeLock = null;
+      switching = false;
+      el.fade.classList.remove('on');
+      el.showTitle.classList.remove('show');
+    }
+    notifyChange();
+  }
+  el.tvBtn.addEventListener('click', () => {
+    el.tvBtn.blur();
+    if (!active) return;
+    setShowMode(!showMode);
+  });
+  // 한 프레임: 시간이 되면 화면을 어둡게 했다가 다음 바다로
+  function updateShow(dt) {
+    if (titleT > 0) {
+      titleT -= dt;
+      if (titleT <= 0) el.showTitle.classList.remove('show');
+    }
+    if (!showMode) return false;
+    if (switching) {
+      switchT -= dt;
+      if (switchT > 0) return false;
+      const i = DIVE_SITES.indexOf(site);
+      const next = DIVE_SITES[(i + 1) % DIVE_SITES.length];
+      weather = pickShowWeather();
+      enter(next.id);
+      setAutoSwim(true);
+      setUiHidden(true, true);
+      eventTimer = 30;
+      switching = false;
+      showTimer = SHOW_STAY;
+      el.fade.classList.remove('on');
+      showSiteTitle();
+      notifyChange();
+      return true;
+    }
+    showTimer -= dt;
+    if (showTimer < 0 && !stage?.current) {
+      switching = true;
+      switchT = 1.5;
+      el.fade.classList.add('on');
+    }
+    return false;
+  }
+
   // ---------- 들어가기 / 나가기 ----------
   function enter(siteId) {
     const next = DIVE_SITES.find((s) => s.id === siteId);
     if (!next) return false;
     if (active) exit();
     site = next;
+    if (remote.on) armBackGuard();
     active = true;
     time = 0;
     diveTime = 0;
@@ -1091,6 +1612,12 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     renderBook();
     showInfo(`${site.emoji} ${site.shortName}에 풍덩!`, site.intro);
     audio.start(site.id);
+    eventIdx = 0;
+    eventTimer = SITE_EVENTS[site.id] ? 40 : Infinity;
+    surfacedOnce = false;
+    stationSeen = false;
+    setWeather(weather, true);
+    renderEventButtons();
     updateCamera(0);
     updateEnvironment();
     return true;
@@ -1098,14 +1625,18 @@ export function createOceanController({ scene, camera, controls, ambientLight })
 
   function exit() {
     if (!active) return;
+    if (!switching) setShowMode(false);
     active = false;
     setUiHidden(false);
+    hideFactCard();
     releaseInput();
     scene.remove(root);
     disposeObject(root);
     root = null;
     parts = null;
     bubbles = null;
+    stage?.dispose();
+    stage = null;
     creatures = [];
     ambientLight.color.setHex(saved.ambientColor);
     ambientLight.intensity = saved.ambientIntensity;
@@ -1127,20 +1658,94 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   }
 
   // ---------- 매 프레임 ----------
-  function updateEnvironment() {
+  function setWeather(id, instant = false) {
+    if (!WEATHER[id]) return;
+    weather = id;
+    const w = WEATHER[id];
+    wxGoal.tint.setRGB(...w.tint);
+    wxGoal.sunCol.set(w.sunCol);
+    wxGoal.skyTop.set(w.skyTop);
+    wxGoal.skyHor.set(w.skyHor);
+    if (instant) blendWeather(1);
+    renderWeatherBtn();
+  }
+  function blendWeather(k) {
+    const w = WEATHER[weather];
+    wx.tint.lerp(wxGoal.tint, k);
+    wx.sunCol.lerp(wxGoal.sunCol, k);
+    wx.skyTop.lerp(wxGoal.skyTop, k);
+    wx.skyHor.lerp(wxGoal.skyHor, k);
+    for (const key of ['dark', 'sun', 'rays', 'rain', 'cloud', 'sunUp']) wx[key] += (w[key] - wx[key]) * k;
+  }
+  function renderWeatherBtn() {
+    if (!el.weatherBtn) return;
+    const w = WEATHER[weather];
+    el.weatherBtn.textContent = w.icon;
+    el.weatherBtn.title = `시간대·날씨: ${w.label} (눌러서 바꾸기)`;
+    el.weatherBtn.setAttribute('aria-label', el.weatherBtn.title);
+  }
+  el.weatherBtn?.addEventListener('click', () => {
+    el.weatherBtn.blur();
+    if (!active) return;
+    const next = WEATHER_ORDER[(WEATHER_ORDER.indexOf(weather) + 1) % WEATHER_ORDER.length];
+    setWeather(next);
+    const tips = {
+      clear: '햇살이 쨍쨍해서 물이 맑고 밝아요.',
+      sunset: '해가 낮아져서 물빛이 주황빛으로 물들어요. 많은 물고기가 이때 바빠져요.',
+      rain: '빗방울이 수면을 두드려요. 위를 올려다보면 동그란 물결이 퍼지고, 쏴아 하는 소리가 들려요.'
+    };
+    showInfo(`${WEATHER[next].icon} ${WEATHER[next].label}`, tips[next]);
+    notifyChange();
+  });
+
+  function updateEnvironment(dt = 0) {
+    blendWeather(1 - Math.exp(-dt / 1.6));
+    const above = camera.position.y > 0;
     const depth = Math.max(0, -camera.position.y);
     const deep = depth / (depth + 22);
-    colTop.copy(waterTop).lerp(waterMid, deep * 0.35);
-    colMid.copy(waterMid).lerp(waterLow, deep * 0.45);
-    colLow.copy(waterLow).multiplyScalar(1 - deep * 0.35);
-    scene.fog.color.copy(colMid);
-    scene.fog.density = site.water.fog * (1 + deep * 0.25);
-    ambientLight.color.copy(colMid);
-    ambientLight.intensity = 0.35;
+    const shade = wx.dark;
+    colTop.copy(waterTop).lerp(waterMid, deep * 0.35).multiply(wx.tint).multiplyScalar(shade);
+    colMid.copy(waterMid).lerp(waterLow, deep * 0.45).multiply(wx.tint).multiplyScalar(shade);
+    colLow.copy(waterLow).multiplyScalar(1 - deep * 0.35).multiply(wx.tint).multiplyScalar(shade);
+    parts.surfaceMat.uniforms.uDeep.value.copy(waterMid).lerp(waterLow, 0.5).multiply(wx.tint).multiplyScalar(shade * 0.8);
     const light = Math.exp(-depth / 24);
-    parts.sun.intensity = 2.1 * light;
-    parts.hemi.intensity = 0.5 + 0.45 * light;
-    shared.uCaustic.value = 0.9;
+    if (above) {
+      // 물 밖: 하늘색 배경과 옅은 안개
+      colTop.copy(wx.skyTop);
+      colMid.copy(wx.skyHor);
+      scene.fog.color.copy(wx.skyHor);
+      scene.fog.density = 0.003 + wx.rain * 0.012;
+      ambientLight.color.copy(wx.skyHor);
+      ambientLight.intensity = 0.5;
+      parts.sun.intensity = 2.6 * wx.sun;
+    } else {
+      scene.fog.color.copy(colMid);
+      scene.fog.density = site.water.fog * (1 + deep * 0.25) * (1 + wx.rain * 0.3);
+      ambientLight.color.copy(colMid);
+      ambientLight.intensity = 0.35;
+      parts.sun.intensity = 2.1 * light * wx.sun;
+    }
+    parts.sun.color.copy(wx.sunCol);
+    parts.hemi.intensity = (0.5 + 0.45 * light) * (0.55 + 0.45 * shade);
+    parts.sky.material.uniforms.uAbove.value = above ? 1 : 0;
+    // 물 밖에서 보는 해의 높이 (노을이면 수평선 가까이)
+    const sunHoriz = Math.hypot(SUN_DIR.x, SUN_DIR.z);
+    parts.sky.material.uniforms.uSun.value.set((SUN_DIR.x / sunHoriz) * Math.sqrt(1 - wx.sunUp ** 2), wx.sunUp, (SUN_DIR.z / sunHoriz) * Math.sqrt(1 - wx.sunUp ** 2));
+    parts.surfaceMat.uniforms.uSunDir.value.copy(parts.sky.material.uniforms.uSun.value);
+    parts.sky.material.uniforms.uCloud.value = wx.cloud;
+    parts.sky.material.uniforms.uTime.value = time;
+    parts.motes.visible = !above;
+    parts.rays.visible = !above;
+    const su = parts.surfaceMat.uniforms;
+    su.uSunK.value = wx.sun;
+    su.uRain.value = wx.rain;
+    parts.rain.visible = above && wx.rain > 0.02;
+    if (parts.rain.visible) {
+      parts.rain.material.uniforms.uCam.value.copy(camera.position);
+      parts.rain.material.uniforms.uTime.value = time;
+      parts.rain.material.uniforms.uK.value = wx.rain;
+    }
+    shared.uCaustic.value = 0.9 * (0.3 + 0.7 * wx.sun);
     shared.uTime.value = time;
 
     parts.sky.position.copy(camera.position);
@@ -1150,7 +1755,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     parts.surfaceMat.uniforms.uFog.value = scene.fog.density;
     parts.rayMat.uniforms.uTime.value = time;
     parts.rayMat.uniforms.uCam.value.copy(camera.position);
-    parts.rayMat.uniforms.uStrength.value = 0.6 + 0.4 * light;
+    parts.rayMat.uniforms.uStrength.value = (0.6 + 0.4 * light) * wx.rays;
 
     const px = canvas.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
     const mu = parts.motes.material.uniforms;
@@ -1158,6 +1763,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     mu.uTime.value = time;
     mu.uPx.value = px;
     bubbles.pts.material.uniforms.uPx.value = px;
+    pxNow = px;
   }
 
   function updateCamera(speedK) {
@@ -1168,6 +1774,8 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     const surge = Math.sin(time * 0.31) * 0.05;
     camera.position.copy(pos).addScaledVector(right, surge);
     camera.position.y += bob + Math.sin(time * 0.5) * 0.03;
+    // 수면 가까이에서는 파도에 몸이 오르내림
+    camera.position.y += Math.sin(time * 1.15) * 0.08 * THREE.MathUtils.smoothstep(pos.y, -0.9, -0.2);
     camera.rotation.set(
       pitch + Math.sin(kick * 2) * 0.006 * speedK,
       yaw + Math.sin(time * 0.23) * 0.008,
@@ -1386,7 +1994,9 @@ export function createOceanController({ scene, camera, controls, ambientLight })
 
   function update(dt) {
     if (!active) return;
+    if (updateShow(dt)) return;
     updateUiIdle(dt);
+    updateFactCard(dt);
     time += dt;
     diveTime += dt;
     const held = (...codes) => codes.some((c) => keysHeld.has(c));
@@ -1439,17 +2049,25 @@ export function createOceanController({ scene, camera, controls, ambientLight })
       pos.y = THREE.MathUtils.damp(pos.y, ground, 10, dt);
       vel.y = Math.max(0, vel.y);
     }
-    if (pos.y > SURFACE_Y) {
-      pos.y = SURFACE_Y;
+    // 위로(E)를 누르고 있으면 수면 위로 고개를 내밀 수 있음. 자동헤엄은 물속에 머묾
+    const top = !autoSwim && vert > 0 ? HEAD_UP : pos.y > SURFACE_Y ? Math.max(SURFACE_Y, pos.y - dt * 0.25) : SURFACE_Y;
+    if (pos.y > top) {
+      pos.y = top;
       vel.y = Math.min(0, vel.y);
+    }
+    if (pos.y > 0 && !surfacedOnce) {
+      surfacedOnce = true;
+      showInfo('🌤️ 물 밖으로 고개를 쏙!', '파도 소리가 또렷하게 들려요. 하늘과 바다를 둘러보고, 위로 버튼을 놓으면 다시 물속으로 내려가요.');
     }
 
     const speedK = Math.min(1, vel.length() / SWIM_SPEED);
     kick += dt * (1.2 + speedK * 3.4);
     updateCamera(speedK);
-    updateEnvironment();
+    updateEnvironment(dt);
     updateBubbles(dt);
     updateCreatures(dt);
+    updateEvents(dt);
+    checkStation();
     updateHud(dt);
     updateAudio(dt, speedK);
   }
@@ -1463,7 +2081,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
       heard.push({ id: c.id, dist, pan: dist > 0.01 ? THREE.MathUtils.clamp(tmp.dot(right) / dist, -1, 1) * 0.8 : 0 });
     }
     const depth = Math.max(0, -pos.y);
-    audio.update(dt, { depth, nearSurface: 1 - THREE.MathUtils.smoothstep(depth, 0.8, 4), speed: speedK, kick, creatures: heard });
+    audio.update(dt, { depth, above: camera.position.y > 0, rain: wx.rain, nearSurface: 1 - THREE.MathUtils.smoothstep(depth, 0.8, 4), speed: speedK, kick, creatures: heard });
   }
 
   // ---------- 입력 ----------
@@ -1517,18 +2135,73 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   }
 
   const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyC', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight'];
+  // TV 브라우저는 e.code 가 비어 있기도 해서 방향키는 keyCode 로도 알아봄
+  const moveCode = (e) => e.code || { 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown' }[e.keyCode] || '';
   window.addEventListener('keydown', (e) => {
-    if (!active || e.ctrlKey || e.metaKey || e.altKey || !MOVE_KEYS.includes(e.code)) return;
+    const code = moveCode(e);
+    if (!active || e.ctrlKey || e.metaKey || e.altKey || !MOVE_KEYS.includes(code)) return;
     if (e.target?.closest?.('input, textarea, select')) return;
     // 버튼에 초점이 있을 때 스페이스는 버튼을 누르는 키로 남겨 둠
     if (e.code === 'Space' && e.target?.closest?.('button')) return;
     e.preventDefault();
-    keysHeld.add(e.code);
+    keysHeld.add(code);
   });
   window.addEventListener('keyup', (e) => {
-    if (keysHeld.delete(e.code) && active) notifyChange();
+    if (keysHeld.delete(moveCode(e)) && active) notifyChange();
   });
   window.addEventListener('blur', releaseInput);
+
+  // ---------- 📺 TV 리모컨 (LG webOS·삼성 Tizen 공통, 도구는 tv-remote.js) ----------
+  // 리모컨의 기본은 TV 메뉴(tv-remote.js). 여기는 TV 메뉴에서 '화면 버튼 직접 고르기' 를 골랐을 때(remote.free)만:
+  // 방향키는 늘 버튼 고르기(헤엄은 자동헤엄이 함), 메뉴는 저절로 숨지 않음(전시 모드는 예외), 숨었을 땐 아무 키나 누르면 다시 뜸.
+  // 뒤로·빨강은 tv-remote.js 가 받아 TV 메뉴로. 컬러키: 🟢 전시 모드 · 🟡 날씨 · 🔵 자동헤엄
+  let remoteHinted = false;
+  function remoteHint() {
+    if (remoteHinted) return;
+    remoteHinted = true;
+    showInfo('📺 화면 버튼 직접 고르기', '방향키로 버튼을 고르고 OK 로 눌러요. 헤엄은 🏊 자동으로 헤엄치기가 해 줘요. 뒤로를 누르면 TV 메뉴로 돌아가요.');
+  }
+  function remoteDefault(list) {
+    const pick = (showMode ? [el.tvBtn, el.uiBtn] : [el.auto, el.tvBtn, el.uiBtn]).find((b) => list.includes(b));
+    return pick || list[0];
+  }
+  function showMenuByRemote() {
+    setUiHidden(false);
+    idle = 0;
+    focusRemote(remoteDefault(remoteTargets()));
+  }
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (!active || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target?.closest?.('input, textarea, select')) return;
+      const k = remoteKey(e);
+      if (!k) return;
+      if (isTvOnlyKey(k) || looksLikeTv(e)) setRemote(true);
+      if (!remote.on || !remote.free || k === 'back' || k === 'esc' || k === 'red') return;
+      remoteHint();
+      const consume = () => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      };
+      const color = { green: el.tvBtn, yellow: el.weatherBtn, blue: el.auto }[k];
+      if (color) {
+        consume();
+        idle = 0;
+        return color.click();
+      }
+      if (uiHidden) {
+        // 숨었을 땐 아무 키나 → 메뉴만 띄움(전시 모드는 계속)
+        consume();
+        return showMenuByRemote();
+      }
+      consume();
+      idle = 0;
+      if (k === 'ok') return pressRemote(remoteTargets(), remoteDefault);
+      moveRemote(k, remoteTargets(), remoteDefault);
+    },
+    true
+  );
 
   hud.querySelectorAll('[data-move]').forEach((btn) => {
     const dir = btn.dataset.move;
@@ -1545,7 +2218,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
 
   function getShareState() {
     const r = (v, n) => Math.round(v * n) / n;
-    return { id: site.id, pose: [r(pos.x, 10), r(pos.y, 10), r(pos.z, 10), r(wrapAngle(yaw), 1000), r(pitch, 1000)] };
+    return { id: site.id, pose: [r(pos.x, 10), r(pos.y, 10), r(pos.z, 10), r(wrapAngle(yaw), 1000), r(pitch, 1000)], weather, show: showMode };
   }
 
   function restorePose([x, y, z, ry, rp]) {
@@ -1554,16 +2227,24 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     const dz = z - AREA.z;
     const k = Math.min(1, AREA.r / Math.max(1, Math.hypot(dx, dz)));
     pos.set(AREA.x + dx * k, 0, AREA.z + dz * k);
-    pos.y = THREE.MathUtils.clamp(y, floorY(pos.x, pos.z) + HEAD_CLEAR, SURFACE_Y);
+    pos.y = THREE.MathUtils.clamp(y, floorY(pos.x, pos.z) + HEAD_CLEAR, HEAD_UP);
     yaw = ry;
     pitch = THREE.MathUtils.clamp(rp, -1.45, 1.45);
     updateCamera(0);
     updateEnvironment();
   }
 
+  // 공유 주소로 들어올 때: 날씨와 전시 모드
+  function applyOptions({ weather: w, show } = {}) {
+    if (!active) return;
+    if (w && WEATHER[w]) setWeather(w, true);
+    if (show) setShowMode(true);
+  }
+
   return {
     enter,
     exit,
+    applyOptions,
     update,
     getShareState,
     restorePose,
