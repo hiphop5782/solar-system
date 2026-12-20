@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=168';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=168';
-import * as DECOR from './ocean-decor.js?v=168';
-import { createOceanAudio } from './ocean-audio.js?v=168';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=168';
-import { remote, remoteKey, isTvOnlyKey, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard, noteBackKey } from './tv-remote.js?v=168';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=168';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=169';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=169';
+import * as DECOR from './ocean-decor.js?v=169';
+import { createOceanAudio } from './ocean-audio.js?v=169';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=169';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=169';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=169';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -1055,7 +1055,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   });
   function updateUiIdle(dt) {
     idle += dt;
-    if (!uiHidden && idle > IDLE_HIDE) setUiHidden(true);
+    if (!uiHidden && idle > IDLE_HIDE && (!remote.free || showMode)) setUiHidden(true); // 화면 버튼 직접 고르기 중엔 전시 모드 때만 저절로 숨김
     if (captionTimer > 0) {
       captionTimer -= dt;
       if (captionTimer <= 0) el.caption.classList.remove('show');
@@ -2120,13 +2120,14 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   window.addEventListener('blur', releaseInput);
 
   // ---------- 📺 TV 리모컨 (LG webOS·삼성 Tizen 공통, 도구는 tv-remote.js) ----------
-  // 메뉴가 보일 때: 방향키로 버튼 사이를 옮기고 OK 로 누름. 메뉴가 숨었을 때: 방향키로 헤엄, OK·뒤로 로 메뉴 띄움.
-  // 전시 모드 중엔 아무 키나 누르면 메뉴만 잠깐 뜸(전시는 계속). 컬러키: 🔴 메뉴 · 🟢 전시 모드 · 🟡 날씨 · 🔵 자동헤엄
+  // 리모컨의 기본은 TV 메뉴(tv-remote.js). 여기는 TV 메뉴에서 '화면 버튼 직접 고르기' 를 골랐을 때(remote.free)만:
+  // 방향키는 늘 버튼 고르기(헤엄은 자동헤엄이 함), 메뉴는 저절로 숨지 않음(전시 모드는 예외), 숨었을 땐 아무 키나 누르면 다시 뜸.
+  // 뒤로·빨강은 tv-remote.js 가 받아 TV 메뉴로. 컬러키: 🟢 전시 모드 · 🟡 날씨 · 🔵 자동헤엄
   let remoteHinted = false;
   function remoteHint() {
     if (remoteHinted) return;
     remoteHinted = true;
-    showInfo('📺 리모컨으로 조종해요', '방향키로 버튼을 고르고 OK 로 눌러요. 뒤로(또는 빨간 버튼)를 누르면 메뉴가 숨고, 숨었을 땐 방향키로 헤엄쳐요.');
+    showInfo('📺 화면 버튼 직접 고르기', '방향키로 버튼을 고르고 OK 로 눌러요. 헤엄은 🏊 자동으로 헤엄치기가 해 줘요. 뒤로를 누르면 TV 메뉴로 돌아가요.');
   }
   function remoteDefault(list) {
     const pick = (showMode ? [el.tvBtn, el.uiBtn] : [el.auto, el.tvBtn, el.uiBtn]).find((b) => list.includes(b));
@@ -2137,16 +2138,6 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     idle = 0;
     focusRemote(remoteDefault(remoteTargets()));
   }
-  function remoteBack() {
-    idle = 0;
-    if (!el.sites.hidden) return setSitePicker(false);
-    if (uiHidden) showMenuByRemote();
-    else {
-      focusRemote(null);
-      setUiHidden(true, true);
-    }
-  }
-  remote.oceanBack = () => active && remoteBack();
   window.addEventListener(
     'keydown',
     (e) => {
@@ -2154,22 +2145,13 @@ export function createOceanController({ scene, camera, controls, ambientLight })
       if (e.target?.closest?.('input, textarea, select')) return;
       const k = remoteKey(e);
       if (!k) return;
-      if (isTvOnlyKey(k)) setRemote(true);
-      if (!remote.on) return;
+      if (isTvOnlyKey(k) || looksLikeTv(e)) setRemote(true);
+      if (!remote.on || !remote.free || k === 'back' || k === 'esc' || k === 'red') return;
       remoteHint();
       const consume = () => {
         e.preventDefault();
         e.stopImmediatePropagation();
       };
-      if (k === 'back' || k === 'esc') {
-        consume();
-        noteBackKey();
-        return remoteBack();
-      }
-      if (k === 'red') {
-        consume();
-        return uiHidden ? showMenuByRemote() : remoteBack();
-      }
       const color = { green: el.tvBtn, yellow: el.weatherBtn, blue: el.auto }[k];
       if (color) {
         consume();
@@ -2177,12 +2159,9 @@ export function createOceanController({ scene, camera, controls, ambientLight })
         return color.click();
       }
       if (uiHidden) {
-        // 전시 모드는 아무 키나 → 메뉴만 띄움. 그 밖엔 OK 만 메뉴를 띄우고 방향키는 헤엄
-        if (showMode || k === 'ok') {
-          consume();
-          showMenuByRemote();
-        }
-        return;
+        // 숨었을 땐 아무 키나 → 메뉴만 띄움(전시 모드는 계속)
+        consume();
+        return showMenuByRemote();
       }
       consume();
       idle = 0;

@@ -3,15 +3,15 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=168';
-import { CONSTELLATIONS } from './data/constellations.js?v=168';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=168';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=168';
-import { createSpaceEventsController } from './events.js?v=168';
-import { createCityDioramaController } from './city.js?v=168';
-import { createOceanController } from './ocean.js?v=168';
-import { installRemote, isShown, focusRemote } from './tv-remote.js?v=168';
-import { DIVE_SITES } from './data/ocean.js?v=168';
+import { CELESTIAL_BODIES } from './data/planets.js?v=169';
+import { CONSTELLATIONS } from './data/constellations.js?v=169';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=169';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=169';
+import { createSpaceEventsController } from './events.js?v=169';
+import { createCityDioramaController } from './city.js?v=169';
+import { createOceanController } from './ocean.js?v=169';
+import { installRemote, remote } from './tv-remote.js?v=169';
+import { DIVE_SITES } from './data/ocean.js?v=169';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -4269,19 +4269,64 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeMobileMenu();
 });
 
-// 📺 TV 리모컨: 바닷속이 아닌 화면(태양계·행성·지구본·도시)에서도 방향키로 버튼 사이를 옮기고 OK 로 누름 (tv-remote.js)
-installRemote({
-  // 뒤로: 열린 메뉴 → 이전 화면 → 태양계로 → 행성 카드 닫기 순서
-  onBack() {
-    if (controlsBarEl?.classList.contains('open')) {
-      closeMobileMenu();
-      focusRemote(btnMobileMenu);
-      return;
+// 📺 TV 리모컨 (tv-remote.js): 리모컨에선 큰 버튼 몇 개짜리 TV 메뉴가 기본 — 아무 키나 누르면 뜨고, TV 로 열면 바로 뜸
+const clickById = (id) => document.getElementById(id)?.click();
+const isOn = (id) => document.getElementById(id)?.classList.contains('active');
+// 어디에 있든 바다로: 지구본을 거쳐 그 바다에 들어가서 전시 모드(여러 바다 차례로) 또는 자동헤엄
+function tvEnterOcean(siteId, show) {
+  closeMobileMenu();
+  if (!state.oceanMode) {
+    if (state.cityMode) exitCityDiorama(false);
+    if (!state.earthGlobeMode || state.inspectBodyId !== 'earth') enterEarthGlobeMode('earth');
+  }
+  enterOceanDive(siteId);
+  if (!state.oceanMode) return;
+  if (show) oceanController.applyOptions({ show: true });
+  else if (!isOn('btn-ocean-auto')) clickById('btn-ocean-auto');
+  scheduleUrlSync();
+}
+function tvSeaMenu() {
+  return {
+    title: '🌊 어느 바다로 갈까요?',
+    items: DIVE_SITES.map((site) => ({ label: `${site.emoji} ${site.name}`, run: () => tvEnterOcean(site.id, false) }))
+  };
+}
+function tvMainMenu() {
+  const inOcean = state.oceanMode && oceanController.isActive();
+  const showing = document.body.classList.contains('ocean-show');
+  const items = [];
+  if (showing) items.push({ label: '⏹️ 바다 자동 구경 끝내기', run: () => clickById('btn-ocean-tv') });
+  else items.push({ label: '📺 바다 자동 구경', sub: '여러 바다를 차례로 돌며 알아서 보여줘요', run: () => tvEnterOcean(inOcean ? oceanController.getShareState().id : DIVE_SITES[0].id, true) });
+  items.push({ label: '🌊 바다 골라서 구경', sub: '고른 바다에서 자동으로 헤엄쳐요', run: tvSeaMenu });
+  if (inOcean) {
+    if (!showing) items.push({ label: isOn('btn-ocean-auto') ? '⏸️ 자동 헤엄 멈추기' : '🏊 여기서 자동 헤엄', run: () => clickById('btn-ocean-auto') });
+    const wx = document.getElementById('btn-ocean-weather');
+    items.push({ label: `${wx?.textContent || '☀️'} 날씨 바꾸기`, sub: wx?.title || '', run: () => (clickById('btn-ocean-weather'), 'stay') });
+    const sound = document.getElementById('btn-ocean-sound')?.getAttribute('aria-pressed') === 'true';
+    items.push({ label: sound ? '🔇 소리 끄기' : '🔊 소리 켜기', run: () => (clickById('btn-ocean-sound'), 'stay') });
+    items.push({ label: '🌍 바다에서 나가기', run: () => goBackOneStep() });
+  } else {
+    if (!state.earthGlobeMode) items.push({ label: '🌍 지구본 보기', run: () => (closeMobileMenu(), enterEarthGlobeMode('earth'), scheduleUrlSync()) });
+    else
+      items.push({
+        label: '🌌 태양계 보기',
+        run: () => {
+          if (state.cityMode) exitCityDiorama(false);
+          exitEarthGlobeMode();
+          scheduleUrlSync();
+        }
+      });
+  }
+  items.push({ label: '🎛️ 화면 버튼 직접 고르기', sub: '방향키로 화면의 모든 버튼을 골라요 (뒤로 → 이 메뉴)', run: () => {
+      remote.free = true;
     }
-    const btn = ['btn-hud-prev', 'btn-hud-back', 'btn-close-card'].map((id) => document.getElementById(id)).find(isShown);
-    btn?.click();
-  },
-  // 그 방향에 더 고를 버튼이 없으면 화면(태양계·지구본)을 그쪽으로 돌림
+  });
+  items.push({ label: '✕ 닫기', run: () => {} });
+  return { title: '📺 TV 메뉴', items };
+}
+installRemote({
+  mainMenu: tvMainMenu,
+  // 직접 고르기 중 그 방향에 더 고를 버튼이 없으면 화면(태양계·지구본)을 그쪽으로 돌림
   onEdge(dir) {
     if (state.cityMode || !controls.enabled) return;
     const off = camera.position.clone().sub(controls.target);
