@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=165';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=165';
-import * as DECOR from './ocean-decor.js?v=165';
-import { createOceanAudio } from './ocean-audio.js?v=165';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=165';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=165';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=166';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=166';
+import * as DECOR from './ocean-decor.js?v=166';
+import { createOceanAudio } from './ocean-audio.js?v=166';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=166';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=166';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -296,8 +296,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   const el = {
     soundBtn: $('btn-ocean-sound'),
     actions: document.querySelector('#ocean-hud .ocean-actions'),
-    hideBtn: $('btn-ocean-hide'),
-    showBtn: $('btn-ocean-show'),
+    uiBtn: $('btn-ocean-ui'),
     resetBtn: $('btn-ocean-reset'),
     caption: $('ocean-caption'),
     weatherBtn: $('btn-ocean-weather'),
@@ -999,7 +998,11 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   function setUiHidden(on, quiet = false) {
     uiHidden = on;
     document.body.classList.toggle('ocean-ui-hidden', on);
-    el.showBtn.hidden = !on;
+    // 숨기기·보이기는 오른쪽 위 버튼 하나: 누를 때마다 바뀜
+    el.uiBtn.textContent = on ? '👀' : '🙈';
+    el.uiBtn.title = on ? '메뉴 보이기' : '메뉴 숨기기';
+    el.uiBtn.setAttribute('aria-label', el.uiBtn.title);
+    el.uiBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
     if (on && !quiet) showCaption('👀 오른쪽 위 버튼을 누르면 메뉴가 다시 보여요', 3);
     else el.caption.classList.remove('show');
   }
@@ -1009,14 +1012,16 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     el.caption.classList.add('show');
     captionTimer = secs;
   }
-  // 숨긴 메뉴는 👀 메뉴 보이기 버튼으로만 다시 보임. 다른 입력은 숨김 타이머만 미룸
+  // 숨긴 메뉴는 오른쪽 위 👀 버튼으로만 다시 보임. 다른 입력은 숨김 타이머만 미룸
   for (const type of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(type, () => { if (!uiHidden) idle = 0; }, { passive: true });
-  el.showBtn.addEventListener('click', (e) => {
+  el.uiBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    el.showBtn.blur();
+    el.uiBtn.blur();
     idle = 0;
-    setShowMode(false);
-    setUiHidden(false);
+    if (uiHidden) {
+      setShowMode(false);
+      setUiHidden(false);
+    } else setUiHidden(true);
   });
   // 🔄 도감 초기화: 만난 친구 기록을 지우고 처음부터 다시 찾기
   el.resetBtn.addEventListener('click', () => {
@@ -1046,11 +1051,6 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     el.soundBtn.blur();
     audio.setEnabled(!audio.isEnabled());
     renderSoundBtn();
-  });
-  el.hideBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    el.hideBtn.blur();
-    setUiHidden(true);
   });
   function updateUiIdle(dt) {
     idle += dt;

@@ -3,14 +3,14 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=165';
-import { CONSTELLATIONS } from './data/constellations.js?v=165';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=165';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=165';
-import { createSpaceEventsController } from './events.js?v=165';
-import { createCityDioramaController } from './city.js?v=165';
-import { createOceanController } from './ocean.js?v=165';
-import { DIVE_SITES } from './data/ocean.js?v=165';
+import { CELESTIAL_BODIES } from './data/planets.js?v=166';
+import { CONSTELLATIONS } from './data/constellations.js?v=166';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=166';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=166';
+import { createSpaceEventsController } from './events.js?v=166';
+import { createCityDioramaController } from './city.js?v=166';
+import { createOceanController } from './ocean.js?v=166';
+import { DIVE_SITES } from './data/ocean.js?v=166';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -4133,13 +4133,33 @@ function getFullscreenElement() {
   );
 }
 
+// 바닷속 오른쪽 위 ⛶ 아이콘 (메뉴를 숨겨도 남음). 전체화면을 못 쓰는 브라우저(아이폰 사파리 등)에선 숨김
+const btnOceanFullscreen = document.getElementById('btn-ocean-fullscreen');
+const fullscreenSupported = Boolean(
+  document.fullscreenEnabled || document.webkitFullscreenEnabled || document.mozFullScreenEnabled || document.msFullscreenEnabled
+);
+if (btnOceanFullscreen && !fullscreenSupported) btnOceanFullscreen.classList.add('ocean-fs-unsupported');
+
 function updateFullscreenButton() {
   const isFull = Boolean(getFullscreenElement());
   btnFullscreen.classList.toggle('active', isFull);
   btnFullscreen.textContent = isFull ? '⛶ 창모드' : '⛶ 전체화면';
+  if (btnOceanFullscreen) {
+    const label = isFull ? '전체화면 끝내기' : '전체화면으로 보기';
+    btnOceanFullscreen.title = label;
+    btnOceanFullscreen.setAttribute('aria-label', label);
+    btnOceanFullscreen.setAttribute('aria-pressed', isFull ? 'true' : 'false');
+  }
 }
 
-btnFullscreen.addEventListener('click', async () => {
+btnOceanFullscreen?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  btnOceanFullscreen.blur();
+  toggleFullscreen();
+});
+btnFullscreen.addEventListener('click', () => toggleFullscreen());
+
+async function toggleFullscreen() {
   const root = document.documentElement;
   const req =
     root.requestFullscreen ||
@@ -4167,7 +4187,7 @@ btnFullscreen.addEventListener('click', async () => {
     alert('전체화면 전환이 브라우저에서 차단되었어요. 키보드의 F11 키를 눌러보세요!');
   }
   updateFullscreenButton();
-});
+}
 
 document.addEventListener('fullscreenchange', updateFullscreenButton);
 document.addEventListener('webkitfullscreenchange', updateFullscreenButton);
