@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=172';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=172';
-import * as DECOR from './ocean-decor.js?v=172';
-import { createOceanAudio } from './ocean-audio.js?v=172';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=172';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=172';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=172';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=173';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=173';
+import * as DECOR from './ocean-decor.js?v=173';
+import { createOceanAudio } from './ocean-audio.js?v=173';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=173';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=173';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=173';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -286,7 +286,7 @@ function createBubbles() {
   return { pts, pool };
 }
 
-export function createOceanController({ scene, camera, controls, ambientLight }) {
+export function createOceanController({ scene, camera, controls, ambientLight, onGlobePick }) {
   const canvas = controls.domElement;
   const hud = document.getElementById('ocean-hud');
   const $ = (id) => document.getElementById(id);
@@ -1462,8 +1462,22 @@ export function createOceanController({ scene, camera, controls, ambientLight })
           }
         });
         return b;
-      })
+      }),
+      ...(onGlobePick ? [globePickBtn()] : [])
     );
+  }
+  // 🌍 지구본으로 나가서 핀을 눌러 다른 바다 고르기
+  function globePickBtn() {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'globe-city-btn ocean-globe-pick';
+    b.textContent = '🌍 지구본에서 고르기';
+    b.addEventListener('click', () => {
+      b.blur();
+      setSitePicker(false);
+      onGlobePick();
+    });
+    return b;
   }
   el.sitesBtn.addEventListener('click', () => {
     el.sitesBtn.blur();
