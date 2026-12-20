@@ -869,7 +869,7 @@ const globeLandmarkEntries = new Map();
 let globeLandmarksBuilt = false;
 const globeLandmarkLoader = new GLTFLoader();
 const globeDracoLoader = new DRACOLoader();
-globeDracoLoader.setDecoderPath('https://unpkg.com/three@0.170.0/examples/jsm/libs/draco/gltf/');
+globeDracoLoader.setDecoderPath('./src/assets/draco/');
 globeLandmarkLoader.setDRACOLoader(globeDracoLoader);
 const cityController = createCityDioramaController({ scene, camera, controls, ambientLight });
 const oceanController = createOceanController({

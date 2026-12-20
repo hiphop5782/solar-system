@@ -832,5 +832,41 @@ export const TOURIST_LANDMARKS = [
     lon: 126.9203,
     ground: 'city',
     desc: '🎭 광주 국립아시아문화전당 — 빛의 숲 유리 파빌리온과 5·18 민주광장 분수대·시계탑이 어우러진 예향 문화 중심지예요!'
+  },
+  {
+    id: 'kr-ulsan-taehwagang',
+    countryId: 'kr',
+    city: '울산',
+    country: '대한민국',
+    name: '울산 태화강 · 십리대숲 · 태화루',
+    emoji: '🎋',
+    lat: 35.5465,
+    lon: 129.3025,
+    ground: 'city',
+    desc: '🎋 울산 태화강 국가정원 — 도심을 굽이치는 태화강과 울창한 십리대숲, 절벽 위 태화루 누각과 은하수다리가 어우러진 생태 정원 도시예요!'
+  },
+  {
+    id: 'kr-sejong-lake',
+    countryId: 'kr',
+    city: '세종',
+    country: '대한민국',
+    name: '세종 호수공원 · 이응다리(금강보행교)',
+    emoji: '⭕',
+    lat: 36.4885,
+    lon: 127.2775,
+    ground: 'city',
+    desc: '⭕ 행정중심복합도시 세종 — 1,446m 국내 최대 원형 복층 보행교 이응다리와 세종호수공원 수상무대섬을 지형 위에 그대로 구현했어요!'
+  },
+  {
+    id: 'kr-pohang-yeongildae',
+    countryId: 'kr',
+    city: '포항',
+    country: '대한민국',
+    name: '포항 영일대 · 스페이스워크',
+    emoji: '🎡',
+    lat: 36.0605,
+    lon: 129.3835,
+    ground: 'harbor',
+    desc: '🎡 포항 영일만 — 바다 위에 우뚝 선 영일대 해상누각과 환호공원 하늘을 수놓는 은빛 스페이스워크 곡선 트랙을 만나보세요!'
   }
 ];
