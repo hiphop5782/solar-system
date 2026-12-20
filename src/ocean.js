@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=166';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=166';
-import * as DECOR from './ocean-decor.js?v=166';
-import { createOceanAudio } from './ocean-audio.js?v=166';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=166';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=166';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=167';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=167';
+import * as DECOR from './ocean-decor.js?v=167';
+import { createOceanAudio } from './ocean-audio.js?v=167';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=167';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=167';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -1528,6 +1528,7 @@ export function createOceanController({ scene, camera, controls, ambientLight })
     if (!next) return false;
     if (active) exit();
     site = next;
+    if (remote) armBackGuard();
     active = true;
     time = 0;
     diveTime = 0;
@@ -2101,18 +2102,192 @@ export function createOceanController({ scene, camera, controls, ambientLight })
   }
 
   const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyC', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight'];
+  // TV 브라우저는 e.code 가 비어 있기도 해서 방향키는 keyCode 로도 알아봄
+  const moveCode = (e) => e.code || { 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown' }[e.keyCode] || '';
   window.addEventListener('keydown', (e) => {
-    if (!active || e.ctrlKey || e.metaKey || e.altKey || !MOVE_KEYS.includes(e.code)) return;
+    const code = moveCode(e);
+    if (!active || e.ctrlKey || e.metaKey || e.altKey || !MOVE_KEYS.includes(code)) return;
     if (e.target?.closest?.('input, textarea, select')) return;
     // 버튼에 초점이 있을 때 스페이스는 버튼을 누르는 키로 남겨 둠
     if (e.code === 'Space' && e.target?.closest?.('button')) return;
     e.preventDefault();
-    keysHeld.add(e.code);
+    keysHeld.add(code);
   });
   window.addEventListener('keyup', (e) => {
-    if (keysHeld.delete(e.code) && active) notifyChange();
+    if (keysHeld.delete(moveCode(e)) && active) notifyChange();
   });
   window.addEventListener('blur', releaseInput);
+
+  // ---------- 📺 TV 리모컨 (LG webOS·삼성 Tizen 공통) ----------
+  // 메뉴가 보일 때: 방향키로 버튼 사이를 옮기고 OK 로 누름. 메뉴가 숨었을 때: 방향키로 헤엄, OK·뒤로 로 메뉴 띄움.
+  // 전시 모드 중엔 아무 키나 누르면 메뉴만 잠깐 뜸(전시는 계속). 컬러키: 🔴 메뉴 · 🟢 전시 모드 · 🟡 날씨 · 🔵 자동헤엄
+  // TV 브라우저(UA)거나, 주소에 remote=1 이 있거나, TV 에만 있는 키(뒤로·컬러키)가 눌리면 켜짐
+  const TV_UA = /Web0S|webOS|Tizen|SMART-TV|SmartTV|NetCast|HbbTV|BRAVIA|GoogleTV|Android TV|AFT[A-Z]/i;
+  let remote = TV_UA.test(navigator.userAgent) || new URLSearchParams(location.search).get('remote') === '1';
+  let remoteHinted = false;
+  let remoteFocus = null;
+  let backGuard = false;
+  let lastBackKey = 0;
+  const ARROW_BY_CODE = { 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown' };
+  const ARROW_BY_KEY = { Left: 'ArrowLeft', Up: 'ArrowUp', Right: 'ArrowRight', Down: 'ArrowDown' };
+  // 리모컨 키 이름 하나로: TV 브라우저는 e.code 가 비어 있는 일이 많아서 keyCode·key 도 봄
+  function remoteKey(e) {
+    const c = e.keyCode;
+    const k = e.key;
+    if (c === 461 || c === 10009 || k === 'GoBack' || k === 'BrowserBack' || k === 'XF86Back') return 'back'; // LG 461, 삼성 10009
+    if (c === 403 || k === 'ColorF0Red') return 'red';
+    if (c === 404 || k === 'ColorF1Green') return 'green';
+    if (c === 405 || k === 'ColorF2Yellow') return 'yellow';
+    if (c === 406 || k === 'ColorF3Blue') return 'blue';
+    if (k === 'Escape' || c === 27) return 'esc';
+    if (k === 'Enter' || c === 13) return 'ok';
+    const arrow = (e.code && e.code.startsWith('Arrow') && e.code) || ARROW_BY_KEY[k] || (k && k.startsWith('Arrow') && k) || ARROW_BY_CODE[c];
+    return arrow || null;
+  }
+  function setRemote(on) {
+    if (remote === on && document.body.classList.contains('ocean-remote') === on) return;
+    remote = on;
+    document.body.classList.toggle('ocean-remote', on);
+    if (on && active) armBackGuard();
+  }
+  // TV 브라우저가 뒤로 키를 페이지에 안 주고 '뒤로 가기' 로 써버릴 때를 위해, 바다에 있는 동안 기록을 하나 더 쌓아 둠
+  function armBackGuard() {
+    if (backGuard || !remote) return;
+    backGuard = true;
+    history.pushState(null, '', location.href);
+  }
+  window.addEventListener('popstate', () => {
+    if (!backGuard) return;
+    backGuard = false;
+    if (!active || !remote) return;
+    if (performance.now() - lastBackKey > 400) remoteBack();
+    armBackGuard();
+  });
+  function remoteHint() {
+    if (remoteHinted) return;
+    remoteHinted = true;
+    showInfo('📺 리모컨으로 조종해요', '방향키로 버튼을 고르고 OK 로 눌러요. 뒤로(또는 빨간 버튼)를 누르면 메뉴가 숨고, 숨었을 땐 방향키로 헤엄쳐요.');
+  }
+  // 지금 누를 수 있는 버튼들(보이고, 화면 안에 있고, 숨긴 메뉴가 아닌 것). 화면의 방향 버튼은 누르고 있어야 해서 뺌
+  function remoteTargets() {
+    return [...document.querySelectorAll('.hud-top-actions button, #ocean-hud button')].filter((b) => {
+      if (b.disabled || b.hidden || b.matches('[data-move]')) return false;
+      const r = b.getBoundingClientRect();
+      if (!r.width || !r.height || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) return false;
+      const cs = getComputedStyle(b);
+      return cs.visibility !== 'hidden' && cs.pointerEvents !== 'none';
+    });
+  }
+  function focusRemote(b) {
+    remoteFocus?.classList.remove('remote-focus');
+    remoteFocus = b;
+    if (!b) return;
+    b.classList.add('remote-focus');
+    b.focus({ preventScroll: true });
+    b.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }
+  function remoteDefault(list) {
+    const pick = (showMode ? [el.tvBtn, el.uiBtn] : [el.auto, el.tvBtn, el.uiBtn]).find((b) => list.includes(b));
+    return pick || list[0];
+  }
+  // 방향키: 그쪽 방향에서 가장 가까운 버튼(옆으로 비껴 있을수록 멀게 침)
+  function moveRemote(dir) {
+    const list = remoteTargets();
+    if (!list.length) return;
+    if (!remoteFocus || !list.includes(remoteFocus)) return focusRemote(remoteDefault(list));
+    const a = remoteFocus.getBoundingClientRect();
+    const ax = a.left + a.width / 2;
+    const ay = a.top + a.height / 2;
+    let best = null;
+    let bestScore = Infinity;
+    for (const b of list) {
+      if (b === remoteFocus) continue;
+      const r = b.getBoundingClientRect();
+      const dx = r.left + r.width / 2 - ax;
+      const dy = r.top + r.height / 2 - ay;
+      const [main, side] = dir === 'ArrowLeft' ? [-dx, dy] : dir === 'ArrowRight' ? [dx, dy] : dir === 'ArrowUp' ? [-dy, dx] : [dy, dx];
+      if (main <= 2) continue;
+      // 누른 방향에서 45° 안에 있는 버튼을 먼저(바로 아래 줄로 새지 않게), 없으면 그 방향 어디든
+      const score = main + Math.abs(side) * 2.5 + (Math.abs(side) > main ? 10000 : 0);
+      if (score < bestScore) {
+        bestScore = score;
+        best = b;
+      }
+    }
+    if (best) focusRemote(best);
+  }
+  function showMenuByRemote() {
+    setUiHidden(false);
+    idle = 0;
+    focusRemote(remoteDefault(remoteTargets()));
+  }
+  function remoteBack() {
+    idle = 0;
+    if (!el.sites.hidden) return setSitePicker(false);
+    if (uiHidden) showMenuByRemote();
+    else {
+      focusRemote(null);
+      setUiHidden(true, true);
+    }
+  }
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (!active || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target?.closest?.('input, textarea, select')) return;
+      const k = remoteKey(e);
+      if (!k) return;
+      if (k === 'back' || k === 'red' || k === 'green' || k === 'yellow' || k === 'blue') setRemote(true);
+      if (!remote) return;
+      remoteHint();
+      const consume = () => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      };
+      if (k === 'back' || k === 'esc') {
+        consume();
+        lastBackKey = performance.now();
+        return remoteBack();
+      }
+      if (k === 'red') {
+        consume();
+        return uiHidden ? showMenuByRemote() : remoteBack();
+      }
+      const color = { green: el.tvBtn, yellow: el.weatherBtn, blue: el.auto }[k];
+      if (color) {
+        consume();
+        idle = 0;
+        return color.click();
+      }
+      if (uiHidden) {
+        // 전시 모드는 아무 키나 → 메뉴만 띄움. 그 밖엔 OK 만 메뉴를 띄우고 방향키는 헤엄
+        if (showMode || k === 'ok') {
+          consume();
+          showMenuByRemote();
+        }
+        return;
+      }
+      consume();
+      idle = 0;
+      if (k === 'ok') {
+        const list = remoteTargets();
+        if (!remoteFocus || !list.includes(remoteFocus)) return focusRemote(remoteDefault(list));
+        const b = remoteFocus;
+        b.click();
+        // 누른 뒤 버튼이 사라지지 않았으면 초점을 그대로 (버튼들이 눌린 뒤 blur 함)
+        requestAnimationFrame(() => {
+          if (remoteTargets().includes(b)) focusRemote(b);
+          else remoteFocus = null;
+        });
+        return;
+      }
+      moveRemote(k);
+    },
+    true
+  );
+  // 매직리모컨 포인터·마우스로 누르면 초점 표시는 지움
+  window.addEventListener('pointerdown', () => focusRemote(null), { passive: true });
+  if (remote) document.body.classList.add('ocean-remote');
 
   hud.querySelectorAll('[data-move]').forEach((btn) => {
     const dir = btn.dataset.move;
