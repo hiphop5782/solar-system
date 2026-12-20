@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=157';
-import { createSeoulBackdrop } from './seoul-terrain.js?v=157';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=165';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=165';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -20,7 +20,7 @@ const LANDMARK_REAL_SIZE_M = {
   'peru-machupicchu': 180,
   'rio-christ': 60,
   'dubai-burj': 828,
-  'kr-busan-haeundae': 2120,
+  'kr-busan-haeundae': 3400,
   'kr-incheon-songdo': 2120,
   'kr-suwon-hwaseong': 2120,
   'kr-gyeongju-historic': 2120,
@@ -29,7 +29,10 @@ const LANDMARK_REAL_SIZE_M = {
   'kr-jeonju-hanok': 2120,
   'kr-daegu-83tower': 2120,
   'kr-gangneung-gyeongpo': 2120,
-  'kr-gwangju-acc': 2120
+  'kr-gwangju-acc': 2120,
+  'kr-ulsan-taehwagang': 2120,
+  'kr-sejong-lake': 2400,
+  'kr-pohang-yeongildae': 2120
 };
 
 const SEOUL_STREAM_CHUNKS = [
@@ -98,7 +101,9 @@ const SEOUL_STREAM_CHUNKS = [
   { id: 'city-nowon-suraksan', cx: 7380, cz: -13325, loadR: 4200 }
 ];
 
-const LANDMARK_EXTRA_CHUNKS = {};
+const LANDMARK_EXTRA_CHUNKS = {
+  'kr-busan-haeundae': ['kr-busan-gwangalli', 'kr-busan-dalmaji']
+};
 
 const CITY_FAST_SPOTS = {
   'seoul-tower': [
@@ -160,7 +165,8 @@ const CITY_FAST_SPOTS = {
   ],
   'kr-busan-haeundae': [
     { id: 'marine-city', label: '🏙️ 마린시티·동백섬', ox: -160, oy: 185, oz: 450, tx: -480, ty: 70, tz: -120 },
-    { id: 'gwangan-view', label: '🌉 광안대교 방면', ox: -420, oy: 115, oz: 480, tx: -840, ty: 28, tz: 940 }
+    { id: 'haeundae-lct', label: '🏖️ 해운대·LCT(411m)·달맞이', ox: 1320, oy: 250, oz: -180, tx: 1711, ty: 120, tz: -501 },
+    { id: 'gwangan-bridge', label: '🌉 광안대교·광안리·센텀', ox: -1380, oy: 195, oz: 1340, tx: -1950, ty: 40, tz: 1120 }
   ],
   'kr-incheon-songdo': [
     { id: 'songdo-center', label: '🏙️ 포스코타워·센트럴파크', ox: 80, oy: 190, oz: 440, tx: -420, ty: 75, tz: -120 }
@@ -190,6 +196,18 @@ const CITY_FAST_SPOTS = {
   ],
   'kr-gwangju-acc': [
     { id: 'gwangju-acc', label: '🎭 아시아문화전당·5·18광장', ox: 260, oy: 125, oz: 310, tx: -30, ty: 12, tz: 0 }
+  ],
+  'kr-ulsan-taehwagang': [
+    { id: 'taehwagang', label: '🎋 십리대숲·은하수다리', ox: -280, oy: 115, oz: 320, tx: -45, ty: 12, tz: -15 },
+    { id: 'taehwaru', label: '🏯 태화루·스카이워크', ox: 220, oy: 95, oz: -460, tx: 460, ty: 16, tz: -770 }
+  ],
+  'kr-sejong-lake': [
+    { id: 'sejong-ieung', label: '⭕ 이응다리(금강보행교)', ox: 140, oy: 280, oz: 1080, tx: 745, ty: 12, tz: 507 },
+    { id: 'sejong-stage', label: '🏞️ 세종호수공원·수상무대', ox: -120, oy: 185, oz: -280, tx: -420, ty: 10, tz: -980 }
+  ],
+  'kr-pohang-yeongildae': [
+    { id: 'pohang-pavilion', label: '🏯 영일대 해상누각', ox: -360, oy: 95, oz: 280, tx: -42, ty: 10, tz: -122 },
+    { id: 'pohang-spacewalk', label: '🎡 환호공원 스페이스워크', ox: 380, oy: 135, oz: -220, tx: 625, ty: 38, tz: -513 }
   ]
 };
 
@@ -967,7 +985,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const busColors = [0x2563eb, 0x16a34a];
     for (let rIdx = 0; rIdx < parsedRoutes.length; rIdx++) {
       const route = parsedRoutes[rIdx];
-      const countOnRoute = Math.max(3, Math.min(9, Math.round(route.totalLen / 170)));
+      const isExpressway = route.totalLen > 2400;
+      const countOnRoute = Math.max(3, Math.min(isExpressway ? 85 : 14, Math.round(route.totalLen / 165)));
       for (let k = 0; k < countOnRoute; k++) {
         const isBus = (k === 0 && rIdx < 12) || (rIdx % 3 === 0 && k % 4 === 2);
         vehicles.push({
@@ -975,7 +994,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           isBus,
           colorHex: isBus ? busColors[(rIdx + k) % busColors.length] : carColors[(rIdx * 5 + k * 3) % carColors.length],
           offset: (k / countOnRoute) * route.totalLen,
-          speed: isBus ? 9.5 + ((rIdx + k) % 3) * 1.2 : 12.0 + ((rIdx + k) % 4) * 1.8
+          speed: isExpressway
+            ? (isBus ? 17.5 + ((rIdx + k) % 3) * 1.4 : 21.0 + ((rIdx + k) % 4) * 2.1)
+            : (isBus ? 9.5 + ((rIdx + k) % 3) * 1.2 : 12.0 + ((rIdx + k) % 4) * 1.8)
         });
       }
     }
@@ -1163,6 +1184,80 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     if (totalTrainCars > 0) {
       group.add(trBodyInst, trStripeInst, trWinInst, trRoofInst, trBogieInst, trHlInst, trTlInst, trBeamInst);
     }
+
+    // 3. Animated Banpo Bridge Moonlight Rainbow Fountain (twin 900m rainbow water-arc curtains)
+    const bp0x = 519.065;
+    const bp0z = 3499.277;
+    const bp1x = 823.066;
+    const bp1z = 4354.180;
+    const bdx = bp1x - bp0x;
+    const bdz = bp1z - bp0z;
+    const bLen = Math.hypot(bdx, bdz) || 1;
+    const bnx = -bdz / bLen;
+    const bnz = bdx / bLen;
+    const NOZZLES = 96;
+    const DROPS_PER_NOZ = 38;
+    const FOUNTAIN_COUNT = NOZZLES * 2 * DROPS_PER_NOZ;
+    const fPos = new Float32Array(FOUNTAIN_COUNT * 3);
+    const fCol = new Float32Array(FOUNTAIN_COUNT * 3);
+    const fMeta = new Float32Array(FOUNTAIN_COUNT * 5); // baseX, baseZ, side, frac, phase
+    let fPtr = 0;
+    for (let ni = 0; ni < NOZZLES; ni++) {
+      const frac = 0.04 + (ni / (NOZZLES - 1)) * 0.92;
+      const cx = bp0x + bdx * frac;
+      const cz = bp0z + bdz * frac;
+      for (const side of [-1, 1]) {
+        for (let di = 0; di < DROPS_PER_NOZ; di++) {
+          fMeta[fPtr * 5 + 0] = cx;
+          fMeta[fPtr * 5 + 1] = cz;
+          fMeta[fPtr * 5 + 2] = side;
+          fMeta[fPtr * 5 + 3] = frac;
+          fMeta[fPtr * 5 + 4] = (di / DROPS_PER_NOZ) + ((ni * 0.37) % 1.0);
+          fPtr++;
+        }
+      }
+    }
+    const fountainGeo = new THREE.BufferGeometry();
+    const fPosAttr = new THREE.BufferAttribute(fPos, 3);
+    const fColAttr = new THREE.BufferAttribute(fCol, 3);
+    fPosAttr.setUsage(THREE.DynamicDrawUsage);
+    fColAttr.setUsage(THREE.DynamicDrawUsage);
+    fountainGeo.setAttribute('position', fPosAttr);
+    fountainGeo.setAttribute('color', fColAttr);
+    const fountainTex = createRadialGlowTexture('rgba(255, 255, 255, 0.96)', 'rgba(255, 255, 255, 0.15)');
+    const fountainMat = new THREE.PointsMaterial({
+      size: 6.2,
+      map: fountainTex,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation: true
+    });
+    const fountainPoints = new THREE.Points(fountainGeo, fountainMat);
+    fountainPoints.frustumCulled = false;
+    group.add(fountainPoints);
+    let fountainNight = false;
+
+    function writeHslToBuf(arr, idx, h, s, l) {
+      const hue = ((h % 1) + 1) % 1;
+      const c = (1 - Math.abs(2 * l - 1)) * s;
+      const x = c * (1 - Math.abs(((hue * 6) % 2) - 1));
+      const m = l - c * 0.5;
+      let r = 0, g = 0, b = 0;
+      const seg = Math.floor(hue * 6);
+      if (seg === 0) { r = c; g = x; }
+      else if (seg === 1) { r = x; g = c; }
+      else if (seg === 2) { g = c; b = x; }
+      else if (seg === 3) { g = x; b = c; }
+      else if (seg === 4) { r = x; b = c; }
+      else { r = c; b = x; }
+      arr[idx] = r + m;
+      arr[idx + 1] = g + m;
+      arr[idx + 2] = b + m;
+    }
+
     landmarkGroup.add(group);
 
     function sampleRouteAt(route, dist) {
@@ -1299,9 +1394,38 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         trTlInst.instanceMatrix.needsUpdate = true;
         trBeamInst.instanceMatrix.needsUpdate = true;
       }
+
+      // Animate Banpo Bridge Moonlight Rainbow Fountain arcs & chromatic wave illumination
+      const fRate = 0.68;
+      for (let i = 0; i < FOUNTAIN_COUNT; i++) {
+        const ax = fMeta[i * 5 + 0];
+        const az = fMeta[i * 5 + 1];
+        const side = fMeta[i * 5 + 2];
+        const frac = fMeta[i * 5 + 3];
+        const tau = (fMeta[i * 5 + 4] + t * fRate) % 1.0;
+        const dance = 1.0 + 0.30 * Math.sin(frac * 18.0 + t * 2.1);
+        const out = 15.0 + 24.0 * tau * dance;
+        const yArc = -14.35 + 4.2 * dance * tau - 15.8 * tau * tau;
+        fPos[i * 3 + 0] = ax + bnx * side * out;
+        fPos[i * 3 + 1] = Math.max(-25.85, yArc);
+        fPos[i * 3 + 2] = az + bnz * side * out;
+        if (fountainNight) {
+          const hue = frac * 2.6 - t * 0.16 + tau * 0.14 + (side < 0 ? 0.22 : 0.0);
+          const lum = 0.48 + 0.26 * Math.sin(tau * Math.PI);
+          writeHslToBuf(fCol, i * 3, hue, 0.98, lum);
+        } else {
+          const hue = frac * 2.0 - t * 0.1 + tau * 0.1;
+          writeHslToBuf(fCol, i * 3, hue, 0.35, 0.72 + 0.12 * Math.sin(tau * Math.PI));
+        }
+      }
+      fPosAttr.needsUpdate = true;
+      fColAttr.needsUpdate = true;
     }
 
     function applyNightMode(isNight) {
+      fountainNight = !!isNight;
+      fountainMat.size = isNight ? 11.5 : 5.2;
+      fountainMat.opacity = isNight ? 0.95 : 0.45;
       headMat.color.setHex(isNight ? 0xfffbeb : 0xcbd5e1);
       bulbHaloInst.visible = isNight;
       poolInst.visible = isNight;
@@ -1349,7 +1473,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   const gltfLoader = new GLTFLoader();
   const dracoLoader = new DRACOLoader();
-  dracoLoader.setDecoderPath('https://unpkg.com/three@0.170.0/examples/jsm/libs/draco/gltf/');
+  dracoLoader.setDecoderPath('./src/assets/draco/');
   gltfLoader.setDRACOLoader(dracoLoader);
 
   const dayFacadeTex = createFacadeTexture(false);
@@ -1976,8 +2100,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           m.emissive.setHex(isNight ? 0xdc2626 : 0x000000);
           m.emissiveIntensity = isNight ? 0.78 : 0.0;
         } else if (mn === 'AssemblyDomeTurq' || mn === 'BridgeSteelArch') {
-          m.emissive.setHex(isNight ? 0x164e63 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.42 : 0;
+          m.emissive.setHex(isNight ? 0x0d9488 : 0x000000);
+          m.emissiveIntensity = isNight ? 0.76 : 0;
         } else if (mn === 'HanRiverWater') {
           m.roughness = 0.14;
           m.metalness = 0.34;
@@ -1988,7 +2112,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           m.polygonOffsetUnits = -2;
         } else if (mn === 'Granite' || mn === 'GraniteLight' || mn === 'GraniteWarm' || mn === 'GateStone' || mn === 'GateFortress') {
           m.emissive.setHex(isNight ? 0x423320 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.34 : 0;
+          m.emissiveIntensity = isNight ? 0.38 : 0;
         } else if (mn === 'GateDancheongRed') {
           m.emissive.setHex(isNight ? 0x4f110d : 0x000000);
           m.emissiveIntensity = isNight ? 0.40 : 0;
@@ -1997,10 +2121,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           m.emissiveIntensity = isNight ? 0.48 : 0;
         } else if (mn === 'GateGold' || mn === 'RoyalGold') {
           m.emissive.setHex(isNight ? 0xf59e0b : 0x000000);
-          m.emissiveIntensity = isNight ? 0.72 : 0.08;
+          m.emissiveIntensity = isNight ? 0.82 : 0.08;
         } else if (mn === 'DDPAluminum') {
-          m.emissive.setHex(isNight ? 0x475569 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.22 : 0;
+          m.emissive.setHex(isNight ? 0x64748b : 0x000000);
+          m.emissiveIntensity = isNight ? 0.38 : 0;
         } else if (mn === 'CathedralBrick') {
           m.emissive.setHex(isNight ? 0x2e1712 : 0x000000);
           m.emissiveIntensity = isNight ? 0.28 : 0;
@@ -2011,25 +2135,28 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           m.emissiveIntensity = isNight ? 0.42 : 0;
         } else if (mn === 'BridgeLampGlow') {
           m.emissive.setHex(isNight ? 0xfde68a : 0x000000);
-          m.emissiveIntensity = isNight ? 2.4 : 0;
+          m.emissiveIntensity = isNight ? 3.0 : 0;
         } else if (mn === 'BridgeRedArch') {
-          m.emissive.setHex(isNight ? 0x991b1b : 0x000000);
-          m.emissiveIntensity = isNight ? 0.55 : 0;
+          m.emissive.setHex(isNight ? 0xdc2626 : 0x000000);
+          m.emissiveIntensity = isNight ? 0.85 : 0;
         } else if (mn === 'BridgeCyanSteel') {
-          m.emissive.setHex(isNight ? 0x0e7490 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.58 : 0;
+          m.emissive.setHex(isNight ? 0x06b6d4 : 0x000000);
+          m.emissiveIntensity = isNight ? 0.88 : 0;
         } else if (mn === 'BridgeWhitePylon') {
-          m.emissive.setHex(isNight ? 0x475569 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.35 : 0;
+          m.emissive.setHex(isNight ? 0x94a3b8 : 0x000000);
+          m.emissiveIntensity = isNight ? 0.52 : 0;
+        } else if (mn === 'BridgeSilverSteel' || mn === 'BridgeDarkSteel') {
+          m.emissive.setHex(isNight ? 0x334155 : 0x000000);
+          m.emissiveIntensity = isNight ? 0.36 : 0;
         } else if (mn === 'BridgeGoldCap') {
-          m.emissive.setHex(isNight ? 0xf59e0b : 0x000000);
-          m.emissiveIntensity = isNight ? 0.85 : 0.08;
+          m.emissive.setHex(isNight ? 0xfbbf24 : 0x000000);
+          m.emissiveIntensity = isNight ? 1.15 : 0.12;
         } else if (mn === 'RainbowCyanGlow') {
-          m.emissive.setHex(isNight ? 0x06b6d4 : 0x22d3ee);
-          m.emissiveIntensity = isNight ? 1.8 : 0.35;
+          m.emissive.setHex(isNight ? 0x22d3ee : 0x22d3ee);
+          m.emissiveIntensity = isNight ? 2.4 : 0.35;
         } else if (mn === 'RainbowPinkGlow') {
-          m.emissive.setHex(isNight ? 0xec4899 : 0xf472b6);
-          m.emissiveIntensity = isNight ? 1.7 : 0.30;
+          m.emissive.setHex(isNight ? 0xf472b6 : 0xf472b6);
+          m.emissiveIntensity = isNight ? 2.3 : 0.30;
         } else if (mn === 'SeoulMountainForestMat') {
           m.emissive.setHex(isNight ? 0x071409 : 0x000000);
           m.emissiveIntensity = isNight ? 0.25 : 0;
@@ -2130,7 +2257,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=157`,
+      `./src/assets/models/${id}.glb?v=165`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -2171,7 +2298,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           populateMountainForest(model, 3600);
           seoulTraffic = buildSeoulStreetlightsAndTraffic(model);
           updateSeoulChunkStreaming(true);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=157', (bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=165', (bGltf) => {
             if (!active || seq !== loadSeq) return;
             const bModel = bGltf.scene;
             bModel.scale.copy(model.scale);
@@ -2185,7 +2312,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             landmarkGroup.add(bModel);
             applyTimeLightingToLandmark(currentTimeMode);
           });
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=157', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=165', (wGltf) => {
             if (!active || seq !== loadSeq) return;
             const wModel = wGltf.scene;
             wModel.scale.copy(model.scale);
@@ -2208,7 +2335,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=157`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=165`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -2338,7 +2465,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=157`,
+        `./src/assets/models/${chunk.id}.glb?v=165`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;
@@ -2443,7 +2570,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const seq = ++loadSeq;
 
     const gType = landmark.ground || 'city';
-    const isOceanArena = landmark.id === 'kr-busan-haeundae' || landmark.id === 'kr-jeju-seongsan' || landmark.id === 'kr-gangneung-gyeongpo';
+    const isOceanArena = landmark.id === 'kr-busan-haeundae' || landmark.id === 'kr-jeju-seongsan' || landmark.id === 'kr-gangneung-gyeongpo' || landmark.id === 'kr-pohang-yeongildae';
     waterMesh.visible = false;
     groundMesh.material.color.setHex(
       isOceanArena ? 0x0c4a6e : gType === 'desert' ? 0xd97706 : gType === 'garden' ? 0x15803d : gType === 'mountain' ? 0x166534 : 0x334155

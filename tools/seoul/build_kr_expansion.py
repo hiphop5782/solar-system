@@ -2,6 +2,7 @@ import json
 import math
 import os
 import sys
+import numpy as np
 import bpy
 import bmesh
 
@@ -62,6 +63,132 @@ def bm_add_sphere(bm, cx, cy, cz, rx, ry, rz, u_segs=12, v_segs=8, mat_idx=0, sm
             f.material_index = mat_idx
             if smooth:
                 f.smooth = True
+
+
+def _pt_in_poly_vec(gx, gy, poly):
+    """Vectorized point-in-polygon over (ny, nx) grid arrays gx, gy."""
+    inside = np.zeros(gx.shape, dtype=bool)
+    n = len(poly)
+    for i in range(n):
+        x1, y1 = poly[i]
+        x2, y2 = poly[(i + 1) % n]
+        cond = (y1 > gy) != (y2 > gy)
+        denom = (y2 - y1) if abs(y2 - y1) > 1e-12 else 1e-12
+        x_int = (x2 - x1) * (gy - y1) / denom + x1
+        inside ^= cond & (gx < x_int)
+    return inside
+
+
+def build_smooth_water_mesh(key, x_min, x_max, y_min, y_max, water_z, water_polys, river_segs, coast_poly, mat_sea):
+    """Build smooth contour water surface via 193x193 blurred field + Marching Squares; returns smoothed field for beach tapering."""
+    rw = 193
+    xs = np.linspace(x_min, x_max, rw, dtype=np.float32)
+    ys = np.linspace(y_min, y_max, rw, dtype=np.float32)
+    gx, gy = np.meshgrid(xs, ys)
+    mask = np.zeros((rw, rw), dtype=np.float32)
+
+    if coast_poly is not None:
+        mask[_pt_in_poly_vec(gx, gy, coast_poly)] = 1.0
+    for poly in water_polys:
+        mask[_pt_in_poly_vec(gx, gy, poly)] = 1.0
+    for x1, y1, x2, y2, hw in river_segs:
+        dx, dy = x2 - x1, y2 - y1
+        ln2 = dx * dx + dy * dy
+        if ln2 < 1e-6:
+            d2 = (gx - x1) ** 2 + (gy - y1) ** 2
+        else:
+            t = np.clip(((gx - x1) * dx + (gy - y1) * dy) / ln2, 0.0, 1.0)
+            qx, qy = x1 + t * dx, y1 + t * dy
+            d2 = (gx - qx) ** 2 + (gy - qy) ** 2
+        mask[d2 <= hw * hw] = 1.0
+
+    # Two gentle separable blur passes create a smooth signed transition across shorelines
+    k = np.array([0.20, 0.60, 0.20], dtype=np.float32)
+    blurred = mask
+    for _ in range(2):
+        blurred = np.apply_along_axis(lambda m: np.convolve(np.pad(m, 1, mode="edge"), k, mode="valid"), 0, blurred)
+        blurred = np.apply_along_axis(lambda m: np.convolve(np.pad(m, 1, mode="edge"), k, mode="valid"), 1, blurred)
+    field = np.where(mask > 0.5, np.maximum(blurred, 0.62), blurred)
+    # Place water boundary slightly shoreward (T=0.26) so gently sloping terrain slices a silky beach contour
+    T = 0.26
+
+    bm = bmesh.new()
+    grid_verts = {}
+    edge_verts = {}
+
+    def get_gv(j, i):
+        v = grid_verts.get((j, i))
+        if v is None:
+            v = bm.verts.new((float(xs[i]), float(ys[j]), water_z))
+            grid_verts[(j, i)] = v
+        return v
+
+    def get_ev(pA, pB):
+        ek = (pA, pB) if pA < pB else (pB, pA)
+        v = edge_verts.get(ek)
+        if v is None:
+            vA = float(field[pA[0], pA[1]])
+            vB = float(field[pB[0], pB[1]])
+            denom = vB - vA
+            t = 0.5 if abs(denom) < 1e-6 else max(0.02, min(0.98, (T - vA) / denom))
+            x = float(xs[pA[1]] + (xs[pB[1]] - xs[pA[1]]) * t)
+            y = float(ys[pA[0]] + (ys[pB[0]] - ys[pA[0]]) * t)
+            v = bm.verts.new((x, y, water_z))
+            edge_verts[ek] = v
+        return v
+
+    for j in range(rw - 1):
+        for i in range(rw - 1):
+            pts = [(j, i), (j, i + 1), (j + 1, i + 1), (j + 1, i)]
+            vals = [float(field[p[0], p[1]]) for p in pts]
+            ins = [v >= T for v in vals]
+            if not any(ins):
+                continue
+            if all(ins):
+                try:
+                    bm.faces.new([get_gv(p[0], p[1]) for p in pts])
+                except ValueError:
+                    pass
+                continue
+            if ins == [True, False, True, False] or ins == [False, True, False, True]:
+                if 0.25 * sum(vals) < T:
+                    if ins[0]:
+                        tri1 = [get_ev(pts[3], pts[0]), get_gv(*pts[0]), get_ev(pts[0], pts[1])]
+                        tri2 = [get_ev(pts[1], pts[2]), get_gv(*pts[2]), get_ev(pts[2], pts[3])]
+                    else:
+                        tri1 = [get_ev(pts[0], pts[1]), get_gv(*pts[1]), get_ev(pts[1], pts[2])]
+                        tri2 = [get_ev(pts[2], pts[3]), get_gv(*pts[3]), get_ev(pts[3], pts[0])]
+                    for tri in (tri1, tri2):
+                        try:
+                            bm.faces.new(tri)
+                        except ValueError:
+                            pass
+                    continue
+            ring = []
+            for idx in range(4):
+                pA, inA = pts[idx], ins[idx]
+                pB, inB = pts[(idx + 1) % 4], ins[(idx + 1) % 4]
+                if inA:
+                    ring.append(get_gv(pA[0], pA[1]))
+                if inA != inB:
+                    ring.append(get_ev(pA, pB))
+            if len(ring) >= 3:
+                try:
+                    bm.faces.new(ring)
+                except ValueError:
+                    pass
+
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    for f in bm.faces:
+        if f.normal.z < 0:
+            f.normal_flip()
+    riv_mesh = bpy.data.meshes.new(key + "_WaterMesh")
+    bm.to_mesh(riv_mesh)
+    bm.free()
+    riv_obj = bpy.data.objects.new(f"{key}_Water", riv_mesh)
+    riv_obj.data.materials.append(mat_sea)
+    bpy.context.collection.objects.link(riv_obj)
+    return field, xs, ys
 
 
 def build_kr_city(key, glb_name, x_min=-1060.0, x_max=1060.0, y_min=-1060.0, y_max=1060.0):
@@ -185,7 +312,27 @@ def build_kr_city(key, glb_name, x_min=-1060.0, x_max=1060.0, y_min=-1060.0, y_m
     veh_mats = create_vehicle_palette()
     rail_mats = create_rail_palette()
 
-    gx, gy = 64, 64
+    water_field = None
+    if has_water_mesh:
+        water_field, wf_xs, wf_ys = build_smooth_water_mesh(
+            key, x_min, x_max, y_min, y_max, water_z, water_polys, river_segs, east_sea_poly, mat_sea
+        )
+
+    def sample_wf(x, y):
+        if water_field is None:
+            return 0.0
+        nu, nv = water_field.shape[1], water_field.shape[0]
+        u = max(0.0, min(1.0, (x - x_min) / (x_max - x_min))) * (nu - 1)
+        v = max(0.0, min(1.0, (y - y_min) / (y_max - y_min))) * (nv - 1)
+        i0, j0 = min(nu - 2, int(u)), min(nv - 2, int(v))
+        fx, fy = u - i0, v - j0
+        return float(
+            (water_field[j0, i0] * (1 - fx) + water_field[j0, i0 + 1] * fx) * (1 - fy)
+            + (water_field[j0 + 1, i0] * (1 - fx) + water_field[j0 + 1, i0 + 1] * fx) * fy
+        )
+
+    # High-res 160x160 Terrain grid (~13.2m spacing) tapered smoothly into water without blocky cliff quads
+    gx, gy = 160, 160
     bm_ter = bmesh.new()
     col_layer = bm_ter.loops.layers.color.new("Col")
     vgrid = []
@@ -194,12 +341,15 @@ def build_kr_city(key, glb_name, x_min=-1060.0, x_max=1060.0, y_min=-1060.0, y_m
         row = []
         for i in range(gx):
             x = x_min + (x_max - x_min) * (i / (gx - 1))
-            if has_water_mesh and in_sea_or_water(x, y):
-                z = water_z - 2.6
+            land_z = sample_elev(x, y)
+            if has_water_mesh:
+                w = sample_wf(x, y)
+                s = max(0.0, min(1.0, (w - 0.30) / 0.38))
+                carve = s * s * (3.0 - 2.0 * s)
+                base_land = max(water_z + 0.50, land_z)
+                z = base_land * (1.0 - carve) + (water_z - 2.4) * carve
             else:
-                z = sample_elev(x, y)
-                if has_water_mesh:
-                    z = max(water_z + 0.6, z)
+                z = land_z
             row.append(bm_ter.verts.new((x, y, z)))
         vgrid.append(row)
     bm_ter.verts.ensure_lookup_table()
@@ -208,8 +358,9 @@ def build_kr_city(key, glb_name, x_min=-1060.0, x_max=1060.0, y_min=-1060.0, y_m
             v00, v10, v11, v01 = vgrid[j][i], vgrid[j][i + 1], vgrid[j + 1][i + 1], vgrid[j + 1][i]
             f = bm_ter.faces.new((v00, v10, v11, v01))
             avg_z = (v00.co.z + v10.co.z + v11.co.z + v01.co.z) * 0.25
+            max_z = max(v00.co.z, v10.co.z, v11.co.z, v01.co.z)
             n = 0.015 * math.sin(i * 1.7 + j * 2.3)
-            if has_water_mesh and avg_z < water_z + 0.1:
+            if has_water_mesh and max_z < water_z + 0.02:
                 vc = (0.04, 0.16, 0.28, 1.0)
             elif is_coastal and avg_z < 2.6:
                 vc = (0.78 + n, 0.70 + n, 0.54 + n, 1.0)
@@ -225,22 +376,6 @@ def build_kr_city(key, glb_name, x_min=-1060.0, x_max=1060.0, y_min=-1060.0, y_m
     ter_obj = bpy.data.objects.new(f"{key}_Terrain", ter_mesh)
     ter_obj.data.materials.append(mat_terrain)
     bpy.context.collection.objects.link(ter_obj)
-
-    if has_water_mesh:
-        bm_riv = bmesh.new()
-        rw = 56
-        rgrid = [[bm_riv.verts.new((x_min + (x_max - x_min) * (i / (rw - 1)), y_min + (y_max - y_min) * (j / (rw - 1)), water_z)) for i in range(rw)] for j in range(rw)]
-        for j in range(rw - 1):
-            for i in range(rw - 1):
-                v00, v10, v11, v01 = rgrid[j][i], rgrid[j][i + 1], rgrid[j + 1][i + 1], rgrid[j + 1][i]
-                if in_sea_or_water((v00.co.x + v10.co.x) * 0.5, (v00.co.y + v01.co.y) * 0.5):
-                    bm_riv.faces.new((v00, v10, v11, v01))
-        riv_mesh = bpy.data.meshes.new(key + "_WaterMesh")
-        bm_riv.to_mesh(riv_mesh)
-        bm_riv.free()
-        riv_obj = bpy.data.objects.new(f"{key}_Water", riv_mesh)
-        riv_obj.data.materials.append(mat_sea)
-        bpy.context.collection.objects.link(riv_obj)
 
     def in_chunk(x, y):
         return x_min <= x <= x_max and y_min <= y <= y_max
@@ -355,10 +490,14 @@ def build_kr_city(key, glb_name, x_min=-1060.0, x_max=1060.0, y_min=-1060.0, y_m
                 raw_h = float(str(tags.get("height", "0")).replace("m", "").strip())
             except ValueError:
                 raw_h = 0.0
-            h = max(5.5, min(320.0, raw_h if raw_h > 4.0 else (levels * 3.6 if levels > 0 else 14.0)))
-            if key == "kr_jeonju_hanok" and -350 <= cx <= 350 and -350 <= cy <= 350:
-                h = min(h, 8.5)
-                mat_i = 12 if ("한옥" in nm or levels <= 2) else pick_building_mat_index(tags, levels, h, b_count, nm)
+            h = max(4.2, min(320.0, raw_h if raw_h > 3.5 else (levels * 3.4 if levels > 0 else 14.0)))
+            if key == "kr_jeonju_hanok" and -460 <= cx <= 480 and -460 <= cy <= 460:
+                if levels <= 2 or "한옥" in nm or raw_h <= 8.0:
+                    h = min(h, 4.6)
+                    mat_i = 11  # CityBuildingHanok -> cream wall + timber beams + pitched dark Giwa roof (12)!
+                else:
+                    h = min(h, 11.0)
+                    mat_i = pick_building_mat_index(tags, levels, h, b_count, nm)
             else:
                 mat_i = pick_building_mat_index(tags, levels, h, b_count, nm)
             try:
@@ -369,7 +508,6 @@ def build_kr_city(key, glb_name, x_min=-1060.0, x_max=1060.0, y_min=-1060.0, y_m
 
     # Hero Regional Monuments
     if key == "kr_jeonju_hanok":
-        # Gyeonggijeon Shrine Gate + Pungnammun Fortress Gate + Courtyard Wall
         gz = safe_z(-140.0, 20.0)
         _bm_box(bm_hero, -140.0, 20.0, gz + 0.1, 110.0, 90.0, 0.4, 0)
         add_ornate_joseon_gate(bm_gate, -140.0, 20.0, gz + 0.5, w=32.0, d=16.0, h_base=2.5, yaw=0.0, is_dongdaemun=False, vertical_plaque=False, wing_walls=False)
@@ -379,7 +517,6 @@ def build_kr_city(key, glb_name, x_min=-1060.0, x_max=1060.0, y_min=-1060.0, y_m
             add_tree(float(tx), float(ty), sc=1.2)
 
     elif key == "kr_daegu_83tower":
-        # Daegu 83 Tower (202m Octagonal Needle + Flared Observation Pod + Glowing Rings + Spire)
         dz = safe_z(0.0, 0.0)
         bm_add_cyl(bm_hero, 0.0, 0.0, dz, 24.0, 20.0, 12.0, segs=8, mat_idx=0)
         bm_add_cyl(bm_hero, 0.0, 0.0, dz + 12.0, 10.5, 5.2, 122.0, segs=8, mat_idx=2)
@@ -391,7 +528,6 @@ def build_kr_city(key, glb_name, x_min=-1060.0, x_max=1060.0, y_min=-1060.0, y_m
             add_tree(float(tx), float(ty), sc=1.35)
 
     elif key == "kr_gangneung_gyeongpo":
-        # Gyeongpodae Traditional Joseon Lakeside Pavilion + Coastal Pine Grove
         gpz = safe_z(-420.0, -280.0)
         _bm_box(bm_hero, -420.0, -280.0, gpz + 0.1, 70.0, 50.0, 0.6, 0)
         add_ornate_joseon_gate(bm_gate, -420.0, -280.0, gpz + 0.8, w=28.0, d=14.0, h_base=1.8, yaw=0.45, is_dongdaemun=False, vertical_plaque=False, wing_walls=False)
@@ -399,7 +535,6 @@ def build_kr_city(key, glb_name, x_min=-1060.0, x_max=1060.0, y_min=-1060.0, y_m
             add_tree(float(tx), float(ty), sc=1.4)
 
     elif key == "kr_gwangju_acc":
-        # Asia Culture Center Glass Sky-Canopy Pavilions + 5.18 Democracy Plaza Fountain & Clocktower
         az = safe_z(0.0, 0.0)
         _bm_box(bm_hero, 0.0, 0.0, az + 0.1, 180.0, 130.0, 0.5, 0)
         _bm_box(bm_hero, 0.0, 0.0, az + 0.6, 95.0, 65.0, 0.5, 8)
@@ -459,10 +594,11 @@ def build_kr_city(key, glb_name, x_min=-1060.0, x_max=1060.0, y_min=-1060.0, y_m
     print(f"EXPORTED KR {key} -> bldgs:{b_count} file:{out_path} size:{os.path.getsize(out_path)/1048576:.2f} MB", flush=True)
 
 
-for kr_key, out_f in [
-    ("kr_jeonju_hanok", "kr-jeonju-hanok.glb"),
-    ("kr_daegu_83tower", "kr-daegu-83tower.glb"),
-    ("kr_gangneung_gyeongpo", "kr-gangneung-gyeongpo.glb"),
-    ("kr_gwangju_acc", "kr-gwangju-acc.glb"),
-]:
-    build_kr_city(kr_key, out_f)
+if __name__ == "__main__":
+    for kr_key, out_f in [
+        ("kr_jeonju_hanok", "kr-jeonju-hanok.glb"),
+        ("kr_daegu_83tower", "kr-daegu-83tower.glb"),
+        ("kr_gangneung_gyeongpo", "kr-gangneung-gyeongpo.glb"),
+        ("kr_gwangju_acc", "kr-gwangju-acc.glb"),
+    ]:
+        build_kr_city(kr_key, out_f)
