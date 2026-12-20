@@ -1685,8 +1685,9 @@ body:-webkit-full-screen {
   box-shadow: 0 0 10px rgba(253, 224, 71, 0.7);
 }
 
-/* 바닷속: 🙈 메뉴 숨기기 */
-body.ocean-ui-hidden .hud-top,
+/* 바닷속: 🙈 메뉴 숨기기 — 오른쪽 위 ⛶·👀 두 아이콘(.ocean-keep)만 제자리에 남음 */
+body.ocean-ui-hidden .hud-top > :not(.hud-top-actions),
+body.ocean-ui-hidden .hud-top-actions > :not(.ocean-keep),
 body.ocean-ui-hidden .planet-dock,
 body.ocean-ui-hidden .ocean-readout,
 body.ocean-ui-hidden .ocean-bottom {
@@ -1695,8 +1696,20 @@ body.ocean-ui-hidden .ocean-bottom {
   transition: opacity 0.6s ease;
 }
 /* 숨긴 메뉴 안의 버튼이 투명한 채로 눌리지 않게 */
-body.ocean-ui-hidden :is(.hud-top, .planet-dock, .ocean-readout, .ocean-bottom) * {
+body.ocean-ui-hidden :is(.hud-top > :not(.hud-top-actions), .hud-top-actions > :not(.ocean-keep), .planet-dock, .ocean-readout, .ocean-bottom) * {
   pointer-events: none !important;
+}
+/* 숨겼을 때 남는 아이콘은 반투명하게, 손을 대면 또렷하게 */
+body.ocean-ui-hidden .ocean-keep {
+  opacity: 0.6;
+  transition: opacity 0.2s ease;
+}
+body.ocean-ui-hidden .ocean-keep:hover,
+body.ocean-ui-hidden .ocean-keep:focus-visible {
+  opacity: 1;
+}
+body.ocean-diving .ocean-icon.ocean-fs-unsupported {
+  display: none;
 }
 .hud-top,
 .ocean-readout,
@@ -1724,33 +1737,219 @@ body.ocean-ui-hidden :is(.hud-top, .planet-dock, .ocean-readout, .ocean-bottom) 
 .ocean-caption.show {
   opacity: 1;
 }
-/* 메뉴를 숨겼을 때만 오른쪽 위에 뜨는 다시 보이기 버튼 */
-.ocean-show-btn {
+/* 🪪 바다 친구 정보 카드 (발견하거나 따라갈 때 오른쪽에서 미끄러져 나옴) */
+.ocean-fact {
   position: absolute;
-  top: 14px;
-  right: 16px;
-  z-index: 45;
-  pointer-events: auto;
-  padding: 8px 14px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(6, 30, 48, 0.45);
-  color: #f0fbff;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-  opacity: 0.75;
-  backdrop-filter: blur(6px);
-  transition: opacity 0.2s ease, background 0.2s ease;
+  right: 18px;
+  top: 50%;
+  z-index: 40;
+  width: min(290px, 42vw);
+  max-height: calc(100vh - 140px);
+  overflow: auto;
+  padding: 14px 16px 14px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(8, 46, 70, 0.82), rgba(4, 24, 40, 0.86));
+  border: 1px solid rgba(143, 227, 255, 0.3);
+  box-shadow: 0 12px 32px rgba(0, 10, 20, 0.4);
+  backdrop-filter: blur(8px);
+  color: #eafaff;
+  font-size: 13px;
+  line-height: 1.45;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(30px, -55%);
+  transition: opacity 0.5s ease, transform 0.5s ease;
 }
-.ocean-show-btn:hover,
-.ocean-show-btn:focus-visible {
+.ocean-fact.show {
   opacity: 1;
-  background: rgba(6, 30, 48, 0.7);
+  transform: translate(0, -55%);
+  pointer-events: auto;
 }
-.ocean-show-btn[hidden] {
+.ocean-fact-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: #cfefff;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ocean-fact-close:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+.ocean-fact-new {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(255, 214, 102, 0.2);
+  color: #ffe08a;
+  font-size: 12px;
+  font-weight: 700;
+}
+.ocean-fact-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding-right: 24px;
+}
+.ocean-fact-emoji {
+  font-size: 34px;
+  line-height: 1;
+}
+.ocean-fact-head strong {
+  display: block;
+  font-size: 18px;
+  color: #fff;
+}
+.ocean-fact-head em {
+  display: block;
+  color: #9fd6ea;
+  font-size: 12px;
+}
+.ocean-fact-status {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--c);
+  color: var(--c);
+  font-size: 12px;
+  font-weight: 700;
+}
+.ocean-fact-size {
+  margin: 10px 0 6px;
+  padding: 6px 8px 6px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.ocean-fact-size span {
+  display: block;
+  color: #bfe6f5;
+  font-size: 12px;
+  text-align: center;
+}
+.ocean-fact-rows {
+  margin: 0;
+}
+.ocean-fact-rows div {
+  display: flex;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.ocean-fact-rows dt {
+  flex: 0 0 76px;
+  color: #9fd6ea;
+}
+.ocean-fact-rows dd {
+  margin: 0;
+}
+.ocean-fact-fun {
+  margin: 8px 0 0;
+  color: #f2fbff;
+}
+.ocean-fact-fun b {
+  color: #ffe08a;
+}
+@media (max-width: 700px) {
+  /* 폰: 왼쪽 위 정보창 아래에 가로로 길게, 크기 그림과 표는 빼고 짧게 */
+  .ocean-fact {
+    top: 196px;
+    right: 10px;
+    width: auto;
+    left: 10px;
+    padding: 10px 12px;
+    font-size: 12px;
+    transform: translate(30px, 0);
+  }
+  .ocean-fact.show {
+    transform: none;
+  }
+  .ocean-fact-rows,
+  .ocean-fact-size svg {
+    display: none;
+  }
+  .ocean-fact-size {
+    margin: 6px 0 2px;
+    padding: 4px 8px;
+  }
+  body.ocean-ui-hidden .ocean-fact {
+    top: 64px;
+  }
+  .ocean-fact-emoji {
+    font-size: 26px;
+  }
+  .ocean-fact-head strong {
+    font-size: 15px;
+  }
+}
+/* 📺 전시 모드: 바다를 옮길 때 어두워지는 막, 크게 뜨는 바다 이름, 큰 자막 */
+.ocean-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  background: #03202f;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1.3s ease;
+}
+.ocean-fade.on {
+  opacity: 1;
+}
+.ocean-show-title {
+  position: absolute;
+  left: 50%;
+  top: 22%;
+  z-index: 61;
+  transform: translate(-50%, 10px);
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 2px 18px rgba(0, 20, 40, 0.7);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1.2s ease, transform 1.2s ease;
+}
+.ocean-show-title.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.ocean-show-title strong {
+  display: block;
+  font-size: clamp(28px, 5vw, 56px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.ocean-show-title span {
+  display: block;
+  margin-top: 6px;
+  font-size: clamp(15px, 2vw, 22px);
+  color: #d9f4ff;
+}
+body.ocean-show .ocean-caption {
+  bottom: 46px;
+  max-width: min(90vw, 860px);
+  padding: 12px 28px;
+  font-size: clamp(17px, 2.2vw, 26px);
+}
+body.ocean-show .ocean-fact {
+  width: min(360px, 40vw);
+  font-size: 15px;
+}
+body.ocean-show .ocean-fact-rows dt {
+  flex-basis: 96px;
+}
+body.ocean-show .ocean-fact-close {
   display: none;
+}
+body.ocean-show.ocean-ui-hidden #ocean-hud,
+body.ocean-show.ocean-ui-hidden canvas {
+  cursor: none;
 }
 
 /* 바닷속: 제목은 숨기고, 오른쪽 위 버튼은 작은 아이콘으로 */
@@ -1817,10 +2016,14 @@ body.ocean-diving .ocean-close {
   color: var(--accent);
   font-weight: 700;
 }
+.ocean-actions .globe-city-btn[hidden] {
+  display: none;
+}
 .ocean-actions .globe-city-btn {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   justify-content: center;
   text-align: center;
+  white-space: nowrap; /* 버튼이 4개라 좁으면 글자를 쪼개지 말고 줄을 바꿈 */
 }
 @media (max-width: 480px) {
   .ocean-actions .globe-city-btn {
@@ -1828,4 +2031,111 @@ body.ocean-diving .ocean-close {
     padding: 7px 4px;
     white-space: nowrap;
   }
+}
+
+/* 바닷속 위쪽 아이콘이 많아져서 좁은 폰에서는 조금 작게 */
+@media (max-width: 420px) {
+  body.ocean-diving .hud-top .hud-top-actions {
+    gap: 3px;
+  }
+  body.ocean-diving .hud-top .hud-top-actions .mobile-menu-btn {
+    width: 34px;
+    min-width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+  body.ocean-diving .ocean-close {
+    margin-left: 3px;
+  }
+}
+
+/* 📺 TV 리모컨: 방향키로 고른 버튼을 멀리서도 보이게 */
+body.tv-remote .remote-focus {
+  outline: 3px solid #ffd166 !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px rgba(255, 209, 102, 0.28), 0 0 18px rgba(255, 209, 102, 0.55) !important;
+  transform: scale(1.06);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  z-index: 1;
+}
+body.tv-remote.ocean-ui-hidden .remote-focus {
+  outline: none !important;
+  box-shadow: none !important;
+  transform: none;
+}
+
+/* 📺 TV 메뉴: 리모컨 ▲▼ 로 고르는 큰 버튼 (tv-remote.js) */
+.tv-menu {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(2, 10, 20, 0.55);
+  backdrop-filter: blur(3px);
+}
+.tv-menu[hidden] {
+  display: none;
+}
+.tv-menu-box {
+  width: min(620px, 92vw);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 26px 28px 18px;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(8, 28, 46, 0.94);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  color: #f0fbff;
+}
+.tv-menu-title {
+  margin: 0;
+  font-size: clamp(22px, 2.6vw, 34px);
+  font-weight: 800;
+}
+.tv-menu-items {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding: 4px;
+}
+.tv-menu-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 14px 20px;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+.tv-menu-label {
+  font-size: clamp(20px, 2.2vw, 30px);
+  font-weight: 700;
+}
+.tv-menu-sub {
+  font-size: clamp(14px, 1.4vw, 19px);
+  opacity: 0.75;
+}
+.tv-menu-item.on,
+.tv-menu-item:hover {
+  border-color: #ffd166;
+  background: rgba(255, 209, 102, 0.18);
+  box-shadow: 0 0 22px rgba(255, 209, 102, 0.35);
+}
+.tv-menu-hint {
+  margin: 0;
+  text-align: center;
+  font-size: clamp(13px, 1.3vw, 18px);
+  opacity: 0.7;
 }

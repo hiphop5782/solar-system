@@ -26,6 +26,13 @@ os.makedirs(TEX_TMP, exist_ok=True)
 
 RNG = np.random.default_rng(7)
 
+# 질감은 WebP(투명 지느러미 포함), 메시는 Draco 로 압축 (앱은 DRACOLoader 로 풂)
+EXPORT_OPTS = dict(
+    export_image_format='WEBP', export_image_quality=86,
+    export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=6,
+    export_draco_position_quantization=14, export_draco_normal_quantization=10, export_draco_texcoord_quantization=12,
+)
+
 
 def hexrgb(h):
     h = h.lstrip('#')
@@ -591,7 +598,7 @@ SPECIES.update({
                     dorsal=[(0.62, 0), (0.7, 0.55), (0.8, 0.52), (0.86, 0)], anal=[(0.62, 0), (0.7, 0.5), (0.8, 0.48), (0.86, 0)],
                     tail=[(0, -0.36), (0.05, -0.38), (0.08, -0.25), (0.1, -0.1), (0.1, 0.1), (0.08, 0.25), (0.05, 0.38), (0, 0.36)],
                     tailk=1.0, pect=(0.32, 0.12, 0.4), body=sunfish_body, fin=fin_simple('#8f99a3', '#c9d0d6', 0.9),
-                    tex=1024, iris='#1a1f24', rough=0.7),
+                    tex=1024, iris='#1a1f24', rough=0.7, stiff=True),
 })
 
 
@@ -717,7 +724,131 @@ def fin_object(name, pts3d, slot, thickness, cuts=2):
     return obj
 
 
+def resample(P, n, smooth_=True):
+    """점들을 지나는 매끈한 곡선(Catmull-Rom)을 길이 기준으로 n 개로 다시 나눔."""
+    P = np.asarray(P, dtype=np.float64)
+    if smooth_ and len(P) >= 3:
+        ext = np.vstack([P[0] * 2 - P[1], P, P[-1] * 2 - P[-2]])
+        dense = []
+        for i in range(1, len(ext) - 2):
+            p0, p1, p2, p3 = ext[i - 1], ext[i], ext[i + 1], ext[i + 2]
+            for t in np.linspace(0, 1, 16, endpoint=False):
+                t2, t3 = t * t, t * t * t
+                dense.append(0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3))
+        dense.append(P[-1])
+        P = np.array(dense)
+    seg = np.linalg.norm(np.diff(P, axis=0), axis=1)
+    acc = np.concatenate([[0], np.cumsum(seg)])
+    target = np.linspace(0, acc[-1], n)
+    return np.stack([np.interp(target, acc, P[:, d]) for d in range(3)], axis=1)
+
+
+def fin_sheet(name, pts3d, slot, sp, root_fix=None, pleat=1.0, curl=0.0, fan=0.5, smooth_=True):
+    """한 장짜리 얇은 지느러미막: 뿌리(첫 점~마지막 점)에서 가장자리로 지느러미살이 뻗고,
+    살 사이가 살짝 접혀(주름) 빛을 받음. UV 는 2x2 아틀라스의 slot 칸 (U 살 순서, V 뿌리 0 → 끝 1)."""
+    cuts = sp.get('cuts', 2)
+    ns, nt = (12, 2) if cuts == 0 else (24, 4) if cuts == 1 else (44, 7)
+    P = np.asarray(pts3d, dtype=np.float64)
+    a, b = P[0], P[-1]
+    E = resample(P, ns, smooth_)
+    rootv = b - a
+    rl = np.linalg.norm(rootv) + 1e-9
+    proj = np.clip(((E - a) @ rootv) / rl / rl, 0, 1)
+    proj = np.maximum.accumulate(proj)
+    sarc = np.linspace(0, 1, ns)
+    rs = proj * (1 - fan) + sarc * fan
+    R = a[None, :] + rs[:, None] * rootv[None, :]
+    if root_fix is not None:
+        R = np.array([root_fix(r) for r in R])
+    # 지느러미 면의 법선 (점들에 맞는 평면)
+    c = P - P.mean(axis=0)
+    nrm = np.linalg.svd(c)[2][-1]
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new('UVMap')
+    grid = []
+    for i in range(ns):
+        ray = E[i] - R[i]
+        ln = np.linalg.norm(ray)
+        row = []
+        for j in range(nt + 1):
+            t = j / nt
+            p = R[i] + ray * t
+            # 살 사이 주름(살마다 한 번 접힘) + 끝으로 갈수록 살짝 휨
+            p = p + nrm * (math.sin(i / (ns - 1) * math.pi * (ns - 1) / 2) * 0.035 * pleat * ln * t ** 0.8
+                           + curl * ln * t * t * 0.12)
+            row.append(bm.verts.new(p))
+        grid.append(row)
+    ox, oy = (slot % 2) * 0.5, (slot // 2) * 0.5
+    for i in range(ns - 1):
+        for j in range(nt):
+            vs = [grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]]
+            try:
+                f = bm.faces.new(vs)
+            except ValueError:
+                continue
+            for loop, (ii, jj) in zip(f.loops, ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))):
+                loop[uv].uv = (ox + 0.02 + ii / (ns - 1) * 0.46, oy + 0.02 + jj / nt * 0.46)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-6)
+    bm.normal_update()
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    obj = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(obj)
+    return obj
+
+
 def build_fins(sp, name):
+    """지느러미: 상어는 빳빳하고 불투명, 나머지는 얇은 막 + 지느러미살."""
+    L = sp['len']
+    shark = bool(sp.get('shark'))
+    pl = 0.0 if shark or sp.get('stiff') else 1.0
+    fins = []
+
+    def k_of(y):
+        return min(1.0, max(0.0, (L / 2 - y) / (L * BODY_FRAC)))
+
+    def top_at(k, sign):
+        hu, hl, w, cz = profile(sp, k)
+        return cz + (hu * 0.86 if sign > 0 else -hl * 0.86)
+
+    for slot, key, sign in ((0, 'dorsal', 1), (1, 'anal', -1)):
+        pts = [(0.0, body_y(sp, k), top_at(k, sign) + sign * d * L) for k, d in sp[key]]
+        fix = (lambda sg: (lambda r: np.array([0.0, r[1], top_at(k_of(r[1]), sg)])))(sign)
+        fins.append(fin_sheet(f'{name}_{key}', pts, slot, sp, root_fix=fix, pleat=pl * (0.6 if key == 'anal' else 1),
+                              fan=0.15, smooth_=sp.get('finSmooth', True)))
+    root_y = body_y(sp, 1) + L * 0.02
+    tk = sp.get('tailk', 1.0 if shark else 1.35)
+    pts = [(0.0, root_y - dy * L * tk, dz * L * tk) for dy, dz in sp['tail']]
+    fins.append(fin_sheet(f'{name}_tail', pts, 2, sp, pleat=pl * 0.8, fan=1.0))
+    pk, plen, pspread = sp['pect']
+    if not shark:
+        plen *= 1.3  # 가슴지느러미가 너무 작아 안 보였음
+    hu, hl, w, cz = profile(sp, pk)
+    for s in (-1, 1):
+        y0 = body_y(sp, pk)
+        x0 = s * w * 0.88
+        z0 = cz - hl * 0.25
+        if shark:
+            pts = [(x0, y0 + plen * 0.15, z0), (x0 + s * plen * 0.9, y0 - plen * 0.45, z0 - plen * 0.25),
+                   (x0 + s * plen * 0.75, y0 - plen * 0.62, z0 - plen * 0.22), (x0, y0 - plen * 0.35, z0)]
+        else:
+            # 몸에 붙은 뿌리는 세로로 짧게, 끝은 뒤로 부채꼴
+            pts = [(x0, y0 + plen * 0.05, z0 + plen * 0.12), (x0 + s * plen * pspread * 0.55, y0 - plen * 0.45, z0 + plen * 0.05),
+                   (x0 + s * plen * pspread, y0 - plen * 0.85, z0 - plen * 0.08), (x0 + s * plen * pspread * 0.6, y0 - plen * 0.75, z0 - plen * 0.2),
+                   (x0, y0 - plen * 0.1, z0 - plen * 0.1)]
+        fins.append(fin_sheet(f'{name}_pect{s}', pts, 3, sp, pleat=pl * 0.7, curl=s * 0.0, fan=1.0))
+        kk = pk + 0.12
+        hu2, hl2, w2, cz2 = profile(sp, kk)
+        y1 = body_y(sp, kk)
+        pv = plen * 0.55
+        pts = [(s * w2 * 0.3, y1, cz2 - hl2 * 0.9), (s * (w2 * 0.3 + pv * 0.35), y1 - pv * 0.8, cz2 - hl2 * 0.9 - pv * 0.5),
+               (s * w2 * 0.3, y1 - pv * 0.6, cz2 - hl2 * 0.9)]
+        fins.append(fin_sheet(f'{name}_pelv{s}', pts, 3, sp, pleat=pl * 0.5, fan=1.0))
+    return fins
+
+
+def build_fins_old(sp, name):
     L, H = sp['len'], sp['H']
     fins = []
     th = max(0.0015, L * 0.006)
@@ -763,7 +894,7 @@ def build_eyes(sp, name, mat_white, mat_black):
     objs = []
     k = sp['eyeK']
     hu, hl, w, cz = profile(sp, k)
-    r = sp['H'] * sp['eye'] * 1.3
+    r = sp['H'] * sp['eye'] * 1.45
     y = body_y(sp, k)
     for s in (-1, 1):
         x = s * w * 0.78
@@ -774,7 +905,7 @@ def build_eyes(sp, name, mat_white, mat_black):
         e.scale = (0.55, 1, 1)
         e.data.materials.append(mat_white)
         objs.append(e)
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=max(6, seg - 4), ring_count=max(4, rings_ - 2), radius=r * 0.62, location=(x + s * r * 0.3, y + r * 0.05, z))
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=max(6, seg - 4), ring_count=max(4, rings_ - 2), radius=r * 0.56, location=(x + s * r * 0.34, y + r * 0.04, z))
         p = bpy.context.active_object
         p.scale = (0.5, 1, 1)
         p.data.materials.append(mat_black)
@@ -783,11 +914,15 @@ def build_eyes(sp, name, mat_white, mat_black):
 
 
 # ---------------------------------------------------------------- 질감·재질
-def save_image(name, arr):
+def save_image(name, arr, alpha=None, data=False):
     h, w, _ = arr.shape
-    img = bpy.data.images.new(name, w, h, alpha=False)
+    img = bpy.data.images.new(name, w, h, alpha=alpha is not None)
     rgba = np.ones((h, w, 4), np.float32)
     rgba[..., :3] = np.clip(arr, 0, 1)
+    if alpha is not None:
+        rgba[..., 3] = np.clip(alpha, 0, 1)
+    if data:
+        img.colorspace_settings.name = 'Non-Color'
     img.pixels.foreach_set(rgba.ravel())
     path = os.path.join(TEX_TMP, f'{name}.png')
     img.filepath_raw = path
@@ -807,16 +942,68 @@ def body_texture(sp, name):
     N = fbm(h, w, (6, 8), seed=hash(name) % 1000)
     col = sp['body'](U, K, up, side, N)
     # 비늘 결(아주 옅게) + 노이즈 얼룩 + 배 쪽 반사광
-    scales = (np.sin(K * n * 0.45 + np.sin(U * n * 0.3) * 1.2) * np.sin(U * n * 0.42)) * 0.035
-    col = col * (0.93 + 0.12 * N[..., None]) + scales[..., None]
+    col = col * (0.93 + 0.12 * N[..., None])
     col = mix(col, col * 1.12, smooth(-1, -0.6, up) * 0.4)
-    return save_image(f'{name}_body', col)
+    h_map = skin_height(sp, U, K, up, side)
+    if not sp.get('shark'):
+        kop = gill_k(sp, up)
+        # 아가미 뚜껑 가장자리(어두운 선 + 바로 앞 밝은 테), 입 선, 옆줄
+        col = mix(col, col * 0.7, smooth(0.008, 0.0, np.abs(K - kop)) * smooth(0.85, 0.6, np.abs(up)))
+        col = mix(col, col * 1.12, smooth(0.03, 0.0, kop - K) * (K < kop) * 0.5 * smooth(0.85, 0.6, np.abs(up)))
+        mouth = (K < 0.045) & (np.abs(up + 0.05) < 0.035) & (np.abs(side) > 0.6)
+        col = mix(col, col * 0.35, mouth * smooth(0.045, 0.02, K))
+        lat = (K > kop + 0.03) & (K < 0.92) & (np.abs(up - (0.42 - 0.3 * K)) < 0.012)
+        col = mix(col, col * 1.25 + 0.04, lat * 0.6)
+    # 몸 위쪽(등)은 진하게, 배는 밝게 — 물속 생물의 기본 그림자 색
+    col = col * (1 + 0.1 * smooth(-1, 1, -up))[..., None] * (1 - 0.12 * smooth(0.3, 1, up))[..., None]
+    nimg = None
+    if n >= 256:
+        nimg = save_image(f'{name}_nrm', height_to_normal(h_map, sp, n), data=True)
+    return save_image(f'{name}_body', col), nimg
+
+
+def gill_k(sp, up):
+    # 아가미 뚜껑 뒤 가장자리: 눈 뒤쪽, 가운데가 뒤로 볼록
+    return sp['eyeK'] + sp.get('gill', 0.075) + 0.075 * np.clip(1 - up * up, 0, 1) ** 0.7
+
+
+def skin_height(sp, U, K, up, side):
+    """비늘(겹친 물결 모양) 높이 지도. 상어는 비늘 대신 아주 고운 결."""
+    if sp.get('shark'):
+        return fbm(K.shape[0], K.shape[1], (24, 40), seed=5) * 0.25
+    nk = sp.get('scalesK', max(26, int(46 * min(1.0, sp['len'] / 0.4) ** 0.25)))
+    nu = sp.get('scalesU', int(nk * 1.15))
+    row = K * nk
+    fu = (U * nu + 0.5 * (np.floor(row) % 2)) % 1
+    h = (row - 0.32 * np.cos(np.pi * (2 * fu - 1))) % 1
+    h = smooth(0.0, 0.85, h) * smooth(1.0, 0.9, h)
+    kop = gill_k(sp, up)
+    body = smooth(kop - 0.005, kop + 0.03, K) * smooth(0.97, 0.9, K)
+    head = (K < kop) * (0.35 + 0.15 * smooth(kop - 0.04, kop, K))  # 아가미 뚜껑이 살짝 올라와 있음
+    return h * body * 0.6 + head + fbm(K.shape[0], K.shape[1], (10, 16), seed=9) * 0.12
+
+
+def height_to_normal(h, sp, n):
+    # 텍스처 한 칸의 실제 크기로 기울기를 구해 법선 지도로 (OpenGL +Y)
+    L = sp['len'] * BODY_FRAC
+    circ = math.pi * (sp['H'] * 2 + sp['W'] * 2) / 2
+    depth = sp.get('scaleDepth', 0.0035 if not sp.get('shark') else 0.002) * min(1.0, sp['len'] / 0.4) ** 0.5
+    du = (np.roll(h, -1, axis=1) - np.roll(h, 1, axis=1)) * depth / (2 * circ / n)
+    dv = (np.roll(h, -1, axis=0) - np.roll(h, 1, axis=0)) * depth / (2 * L / n)
+    dv[0] = dv[1]
+    dv[-1] = dv[-2]
+    nx, ny = -du, -dv
+    nz = np.ones_like(nx)
+    ln = np.sqrt(nx * nx + ny * ny + nz * nz)
+    return np.stack([nx / ln, ny / ln, nz / ln], axis=-1) * 0.5 + 0.5
 
 
 def fin_texture(sp, name):
-    n = 256
+    n = 512 if sp.get('cuts', 2) >= 2 else 256
     V, U = np.mgrid[0:n, 0:n].astype(np.float32)
     out = np.zeros((n, n, 3), np.float32)
+    alpha = np.ones((n, n), np.float32)
+    shark = bool(sp.get('shark') or sp.get('stiff'))  # 상어·개복치는 빳빳한 살 지느러미
     for slot in range(4):
         ox, oy = (slot % 2) * n // 2, (slot // 2) * n // 2
         uu = (U[oy:oy + n // 2, ox:ox + n // 2] - ox) / (n / 2)
@@ -826,12 +1013,21 @@ def fin_texture(sp, name):
         col = sp['fin'](slot, uu, vv)
         if col.ndim == 1:
             col = np.broadcast_to(col, uu.shape + (3,))
-        rays = (np.abs(np.sin(uu * np.pi * 16)) ** 6) * 0.18 * smooth(0.05, 0.3, vv)
-        out[oy:oy + n // 2, ox:ox + n // 2] = col * (1 - rays[..., None])
-    return save_image(f'{name}_fins', out)
+        if shark:
+            out[oy:oy + n // 2, ox:ox + n // 2] = col * (0.95 + 0.08 * smooth(0, 1, vv))[..., None]
+            continue
+        # 지느러미살: 살마다 한 줄, 살은 진하고 불투명, 살 사이 막은 밝고 비침
+        nr = 22 if slot == 2 else 14 if slot == 3 else 18
+        ray = np.abs(np.sin(uu * np.pi * nr)) ** 10
+        col = col * (1.0 + 0.16 * (1 - ray))[..., None] * (1 - 0.28 * ray * smooth(0.03, 0.25, vv))[..., None]
+        a = sp.get('finAlpha', 0.82) - 0.42 * smooth(0.35, 1.0, vv) + 0.3 * ray
+        a = a * smooth(1.0, 0.94, vv) + 0.05
+        out[oy:oy + n // 2, ox:ox + n // 2] = col
+        alpha[oy:oy + n // 2, ox:ox + n // 2] = np.clip(a, 0.12, 1.0)
+    return save_image(f'{name}_fins', out, None if shark else alpha)
 
 
-def make_material(name, img=None, color=None, rough=0.45, metal=0.0, spec=0.5):
+def make_material(name, img=None, color=None, rough=0.45, metal=0.0, spec=0.5, nrm=None, nrm_strength=1.0):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
@@ -844,6 +1040,16 @@ def make_material(name, img=None, color=None, rough=0.45, metal=0.0, spec=0.5):
         tex = nt.nodes.new('ShaderNodeTexImage')
         tex.image = img
         nt.links.new(tex.outputs['Color'], bsdf.inputs['Base Color'])
+        if img.alpha_mode != 'NONE' and img.depth == 32 and name.endswith('_fin'):
+            nt.links.new(tex.outputs['Alpha'], bsdf.inputs['Alpha'])
+            m.surface_render_method = 'BLENDED'
+    if nrm is not None:
+        nt_ = nt.nodes.new('ShaderNodeTexImage')
+        nt_.image = nrm
+        nm = nt.nodes.new('ShaderNodeNormalMap')
+        nm.inputs['Strength'].default_value = nrm_strength
+        nt.links.new(nt_.outputs['Color'], nm.inputs['Color'])
+        nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
     elif color is not None:
         bsdf.inputs['Base Color'].default_value = (*hexrgb(color), 1)
     return m
@@ -873,7 +1079,9 @@ def build(species_id, sp):
         apply_mods(body)
     for p in body.data.polygons:
         p.use_smooth = True
-    body.data.materials.append(make_material(f'{species_id}_skin', body_texture(sp, species_id), rough=sp.get('rough', 0.35 if not sp.get('shark') else 0.55), metal=sp.get('metal', 0.0), spec=0.6))
+    skin_img, nrm_img = body_texture(sp, species_id)
+    body.data.materials.append(make_material(f'{species_id}_skin', skin_img, rough=sp.get('rough', 0.32 if not sp.get('shark') else 0.5),
+                                             metal=sp.get('metal', 0.0), spec=0.65, nrm=nrm_img))
 
     fin_mat = make_material(f'{species_id}_fin', fin_texture(sp, species_id), rough=0.5, metal=sp.get('metal', 0.0) * 0.4)
     fins = build_fins(sp, species_id)
@@ -883,8 +1091,11 @@ def build(species_id, sp):
         for p in f.data.polygons:
             p.use_smooth = True
 
-    eye_w = make_material(f'{species_id}_iris', color=sp.get('iris', '#1b2433'), rough=0.15, spec=0.8)
-    eye_b = make_material(f'{species_id}_pupil', color='#030405', rough=0.05, spec=1.0)
+    # 홍채: 종 고유색에 금빛을 섞어 동공과 구분되게
+    iris = hexrgb(sp.get('iris', '#1b2433'))
+    iris = iris * 0.55 + hexrgb(sp.get('irisRing', '#d8c48c')) * 0.45
+    eye_w = make_material(f'{species_id}_iris', color='#%02x%02x%02x' % tuple(int(v * 255) for v in iris), rough=0.12, spec=0.9)
+    eye_b = make_material(f'{species_id}_pupil', color='#020203', rough=0.03, spec=1.0)
     eyes = build_eyes(sp, species_id, eye_w, eye_b)
     for e in eyes:
         bpy.context.view_layer.objects.active = e
@@ -944,8 +1155,7 @@ def build(species_id, sp):
         export_texcoords=True,
         export_normals=True,
         export_materials='EXPORT',
-        export_image_format='JPEG',
-        export_jpeg_quality=88,
+        **EXPORT_OPTS,
     )
     tris = sum(len(p.vertices) - 2 for p in body.data.polygons)
     print(f'[ocean-fish] {species_id}: {tris} tris, {os.path.getsize(path) // 1024} KB')

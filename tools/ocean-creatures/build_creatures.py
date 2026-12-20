@@ -353,7 +353,7 @@ def export(sid, parts):
     bpy.ops.export_scene.gltf(
         filepath=path, export_format='GLB', use_selection=True, export_apply=True, export_yup=True,
         export_texcoords=True, export_normals=True, export_materials='EXPORT',
-        export_image_format='JPEG', export_jpeg_quality=86,
+        **F.EXPORT_OPTS,
     )
     tris = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in parts)
     print(f'[ocean-creature] {sid}: {tris} tris, {os.path.getsize(path) // 1024} KB, nodes={[o.name for o in parts]}')
@@ -1207,6 +1207,108 @@ def build_seasquirt():
         finish(c, mt(f'squirt_siph{s}', col='#ee6a2a', rough=0.5))
         sip.append(c)
     export('seasquirt', [join([body, *knobs, *sip], 'body')])
+
+
+# ---------------------------------------------------------------- 바다이구아나 (갈라파고스)
+@species
+def build_marineiguana():
+    def skin(U, K, N):
+        up = up_of(U)
+        col = mix(C('#2a2a28'), C('#3b3a35'), N)
+        # 섬마다 다른 붉은빛·초록빛 얼룩 (번식기 수컷처럼 살짝)
+        blot = smooth(0.55, 0.8, N) * smooth(0.12, 0.3, K) * smooth(0.75, 0.5, K)
+        col = mix(col, C('#7a3a2c'), blot * 0.55 * smooth(-0.6, 0.2, up))
+        col = mix(col, C('#4f5a36'), smooth(0.35, 0.15, N) * 0.35)
+        # 머리 위에 하얗게 말라붙은 소금 (코로 소금을 내뿜어서)
+        col = mix(col, C('#d8d3c8'), smooth(0.13, 0.04, K) * smooth(0.1, 0.7, up) * (0.6 + 0.4 * N))
+        grain = (np.sin(U * 900) * np.sin(K * 700) > 0.6)[..., None] * 0.08
+        return col * (0.9 + 0.2 * N[..., None]) + grain
+    sk = mt('iguana_skin', tex('iguana_skin', skin, 1024, seed=61), rough=0.75)
+    dark = mt('iguana_dark', col='#1d1c1a', rough=0.7)
+    claw = mt('iguana_claw', col='#4a453c', rough=0.5)
+    L = 1.25
+    ks = [0, 0.03, 0.07, 0.12, 0.17, 0.22, 0.3, 0.4, 0.48, 0.55, 0.65, 0.75, 0.86, 1.0]
+    # 너비, 윗높이, 아랫높이: 뭉툭한 머리 → 굵은 몸 → 옆으로 납작한 긴 꼬리
+    sec = [(0.02, 0.02, 0.015), (0.045, 0.04, 0.03), (0.06, 0.055, 0.04), (0.065, 0.06, 0.045), (0.055, 0.05, 0.045), (0.08, 0.06, 0.055),
+           (0.11, 0.075, 0.07), (0.115, 0.08, 0.07), (0.09, 0.07, 0.06), (0.06, 0.07, 0.055), (0.04, 0.065, 0.05), (0.028, 0.055, 0.04),
+           (0.018, 0.04, 0.03), (0.006, 0.01, 0.008)]
+    path = [(0.02 * math.sin(k * 9) * (k > 0.45), 0.42 - k * L, 0.01 * (k < 0.2)) for k in ks]
+    body = loft('torso', path, sec, 26)
+    finish(body, sk, sub=1)
+    # 등의 가시 볏
+    crest = []
+    for i in range(26):
+        k = 0.1 + i * 0.026
+        y = 0.42 - k * L
+        hgt = 0.035 * (1 - abs(k - 0.32) * 1.6) + 0.012
+        hgt = max(0.01, hgt)
+        top = 0.06 + 0.02 * (k > 0.2) - 0.01 * max(0, k - 0.5) * 3
+        crest.append(cone(f'spike{i}', (0, y, top), (0, y - 0.01, top + hgt), 0.011, 0.0, 4))
+    for c in crest:
+        finish(c, dark, smooth_shade=False)
+    eyes = eye('eyeR', (0.045, 0.36, 0.035), 0.012, '#5a3a20', (1, 0.3, 0.3)) + eye('eyeL', (-0.045, 0.36, 0.035), 0.012, '#5a3a20', (-1, 0.3, 0.3))
+    nos = [sphere(f'nos{s}', (s * 0.015, 0.42, 0.02), (0.006, 0.005, 0.005), 8, 6) for s in (-1, 1)]
+    for n in nos:
+        finish(n, dark)
+    parts = [join([body, *crest, *eyes, *nos], 'body')]
+    # 다리 4개: 헤엄칠 땐 몸에 붙이고 꼬리로만 나아감
+    for s, nm in ((1, 'R'), (-1, 'L')):
+        for fy, tag in ((0.16, 'F'), (-0.12, 'B')):
+            hip = (s * 0.09, fy, -0.02)
+            leg = loft(f'leg{tag}{nm}', [hip, (s * 0.17, fy - 0.04, -0.05), (s * 0.22, fy - 0.1, -0.06)],
+                       [(0.03, 0.025, 0.025), (0.022, 0.02, 0.02), (0.016, 0.012, 0.012)], 10, ref_up=(0, 0, 1))
+            finish(leg, sk, sub=1)
+            claws = [cone(f'claw{tag}{nm}{j}', (s * 0.22, fy - 0.1, -0.06), (s * (0.24 + 0.012 * j), fy - 0.15 - 0.01 * abs(j - 2), -0.065), 0.006, 0.0, 4) for j in range(5)]
+            for c in claws:
+                finish(c, claw)
+            parts.append(pivot(join([leg, *claws], f'leg{tag}{nm}'), hip))
+    export('marineiguana', parts)
+
+
+# ---------------------------------------------------------------- 갈라파고스펭귄
+@species
+def build_penguin():
+    def feathers(U, K, N):
+        up = up_of(U)
+        black = C('#17191c')
+        white = C('#eef0f2')
+        col = mix(white, black, smooth(-0.35, -0.1, up))
+        # 머리는 검고, 눈 뒤에서 목까지 하얀 줄이 휘어 내려감
+        head = smooth(0.24, 0.2, K)
+        col = mix(col, black, head)
+        stripe_k = 0.13 + 0.1 * smooth(0.6, -0.9, up)
+        stripe = smooth(0.016, 0.006, np.abs(K - stripe_k)) * smooth(0.75, 0.4, up)
+        col = mix(col, white, stripe)
+        # 가슴을 가로지르는 검은 띠와 배의 검은 점
+        band = smooth(0.02, 0.008, np.abs(K - 0.31)) * smooth(-0.1, -0.4, up)
+        col = mix(col, black, band)
+        dots = (np.sin(U * 260 + N * 9) * np.sin(K * 210) > 0.93) * smooth(-0.2, -0.6, up) * (K > 0.36) * (K < 0.8)
+        col = mix(col, black, dots * 0.8)
+        return col * (0.94 + 0.1 * N[..., None])
+    fm = mt('penguin_feather', tex('penguin_feather', feathers, 1024, seed=62), rough=0.55, spec=0.4)
+    dark = mt('penguin_dark', col='#121314', rough=0.45)
+    beak_m = mt('penguin_beak', col='#1c1c1e', rough=0.35)
+    pink = mt('penguin_pink', col='#c9858a', rough=0.5)
+    L = 0.52
+    ks = [0, 0.05, 0.12, 0.2, 0.28, 0.4, 0.55, 0.7, 0.82, 0.92, 1.0]
+    sec = [(0.02, 0.02, 0.02), (0.04, 0.042, 0.038), (0.05, 0.052, 0.048), (0.052, 0.05, 0.05), (0.07, 0.065, 0.07), (0.095, 0.085, 0.095),
+           (0.1, 0.088, 0.1), (0.088, 0.075, 0.085), (0.06, 0.05, 0.055), (0.035, 0.028, 0.03), (0.008, 0.006, 0.006)]
+    path = [(0, 0.26 - k * L, 0.01 * math.sin(k * 3)) for k in ks]
+    body = loft('torso', path, sec, 28)
+    finish(body, fm, sub=1)
+    beak = cone('beak', (0, 0.255, 0.01), (0, 0.33, 0.0), 0.016, 0.002, 10)
+    finish(beak, beak_m)
+    base = sphere('beakbase', (0, 0.248, -0.002), (0.014, 0.01, 0.008), 10, 8)
+    finish(base, pink)
+    eyes = eye('eyeR', (0.032, 0.235, 0.025), 0.008, '#3a1a12', (1, 0.3, 0.3)) + eye('eyeL', (-0.032, 0.235, 0.025), 0.008, '#3a1a12', (-1, 0.3, 0.3))
+    feet = [fin(f'foot{s}', [(s * 0.02, -0.2, -0.04), (s * 0.06, -0.28, -0.05), (s * 0.03, -0.3, -0.05), (s * 0.0, -0.26, -0.045)], pink, 0.008, 0, 1) for s in (-1, 1)]
+    tail = cone('tail', (0, -0.24, 0.0), (0, -0.3, 0.01), 0.025, 0.003, 8)
+    finish(tail, dark)
+    parts = [join([body, beak, base, *eyes, *feet, tail], 'body')]
+    for s, nm in ((1, 'R'), (-1, 'L')):
+        f = fin(f'flip{nm}', [(s * 0.085, 0.12, 0.01), (s * 0.2, 0.06, 0.0), (s * 0.24, -0.04, -0.005), (s * 0.21, -0.05, -0.005), (s * 0.09, 0.02, 0.0)], dark, 0.012, 0, 2)
+        parts.append(pivot(f, (s * 0.088, 0.09, 0.01)))
+    export('penguin', parts)
 
 
 # ================================================================
