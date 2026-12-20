@@ -3,15 +3,15 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=170';
-import { CONSTELLATIONS } from './data/constellations.js?v=170';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=170';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=170';
-import { createSpaceEventsController } from './events.js?v=170';
-import { createCityDioramaController } from './city.js?v=170';
-import { createOceanController } from './ocean.js?v=170';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=170';
-import { DIVE_SITES } from './data/ocean.js?v=170';
+import { CELESTIAL_BODIES } from './data/planets.js?v=171';
+import { CONSTELLATIONS } from './data/constellations.js?v=171';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=171';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=171';
+import { createSpaceEventsController } from './events.js?v=171';
+import { createCityDioramaController } from './city.js?v=171';
+import { createOceanController } from './ocean.js?v=171';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=171';
+import { DIVE_SITES } from './data/ocean.js?v=171';
 import {
   createSunTexture,
   createSunGlowTexture,
