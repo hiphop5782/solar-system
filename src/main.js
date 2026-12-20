@@ -3,14 +3,15 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=167';
-import { CONSTELLATIONS } from './data/constellations.js?v=167';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=167';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=167';
-import { createSpaceEventsController } from './events.js?v=167';
-import { createCityDioramaController } from './city.js?v=167';
-import { createOceanController } from './ocean.js?v=167';
-import { DIVE_SITES } from './data/ocean.js?v=167';
+import { CELESTIAL_BODIES } from './data/planets.js?v=168';
+import { CONSTELLATIONS } from './data/constellations.js?v=168';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=168';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=168';
+import { createSpaceEventsController } from './events.js?v=168';
+import { createCityDioramaController } from './city.js?v=168';
+import { createOceanController } from './ocean.js?v=168';
+import { installRemote, isShown, focusRemote } from './tv-remote.js?v=168';
+import { DIVE_SITES } from './data/ocean.js?v=168';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -4266,6 +4267,32 @@ btnCloseMobileMenu?.addEventListener('click', closeMobileMenu);
 mobileMenuBackdrop?.addEventListener('click', closeMobileMenu);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeMobileMenu();
+});
+
+// 📺 TV 리모컨: 바닷속이 아닌 화면(태양계·행성·지구본·도시)에서도 방향키로 버튼 사이를 옮기고 OK 로 누름 (tv-remote.js)
+installRemote({
+  // 뒤로: 열린 메뉴 → 이전 화면 → 태양계로 → 행성 카드 닫기 순서
+  onBack() {
+    if (controlsBarEl?.classList.contains('open')) {
+      closeMobileMenu();
+      focusRemote(btnMobileMenu);
+      return;
+    }
+    const btn = ['btn-hud-prev', 'btn-hud-back', 'btn-close-card'].map((id) => document.getElementById(id)).find(isShown);
+    btn?.click();
+  },
+  // 그 방향에 더 고를 버튼이 없으면 화면(태양계·지구본)을 그쪽으로 돌림
+  onEdge(dir) {
+    if (state.cityMode || !controls.enabled) return;
+    const off = camera.position.clone().sub(controls.target);
+    const sph = new THREE.Spherical().setFromVector3(off);
+    if (dir === 'ArrowLeft') sph.theta -= 0.3;
+    else if (dir === 'ArrowRight') sph.theta += 0.3;
+    else if (dir === 'ArrowUp') sph.phi = Math.max(0.15, sph.phi - 0.25);
+    else sph.phi = Math.min(Math.PI - 0.15, sph.phi + 0.25);
+    camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sph));
+    controls.update();
+  }
 });
 
 window.addEventListener('solar:open-country-drawer', () => {
