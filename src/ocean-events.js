@@ -304,6 +304,26 @@ export function createEventStage(ctx) {
   const lump = lumpGeometry();
   let ev = null;
   const v = new THREE.Vector3();
+  // 사건이 끝나 장면에서 뺀 것은 GPU 메모리(지오메트리·재질·질감)까지 비움.
+  // 그냥 빼기만 하면 전시 모드로 몇 시간 틀어 두는 동안 사건마다 쌓여 TV 같은 기기가 멈춤
+  function drop(o) {
+    if (!o) return;
+    group.remove(o);
+    const seen = new Set();
+    o.traverse((n) => {
+      if (n.geometry && !seen.has(n.geometry)) {
+        seen.add(n.geometry);
+        n.geometry.dispose();
+      }
+      if (n.isInstancedMesh) n.dispose();
+      for (const m of Array.isArray(n.material) ? n.material : n.material ? [n.material] : []) {
+        if (seen.has(m)) continue;
+        seen.add(m);
+        for (const key of ['map', 'alphaMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap']) m[key]?.dispose();
+        m.dispose();
+      }
+    });
+  }
 
   // ---------- 🌋 용암 분출 ----------
   function startLava(center) {
@@ -547,8 +567,8 @@ export function createEventStage(ctx) {
     const look = T < 27 ? c.y : THREE.MathUtils.lerp(c.y, -1, smooth(T, 27, 30));
     e.focus.set(c.x, look, c.z);
     if (T > 50) {
-      for (const w of e.whales) w.group.visible = false;
-      e.ball.group.visible = false;
+      for (const w of e.whales) drop(w.group);
+      drop(e.ball.group);
       return false;
     }
     return true;
@@ -803,10 +823,7 @@ export function createEventStage(ctx) {
       p.addScaledVector(bd.vel, dt);
       orient(bd.b, bd.vel.x, bd.vel.y, bd.vel.z, dt, 8);
       if (bd.age > 1 && p.y > -0.1) {
-        group.remove(bd.b);
-        bd.b.traverse((o) => {
-          if (o.isMesh) o.geometry.dispose();
-        });
+        drop(bd.b);
         e.birds.splice(i, 1);
       }
     }
@@ -883,10 +900,10 @@ export function createEventStage(ctx) {
     }
     e.focus.set(c.x, c.y, c.z);
     if (T > 46) {
-      group.remove(e.school.group);
-      for (const h of e.hunters) group.remove(h.obj);
-      if (e.extra) group.remove(e.extra.group);
-      for (const bd of e.birds) group.remove(bd.b);
+      drop(e.school.group);
+      for (const h of e.hunters) drop(h.obj);
+      if (e.extra) drop(e.extra.group);
+      for (const bd of e.birds) drop(bd.b);
       return false;
     }
     return true;
@@ -1025,7 +1042,7 @@ export function createEventStage(ctx) {
     }
     e.focus.lerp(T < 36 ? e.hover : p, 1 - Math.exp(-dt));
     if (T > 50) {
-      group.remove(o);
+      drop(o);
       return false;
     }
     return true;
@@ -1099,7 +1116,7 @@ export function createEventStage(ctx) {
       ctx.say('🌀 꼬리에 꼬리를 물고 빙글빙글', '앞의 쥐가오리가 만든 물살을 뒤따라가며 돌아요. 입을 크게 벌린 채로 플랑크톤을 걸러 먹고 있어요. 공중제비 도는 친구를 찾아봐요!');
     }
     if (T > 54) {
-      for (const w of e.mantas) group.remove(w.m.group);
+      for (const w of e.mantas) drop(w.m.group);
       return false;
     }
     return true;
@@ -1177,7 +1194,7 @@ export function createEventStage(ctx) {
       ctx.say('🐢 수면 바로 아래로 헤엄쳐요', '아기 거북은 숨 쉬러 자주 올라와야 해서 수면 가까이 다녀요. 달빛과 파도 방향을 보고 먼바다 쪽을 알아낸대요.');
     }
     if (T > 44) {
-      for (const b of e.babies) group.remove(b.m.group);
+      for (const b of e.babies) drop(b.m.group);
       return false;
     }
     return true;
@@ -1221,7 +1238,7 @@ export function createEventStage(ctx) {
       ctx.say('🪼 우산을 오므렸다 폈다', '해파리는 우산을 오므려 물을 밀어내며 조금씩 나아가요. 그래도 대부분은 바닷물이 흐르는 대로 실려 가요.');
     }
     if (T > 50) {
-      for (const p of e.packs) group.remove(p.m.group);
+      for (const p of e.packs) drop(p.m.group);
       return false;
     }
     return true;

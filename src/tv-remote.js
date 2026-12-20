@@ -4,6 +4,9 @@
 // (바닷속에선 ocean.js 가 이 모듈의 도구로 따로 처리).
 const TV_UA = /Web0S|webOS|Tizen|SMART-TV|SmartTV|NetCast|HbbTV|BRAVIA|GoogleTV|Android TV|AFT[A-Z]/i;
 
+// TV 브라우저(또는 주소에 lite=1): 메모리·그래픽이 약해서 main.js 가 가볍게 그림(해상도 1배, 안티에일리어싱·그림자 끔)
+export const TV_BROWSER = TV_UA.test(navigator.userAgent) || new URLSearchParams(location.search).get('lite') === '1';
+
 export const remote = {
   on: TV_UA.test(navigator.userAgent) || new URLSearchParams(location.search).get('remote') === '1'
 };
