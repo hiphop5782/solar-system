@@ -2048,3 +2048,18 @@ body.ocean-diving .ocean-close {
     margin-left: 3px;
   }
 }
+
+/* 📺 TV 리모컨: 방향키로 고른 버튼을 멀리서도 보이게 */
+body.ocean-remote .remote-focus {
+  outline: 3px solid #ffd166 !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px rgba(255, 209, 102, 0.28), 0 0 18px rgba(255, 209, 102, 0.55) !important;
+  transform: scale(1.06);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  z-index: 1;
+}
+body.ocean-remote.ocean-ui-hidden .remote-focus {
+  outline: none !important;
+  box-shadow: none !important;
+  transform: none;
+}
