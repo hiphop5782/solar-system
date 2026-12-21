@@ -1795,11 +1795,13 @@ body.ocean-diving .ocean-icon.ocean-fs-unsupported {
   pointer-events: none;
   opacity: 0;
   transform: translate(30px, -55%);
-  transition: opacity 0.5s ease, transform 0.5s ease;
+  /* 사라질 때: 천천히 흐려짐 (나타날 때는 .show 의 0.5초). ocean.js FACT_FADE_MS 와 맞춤 */
+  transition: opacity 0.8s ease-in-out, transform 0.8s ease-in-out;
 }
 .ocean-fact.show {
   opacity: 1;
   transform: translate(0, -55%);
+  transition: opacity 0.5s ease, transform 0.5s ease;
   pointer-events: auto;
 }
 .ocean-fact-close {

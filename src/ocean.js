@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=175';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=175';
-import * as DECOR from './ocean-decor.js?v=175';
-import { createOceanAudio } from './ocean-audio.js?v=175';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=175';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=175';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=175';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=176';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=176';
+import * as DECOR from './ocean-decor.js?v=176';
+import { createOceanAudio } from './ocean-audio.js?v=176';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=176';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=176';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=176';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -1174,11 +1174,11 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       ${emo}
     </svg>`;
   }
-  const FACT_FADE_MS = 500; // styles.css .ocean-fact transition 과 맞춤
+  const FACT_FADE_MS = 800; // styles.css .ocean-fact transition 과 맞춤
   let factToken = 0;
-  // 따라가던 친구를 놓아주면(추적이 풀리면) 그 친구 카드도 닫음
+  // 추적이 풀리면 떠 있는 카드를 닫음 (따라가는 사이 다른 친구 카드로 바뀌었어도)
   function closeWatchedCard() {
-    if (watch && factId === watch.c.id) hideFactCard();
+    if (watch) hideFactCard();
   }
   function showFactCard(id, isNew = false) {
     const d = SEA_CREATURES[id];
@@ -2058,7 +2058,9 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
           found.add(c.id);
           saveFound();
           renderBook();
-          showCreature(c.id, true);
+          // 다른 친구를 따라가며 카드를 보여 주는 중이면 카드는 그대로 두고 발견 소식만 알림
+          if (watch && watch.c !== c && factId === watch.c.id) showInfo(`${c.data.emoji} 새 친구 발견! ${c.data.name}`, c.data.desc);
+          else showCreature(c.id, true);
           if (autoSwim && watch?.c === c) watch.left = Math.max(watch.left, 4);
         }
       }
