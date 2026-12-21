@@ -2026,8 +2026,50 @@ body.ocean-diving .ocean-icon.ocean-fs-unsupported {
   font-size: clamp(15px, 2vw, 22px);
   color: #d9f4ff;
 }
+/* 순회 모드: 이번 바다에서 만난 친구 한 줄 */
+.ocean-tour {
+  display: none;
+}
+body.ocean-show.ocean-ui-hidden .ocean-tour {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 8px;
+  width: max-content;
+  max-width: 88vw;
+  font-size: clamp(16px, 1.9vw, 26px);
+  line-height: 1.2;
+  pointer-events: none;
+}
+.ocean-tour span {
+  opacity: 0.55;
+  filter: grayscale(1) brightness(0.8);
+}
+.ocean-tour .met {
+  opacity: 1;
+  filter: none;
+}
+.ocean-tour .fresh {
+  animation: ocean-tour-pop 0.9s ease-out;
+}
+.ocean-tour b {
+  margin-left: 6px;
+  font-size: 0.8em;
+  color: #e6f8ff;
+  text-shadow: 0 1px 4px rgba(0, 20, 40, 0.8);
+}
+@keyframes ocean-tour-pop {
+  40% {
+    transform: scale(1.8);
+  }
+}
 body.ocean-show .ocean-caption {
-  bottom: 46px;
+  bottom: 84px;
   max-width: min(90vw, 860px);
   padding: 12px 28px;
   font-size: clamp(17px, 2.2vw, 26px);
@@ -2045,6 +2087,13 @@ body.ocean-show .ocean-fact-close {
 body.ocean-show.ocean-ui-hidden #ocean-hud,
 body.ocean-show.ocean-ui-hidden canvas {
   cursor: none;
+}
+body.ocean-show.ocean-ui-hidden.ocean-cursor #ocean-hud,
+body.ocean-show.ocean-ui-hidden.ocean-cursor canvas {
+  cursor: auto;
+}
+body.ocean-show.ocean-cursor .ocean-keep {
+  opacity: 1;
 }
 
 /* 바닷속: 제목은 숨기고, 오른쪽 위 버튼은 작은 아이콘으로 */
