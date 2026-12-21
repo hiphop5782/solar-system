@@ -762,6 +762,54 @@ export const TOURIST_LANDMARKS = [
     desc: '⛩️ 신라 천년고도 경주 — 동양에서 가장 오래된 천문대 첨성대, 웅장한 대릉원 왕릉 고분군, 물 위를 비추는 월정교를 둘러보세요!'
   },
   {
+    id: 'kr-gyeongju-bulguksa',
+    countryId: 'kr',
+    city: '불국사(경주)',
+    country: '대한민국',
+    name: '경주 불국사 · 다보탑 · 석가탑',
+    emoji: '🏯',
+    lat: 35.7899,
+    lon: 129.3321,
+    ground: 'garden',
+    desc: '🏯 경주 불국사 — 토함산 서쪽 기슭 신라 석축 위에 청운교·백운교, 자하문, 대웅전, 다보탑(국보 20호)과 석가탑(국보 21호)을 실측 지형과 전통 단청·팔작지붕으로 정밀 구현했어요!'
+  },
+  {
+    id: 'kr-andong-hahoe',
+    countryId: 'kr',
+    city: '안동',
+    country: '대한민국',
+    name: '안동 하회마을 · 부용대 · 만송정',
+    emoji: '🏘️',
+    lat: 36.539,
+    lon: 128.518,
+    ground: 'garden',
+    desc: '🏘️ 안동 하회마을 — 낙동강이 태극처럼 휘감은 물돌이 마을 속에 320여 채의 초가·기와 한옥과 600년 삼신당 느티나무, 만송정 송림, 그리고 강 건너 부용대 절벽을 실측 3D로 구현했어요!'
+  },
+  {
+    id: 'kr-hapcheon-haeinsa',
+    countryId: 'kr',
+    city: '합천',
+    country: '대한민국',
+    name: '합천 해인사 · 장경판전',
+    emoji: '📜',
+    lat: 35.8013,
+    lon: 128.0981,
+    ground: 'garden',
+    desc: '📜 합천 해인사 — 가야산 깊은 산자락 계단식 석축 위에 일주문부터 봉황문·해탈문·구광루·대적광전과 유네스코 세계유산 팔만대장경 장경판전 4동을 실측 지형 위로 정밀 구현했어요!'
+  },
+  {
+    id: 'kr-buyeo-gungnamji',
+    countryId: 'kr',
+    city: '부여',
+    country: '대한민국',
+    name: '부여 궁남지 · 정림사지 · 낙화암',
+    emoji: '🪷',
+    lat: 36.2795,
+    lon: 126.911,
+    ground: 'garden',
+    desc: '🪷 부여 백제 고도 — 궁남지 연못과 포룡정, 백제 정림사지 오층석탑(국보 9호), 그리고 백마강 황포돛배 위로 우뚝 솟은 부소산 낙화암·백화정·고란사 절경을 한눈에 담아냈어요!'
+  },
+  {
     id: 'kr-jeju-seongsan',
     countryId: 'kr',
     city: '제주',
