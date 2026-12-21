@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=172';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=172';
-import * as DECOR from './ocean-decor.js?v=172';
-import { createOceanAudio } from './ocean-audio.js?v=172';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=172';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=172';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=172';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=176';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=176';
+import * as DECOR from './ocean-decor.js?v=176';
+import { createOceanAudio } from './ocean-audio.js?v=176';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=176';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=176';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=176';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -286,7 +286,7 @@ function createBubbles() {
   return { pts, pool };
 }
 
-export function createOceanController({ scene, camera, controls, ambientLight }) {
+export function createOceanController({ scene, camera, controls, ambientLight, onGlobePick }) {
   const canvas = controls.domElement;
   const hud = document.getElementById('ocean-hud');
   const $ = (id) => document.getElementById(id);
@@ -591,6 +591,71 @@ export function createOceanController({ scene, camera, controls, ambientLight })
       scatter(DECOR.urchinGeo('#ffffff'), rigid(), 60, { where: (x, z, i) => (i.rel > 0.5 ? 0.9 : 0.3), scale: [1, 1.5], colors: ['#6d28d9', '#5b21b6'], sink: 0 });
       scatter(DECOR.starGeo(), rigid(), 45, { where: () => 1, scale: [0.8, 1.4], colors: ['#f97316', '#ef4444', '#fb923c', '#facc15'], sink: 0, tilt: 0.2 });
       scatter(DECOR.anemoneGeo('#ffffff', '#ffffff', 0.4, 40), swaying(0.1, 0.5), 30, { where: (x, z, i) => (i.rel > 0.8 ? 0.9 : 0.1), scale: [0.4, 0.8], colors: ['#f472b6', '#34d399', '#fde68a'] });
+    }
+    buildPlants(t, swaying, rigid);
+  }
+
+  // 바다 식물: 바다마다 실제로 자라는 해초·해조류
+  // 잘피·거북말 풀밭(모래), 미역·모자반(온대 바위), 파래(바위·이구아나 먹이), 할리메다·공작꼬리말·바다포도(열대 산호초)
+  function buildPlants(t, swaying, rigid) {
+    const sand = (k = 1) => (x, z, i) => (i.rel < 0.8 && i.slope < 0.3 ? k : 0);
+    const meadow = (seed, k = 1) => (x, z, i) => (i.rel < 0.8 && i.slope < 0.3 && fbm(x * 0.07 + seed, z * 0.07 - seed) > -0.02 ? k : 0);
+    const rock = (k = 1, low = 0.05) => (x, z, i) => (i.slope > 0.22 || i.rel > 1 ? k : low);
+    const nearReef = (k = 1) => (x, z, i) => (i.rel > 0.3 && i.rel < 2.5 ? k : 0.05);
+    const P = {
+      seagrass: (n, colors, where) => scatter(DECOR.seagrassGeo(), swaying(0.12, 0.9), n, { where, scale: [0.7, 1.2], colors, tilt: 0.2, avoidStart: 2 }),
+      wakame: (n, colors, where) => scatter(DECOR.wakameGeo(), swaying(0.22, 1), n, { where, scale: [0.8, 1.4], colors, tilt: 0.3, sink: 0, avoidStart: 2 }),
+      sargassum: (n, colors, where) => scatter(DECOR.sargassumGeo(), swaying(0.28, 1), n, { where, scale: [0.9, 1.6], colors, tilt: 0.2, sink: 0, avoidStart: 2 }),
+      ulva: (n, colors, where) => scatter(DECOR.ulvaGeo(), swaying(0.06, 0.35), n, { where, scale: [1.1, 2.1], colors, tilt: 0.5, sink: 0.02 }),
+      halimeda: (n, colors, where) => scatter(DECOR.halimedaGeo(), swaying(0.03, 0.5), n, { where, scale: [0.9, 1.6], colors, tilt: 0.3, sink: 0.02 }),
+      padina: (n, colors, where) => scatter(DECOR.padinaGeo(), rigid(), n, { where, scale: [0.8, 1.5], colors, tilt: 0.4, sink: 0.02 }),
+      caulerpa: (n, colors, where) => scatter(DECOR.caulerpaGeo(), swaying(0.02, 0.3), n, { where, scale: [0.9, 1.5], colors, tilt: 0.1, sink: 0 })
+    };
+    const SEAGRASS = ['#4f8f3a', '#5f9e44', '#6fae4f', '#7a9a3a'];
+    const HALIMEDA = ['#6fb24e', '#86c25a', '#9ccf6e'];
+    const PADINA = ['#d8cfa8', '#c9b98a', '#e2d6b0'];
+    const GRAPES = ['#5cc25a', '#7ad46a', '#49ad4a'];
+    const ULVA = ['#5fbf4a', '#7ad155', '#4caf50', '#8ed65e'];
+    const WAKAME = ['#5a4a1e', '#6b5a24', '#4a3f1a'];
+    const SARGASSUM = ['#8a6a24', '#9a7a2e', '#7a5a1e'];
+    if (t === 'reef') {
+      P.seagrass(650, SEAGRASS, meadow(3));
+      P.halimeda(170, HALIMEDA, nearReef());
+      P.padina(140, PADINA, nearReef(0.8));
+      P.caulerpa(110, GRAPES, sand(0.5));
+    } else if (t === 'lagoon') {
+      // 몰디브 라군: 바다거북이 뜯어 먹는 거북말 풀밭
+      P.seagrass(950, SEAGRASS, meadow(9));
+      P.halimeda(120, HALIMEDA, nearReef());
+      P.caulerpa(130, GRAPES, sand(0.6));
+      P.padina(70, PADINA, nearReef(0.7));
+    } else if (t === 'wall') {
+      P.padina(170, PADINA, rock(0.9, 0.1));
+      P.halimeda(150, HALIMEDA, rock(0.8, 0.1));
+      P.seagrass(320, ['#5f9e44', '#7a9a3a'], meadow(5, 0.8));
+    } else if (t === 'jeju') {
+      P.wakame(150, WAKAME, rock(0.9, 0.1));
+      P.sargassum(170, SARGASSUM, rock(0.9, 0.15));
+      P.ulva(140, ULVA, rock(0.8, 0.2));
+      P.seagrass(320, ['#4f7f36', '#5f8f40'], meadow(2, 0.9)); // 잘피
+    } else if (t === 'dokdo') {
+      P.wakame(170, WAKAME, rock(0.9, 0.15));
+      P.sargassum(140, SARGASSUM, rock(0.85, 0.15));
+      P.ulva(200, ULVA, rock(0.9, 0.3));
+    } else if (t === 'lava') {
+      // 하와이 '리무'(해조류)
+      P.ulva(220, ULVA, rock(0.8, 0.3));
+      P.padina(120, PADINA, rock(0.7, 0.2));
+      P.halimeda(80, HALIMEDA, rock(0.6, 0.1));
+      P.caulerpa(60, GRAPES, sand(0.5));
+    } else if (t === 'galapagos') {
+      // 바다이구아나가 뜯어 먹는 파래·붉은 해조류
+      P.ulva(450, ['#5fbf4a', '#7ad155', '#4caf50', '#b0443a', '#c4583e'], rock(0.95, 0.35));
+      P.padina(60, PADINA, rock(0.6, 0.1));
+    } else {
+      // 다시마 숲 바닥
+      P.ulva(150, ULVA, rock(0.8, 0.3));
+      P.sargassum(80, SARGASSUM, rock(0.7, 0.1));
     }
   }
 
@@ -1109,11 +1174,11 @@ export function createOceanController({ scene, camera, controls, ambientLight })
       ${emo}
     </svg>`;
   }
-  const FACT_FADE_MS = 500; // styles.css .ocean-fact transition 과 맞춤
+  const FACT_FADE_MS = 800; // styles.css .ocean-fact transition 과 맞춤
   let factToken = 0;
-  // 따라가던 친구를 놓아주면(추적이 풀리면) 그 친구 카드도 닫음
+  // 추적이 풀리면 떠 있는 카드를 닫음 (따라가는 사이 다른 친구 카드로 바뀌었어도)
   function closeWatchedCard() {
-    if (watch && factId === watch.c.id) hideFactCard();
+    if (watch) hideFactCard();
   }
   function showFactCard(id, isNew = false) {
     const d = SEA_CREATURES[id];
@@ -1143,8 +1208,8 @@ export function createOceanController({ scene, camera, controls, ambientLight })
       <button type="button" class="ocean-fact-close" aria-label="정보 카드 닫기" title="닫기">✕</button>
       ${isNew ? '<span class="ocean-fact-new">✨ 새 친구 발견!</span>' : ''}
       <div class="ocean-fact-head"><span class="ocean-fact-emoji">${d.emoji}</span><div><strong>${esc(d.name)}</strong><em>${esc(f.sci)}</em></div></div>
-      ${st ? `<span class="ocean-fact-status" style="--c:${st[1]}">⚠️ ${st[0]} (${f.status})</span>` : ''}
-      <div class="ocean-fact-size">${sizeSvg(f.len, d.emoji)}<span>🧍 다이버 1.75m · ${d.emoji} ${esc(f.size)}</span></div>
+      ${st ? `<span class="ocean-fact-status" style="--c:${st[1]}">⚠️ 멸종 위험: ${st[0]}</span>` : ''}
+      <div class="ocean-fact-size"><b>📏 사람과 크기 비교</b>${sizeSvg(f.len, d.emoji)}<span>🧍 사람 1.75m · ${d.emoji} ${esc(f.size)}</span></div>
       <dl class="ocean-fact-rows">${rows.map(([i, k, v]) => `<div><dt>${i} ${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
       <p class="ocean-fact-fun"><b>💡 알고 있었나요?</b> ${esc(f.fact)}</p>`;
     el.fact.querySelector('.ocean-fact-close').addEventListener('click', (e) => {
@@ -1462,8 +1527,22 @@ export function createOceanController({ scene, camera, controls, ambientLight })
           }
         });
         return b;
-      })
+      }),
+      ...(onGlobePick ? [globePickBtn()] : [])
     );
+  }
+  // 🌍 지구본으로 나가서 핀을 눌러 다른 바다 고르기
+  function globePickBtn() {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'globe-city-btn ocean-globe-pick';
+    b.textContent = '🌍 지구본에서 고르기';
+    b.addEventListener('click', () => {
+      b.blur();
+      setSitePicker(false);
+      onGlobePick();
+    });
+    return b;
   }
   el.sitesBtn.addEventListener('click', () => {
     el.sitesBtn.blur();
@@ -1979,7 +2058,9 @@ export function createOceanController({ scene, camera, controls, ambientLight })
           found.add(c.id);
           saveFound();
           renderBook();
-          showCreature(c.id, true);
+          // 다른 친구를 따라가며 카드를 보여 주는 중이면 카드는 그대로 두고 발견 소식만 알림
+          if (watch && watch.c !== c && factId === watch.c.id) showInfo(`${c.data.emoji} 새 친구 발견! ${c.data.name}`, c.data.desc);
+          else showCreature(c.id, true);
           if (autoSwim && watch?.c === c) watch.left = Math.max(watch.left, 4);
         }
       }

@@ -559,6 +559,43 @@ body:-webkit-full-screen {
   border-color: #ffd166;
 }
 
+/* 🤿 바닷속 탐험: 지구본의 다이빙 장소 핀 */
+.globe-pin-label.dive-pin {
+  gap: 5px;
+  padding: 3px 9px;
+  font-size: 13px;
+  border: 1.5px solid rgba(34, 211, 238, 0.85);
+  background: rgba(6, 38, 60, 0.88);
+}
+.globe-pin-label.dive-pin b {
+  display: none;
+  font-weight: normal;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #22d3ee;
+  color: #042f3d;
+}
+.globe-pin-label.dive-pin:hover b,
+.globe-pin-label.dive-pin.selected b {
+  display: inline;
+}
+.globe-pin-label.dive-pin.selected {
+  border-color: #a5f3fc;
+  font-size: 15px;
+  box-shadow: 0 0 0 4px rgba(34, 211, 238, 0.3), 0 4px 14px rgba(0, 0, 0, 0.5);
+  animation: dive-pin-glow 1.4s ease-in-out infinite;
+  z-index: 2;
+}
+@keyframes dive-pin-glow {
+  50% {
+    box-shadow: 0 0 0 9px rgba(34, 211, 238, 0.12), 0 4px 14px rgba(0, 0, 0, 0.5);
+  }
+}
+.ocean-dive-btn.active {
+  border-color: #22d3ee;
+  background: rgba(34, 211, 238, 0.25);
+}
+
 .globe-pin-label img {
   width: 14px;
   height: 10px;
@@ -1807,11 +1844,13 @@ body.ocean-diving .ocean-icon.ocean-fs-unsupported {
   pointer-events: none;
   opacity: 0;
   transform: translate(30px, -55%);
-  transition: opacity 0.5s ease, transform 0.5s ease;
+  /* 사라질 때: 천천히 흐려짐 (나타날 때는 .show 의 0.5초). ocean.js FACT_FADE_MS 와 맞춤 */
+  transition: opacity 0.8s ease-in-out, transform 0.8s ease-in-out;
 }
 .ocean-fact.show {
   opacity: 1;
   transform: translate(0, -55%);
+  transition: opacity 0.5s ease, transform 0.5s ease;
   pointer-events: auto;
 }
 .ocean-fact-close {
@@ -1875,6 +1914,13 @@ body.ocean-diving .ocean-icon.ocean-fs-unsupported {
   padding: 6px 8px 6px;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.06);
+}
+.ocean-fact-size b {
+  display: block;
+  margin-bottom: 4px;
+  color: #9fd6ea;
+  font-size: 12px;
+  text-align: center;
 }
 .ocean-fact-size span {
   display: block;

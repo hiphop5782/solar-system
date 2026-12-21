@@ -847,6 +847,9 @@ let earthSpecularMap = null;
 let earthTopoMap = null;
 let dryEarthTexture = null;
 let oceanPinsGroup = null;
+let divePinsGroup = null; // 🤿 바닷속 탐험: 지구본 위 다이빙 장소 핀 (눌러서 들어감)
+const divePinEntries = new Map(); // id -> { dot, labelObj, btn }
+let selectedDiveId = null;
 let typhoonGroup = null;
 const typhoonEntries = new Map();
 let typhoonPhase = 0;
@@ -869,7 +872,18 @@ const globeDracoLoader = new DRACOLoader();
 globeDracoLoader.setDecoderPath('./src/assets/draco/');
 globeLandmarkLoader.setDRACOLoader(globeDracoLoader);
 const cityController = createCityDioramaController({ scene, camera, controls, ambientLight });
-const oceanController = createOceanController({ scene, camera, controls, ambientLight });
+const oceanController = createOceanController({
+  scene,
+  camera,
+  controls,
+  ambientLight,
+  // 바닷속 '다른 바다 보기' → 지구본으로 나와서 다이빙 핀을 고름
+  onGlobePick: () => {
+    exitOceanDive(true);
+    openDiveMenu();
+    scheduleUrlSync();
+  }
+});
 let moonGlobeMat = null;
 let sunGlobeMat = null;
 let planetGlobeMat = null;
@@ -1092,6 +1106,33 @@ function initStandaloneGlobe() {
     labelObj.visible = false;
     oceanPinsGroup.add(labelObj);
     dot.userData.labelObj = labelObj;
+  }
+
+  // 🤿 다이빙 장소 핀: 바닷속 탐험 메뉴를 열었을 때만 보임. 핀을 누르면 그 바다로 들어감
+  divePinsGroup = new THREE.Group();
+  divePinsGroup.visible = false;
+  globeSphere.add(divePinsGroup);
+  const diveDotGeo = new THREE.SphereGeometry(0.05, 14, 14);
+  for (const site of DIVE_SITES) {
+    const pos = latLonToSphereVec(site.lat, site.lon, GLOBE_RADIUS * 1.012);
+    const dot = new THREE.Mesh(diveDotGeo, new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
+    dot.position.copy(pos);
+    divePinsGroup.add(dot);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'globe-pin-label dive-pin';
+    btn.innerHTML = `<span>${site.emoji} ${site.shortName}</span><b>🤿 들어가기</b>`;
+    btn.title = `${site.name} — 눌러서 바닷속으로 들어가요`;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      enterOceanDive(site.id);
+    });
+    const labelObj = new CSS2DObject(btn);
+    labelObj.position.copy(pos).multiplyScalar(1.05);
+    labelObj.visible = false;
+    divePinsGroup.add(labelObj);
+    dot.userData.labelObj = labelObj;
+    divePinEntries.set(site.id, { dot, labelObj, btn });
   }
 
   globeCityMarker = new THREE.Mesh(
@@ -3552,7 +3593,9 @@ function renderDiveButtons(sites) {
       b.className = 'globe-city-btn ocean-dive-btn';
       b.textContent = `${lm.emoji} ${lm.shortName}`;
       b.title = lm.name;
-      b.addEventListener('click', () => enterOceanDive(lm.id));
+      b.dataset.dive = lm.id;
+      // 목록을 누르면 지구본이 그 바다로 돌아가고, 지구본의 핀을 눌러 들어감 (TV 리모컨은 핀을 못 고르니 바로 들어감)
+      b.addEventListener('click', () => (remote.on ? enterOceanDive(lm.id) : selectDiveSite(lm.id)));
       return b;
     }),
     back
@@ -3586,6 +3629,59 @@ function closeGlobeOverlays() {
   }
 }
 
+// 지구본을 그 바다 쪽으로 부드럽게 돌림. 사용자가 끌어서 돌리면 멈춤
+let globeFlyRaf = 0;
+function flyGlobeTo(latDeg, lonDeg, secs = 1.1) {
+  if (!globeSphere) return;
+  cancelAnimationFrame(globeFlyRaf);
+  const to = globeSphere.localToWorld(latLonToSphereVec(latDeg, lonDeg, 1)).normalize();
+  const from = camera.position.clone().normalize();
+  const d0 = camera.position.length();
+  const d1 = THREE.MathUtils.clamp(d0, GLOBE_RADIUS * 2.2, GLOBE_RADIUS * 3.2);
+  const q = new THREE.Quaternion().setFromUnitVectors(from, to);
+  const qi = new THREE.Quaternion();
+  const t0 = performance.now();
+  controls.target.set(0, 0, 0);
+  let stop = false;
+  const onStart = () => (stop = true);
+  controls.addEventListener('start', onStart);
+  const step = () => {
+    const k = Math.min(1, (performance.now() - t0) / (secs * 1000));
+    const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+    if (stop || !state.earthGlobeMode || state.oceanMode) {
+      controls.removeEventListener('start', onStart);
+      return;
+    }
+    qi.identity().slerp(q, e);
+    camera.position.copy(from).applyQuaternion(qi).multiplyScalar(THREE.MathUtils.lerp(d0, d1, e));
+    camera.lookAt(0, 0, 0);
+    if (k < 1) globeFlyRaf = requestAnimationFrame(step);
+    else controls.removeEventListener('start', onStart);
+  };
+  globeFlyRaf = requestAnimationFrame(step);
+}
+
+function selectDiveSite(id) {
+  const site = DIVE_SITES.find((item) => item.id === id);
+  if (!site) return;
+  selectedDiveId = id;
+  for (const [sid, entry] of divePinEntries) entry.btn.classList.toggle('selected', sid === id);
+  globeCitiesEl?.querySelectorAll('[data-dive]').forEach((b) => b.classList.toggle('active', b.dataset.dive === id));
+  if (globeDescEl) globeDescEl.textContent = `${site.emoji} ${site.name} — ${site.intro} 👉 지구본에서 반짝이는 핀을 눌러 들어가요!`;
+  highlightLandmarkRegion(site.lat, site.lon, 9);
+  flyGlobeTo(site.lat, site.lon);
+}
+
+function setDivePinsVisible(on) {
+  if (!divePinsGroup) return;
+  divePinsGroup.visible = on;
+  for (const entry of divePinEntries.values()) {
+    entry.labelObj.visible = false; // 보이는 쪽 핀만 updateGlobePinVisibility 가 다시 켬
+    entry.btn.classList.remove('selected');
+  }
+  selectedDiveId = null;
+}
+
 function openDiveMenu() {
   closeGlobeOverlays();
   state.inspectCountryId = null;
@@ -3595,8 +3691,12 @@ function openDiveMenu() {
   state.diveMenu = true;
   globePanel?.classList.add('dive-menu');
   if (globeTitleEl) globeTitleEl.textContent = '🤿 바닷속 탐험';
-  if (globeDescEl) globeDescEl.textContent = '스쿠버 다이버가 되어 햇살 가득한 바닷속을 헤엄쳐 봐요! 어느 바다로 갈까요?';
+  if (globeDescEl) globeDescEl.textContent = '스쿠버 다이버가 되어 햇살 가득한 바닷속을 헤엄쳐 봐요! 지구본의 🤿 핀을 누르면 그 바다로 들어가요. 아래 목록을 누르면 그 바다를 찾아 줘요.';
   renderDiveButtons(DIVE_SITES);
+  setGlobePinLabelsVisible(false);
+  setDivePinsVisible(true);
+  // 핀이 여러 개 보이게 조금 멀리서
+  if (camera.position.length() < GLOBE_RADIUS * 2.4) camera.position.setLength(GLOBE_RADIUS * 2.6);
   scheduleUrlSync();
 }
 
@@ -3604,6 +3704,10 @@ function closeDiveMenu(resetText = true) {
   if (!state.diveMenu) return;
   state.diveMenu = false;
   globePanel?.classList.remove('dive-menu');
+  cancelAnimationFrame(globeFlyRaf);
+  setDivePinsVisible(false);
+  clearCountryTerritory();
+  if (!state.oceanMode && !state.cityMode) setGlobePinLabelsVisible(!state.globeShowWeather && !state.globeShowLandmarks);
   if (globeCitiesEl) {
     globeCitiesEl.replaceChildren();
     globeCitiesEl.classList.add('hidden');
@@ -3620,6 +3724,9 @@ function enterOceanDive(siteId) {
   if (state.cityMode) exitCityDiorama(false);
   if (!oceanController.enter(siteId)) return;
   state.oceanMode = true;
+  cancelAnimationFrame(globeFlyRaf);
+  setDivePinsVisible(false);
+  clearCountryTerritory();
   if (standaloneGlobeRoot) standaloneGlobeRoot.visible = false;
   globePanel?.classList.add('hidden');
   btnShowGlobePanel?.classList.add('hidden');
@@ -5040,6 +5147,14 @@ function updateGlobePinVisibility() {
         child.getWorldPosition(tempPinWorldVec);
         child.userData.labelObj.visible = tempPinWorldVec.normalize().dot(tempCamDirVec) > 0.12;
       }
+    }
+  }
+  if (divePinsGroup && divePinsGroup.visible) {
+    const pulse = 1 + Math.sin(performance.now() / 260) * 0.25;
+    for (const [id, entry] of divePinEntries) {
+      entry.dot.getWorldPosition(tempPinWorldVec);
+      entry.labelObj.visible = tempPinWorldVec.normalize().dot(tempCamDirVec) > 0.12;
+      entry.dot.scale.setScalar(id === selectedDiveId ? 1.6 * pulse : 1);
     }
   }
   if (typhoonGroup && typhoonGroup.visible) {
