@@ -63,7 +63,7 @@ export function createBehavior({ pos, floorY, say, spotlight }) {
   function begin(c, mission) {
     const p = at(c);
     c.off = null;
-    c.mission = { t: 0, x: p.x, z: p.z, y: p.y, heading: c.model.group.rotation.y, speed: Math.max(c.place.speed || 0.5, 0.3), phase: 0, ...mission };
+    c.mission = { t: 0, x: p.x, z: p.z, y: p.y, heading: c.model.group.rotation.y, turn: c.yawV || 0, speed: Math.max(c.place.speed || 0.5, 0.3), phase: 0, ...mission };
     return c.mission;
   }
 
@@ -151,7 +151,9 @@ export function createBehavior({ pos, floorY, say, spotlight }) {
   function move(m, gx, gz, speed, turnRate, dt) {
     if (speed > 0.02) {
       const goal = Math.atan2(-(gx - m.x), -(gz - m.z));
-      m.heading += THREE.MathUtils.clamp(wrap(goal - m.heading), -turnRate * dt, turnRate * dt);
+      // 회전도 서서히 시작해서 서서히 멈춤 (하던 회전을 이어받음)
+      m.turn = THREE.MathUtils.damp(m.turn, THREE.MathUtils.clamp(wrap(goal - m.heading) * 4, -turnRate, turnRate), 9, dt);
+      m.heading += m.turn * dt;
     }
     m.speed = damp(m.speed, speed, 2.2, dt);
     // brake: 앞이 바위로 막혀 아직 덜 올라왔으면 느려짐 (ocean.js 가 채움)

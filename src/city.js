@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=180';
-import { createSeoulBackdrop } from './seoul-terrain.js?v=180';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=188';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=188';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -24,6 +24,10 @@ const LANDMARK_REAL_SIZE_M = {
   'kr-incheon-songdo': 2120,
   'kr-suwon-hwaseong': 2120,
   'kr-gyeongju-historic': 2120,
+  'kr-gyeongju-bulguksa': 1717,
+  'kr-andong-hahoe': 2130,
+  'kr-hapcheon-haeinsa': 1735,
+  'kr-buyeo-gungnamji': 2867,
   'kr-jeju-seongsan': 2120,
   'kr-daejeon-expo': 2120,
   'kr-jeonju-hanok': 2120,
@@ -181,6 +185,28 @@ const CITY_FAST_SPOTS = {
   ],
   'kr-gyeongju-historic': [
     { id: 'cheomseongdae', label: '⛩️ 첨성대·대릉원·월정교', ox: 240, oy: 95, oz: 320, tx: -120, ty: 10, tz: -100 }
+  ],
+  'kr-gyeongju-bulguksa': [
+    { id: 'bulguksa-main', label: '🏯 대웅전·다보탑·석가탑', ox: 28, oy: 42, oz: 26, tx: -1, ty: 29, tz: -16 },
+    { id: 'bulguksa-bridges', label: '🪨 청운교·백운교·자하문', ox: 24, oy: 30, oz: 54, tx: 2, ty: 21, tz: 15 },
+    { id: 'bulguksa-geungnak', label: '🪷 극락전·연화교·범종각', ox: -72, oy: 34, oz: 38, tx: -48, ty: 22, tz: 6 },
+    { id: 'bulguksa-iljumun', label: '🌲 일주문·천왕문·반야연지', ox: 96, oy: 46, oz: 318, tx: 28, ty: 10, tz: 215 }
+  ],
+  'kr-andong-hahoe': [
+    { id: 'hahoe-village', label: '🏘️ 하회마을 전경·초가·기와집', ox: -215, oy: 118, oz: 210, tx: -10, ty: 14, tz: -15 },
+    { id: 'hahoe-buyongdae', label: '⛰️ 부용대·만송정·낙동강', ox: -145, oy: 82, oz: -520, tx: -85, ty: 14, tz: -165 },
+    { id: 'hahoe-samsindang', label: '🌳 삼신당·양반고택·돌담길', ox: 12, oy: 38, oz: -10, tx: -35, ty: 16, tz: -48 },
+    { id: 'hahoe-mansong', label: '🌲 만송정 솔숲·나룻배', ox: -270, oy: 44, oz: -320, tx: -150, ty: 8, tz: -275 }
+  ],
+  'kr-hapcheon-haeinsa': [
+    { id: 'haeinsa-main', label: '🏯 대적광전·구광루·해인사 전경', ox: -58, oy: 134, oz: 48, tx: 16, ty: 100, tz: -24 },
+    { id: 'haeinsa-janggyeong', label: '📜 장경판전 (팔만대장경)', ox: 6, oy: 136, oz: -8, tx: 60, ty: 107, tz: -52 },
+    { id: 'haeinsa-gates', label: '🪨 일주문·봉황문·해탈문·종각', ox: -185, oy: 108, oz: 155, tx: -75, ty: 88, tz: 52 }
+  ],
+  'kr-buyeo-gungnamji': [
+    { id: 'buyeo-jeongnimsa', label: '🪨 정림사지 오층석탑 (국보 9호)', ox: 138, oy: 42, oz: 224, tx: 190, ty: 19, tz: 160 },
+    { id: 'buyeo-gungnamji', label: '🪷 궁남지·포룡정 연못 정원', ox: 26, oy: 48, oz: 1335, tx: 90, ty: 10, tz: 1240 },
+    { id: 'buyeo-nakhwaam', label: '⛰️ 낙화암·백화정·백마강 돛배', ox: -115, oy: 62, oz: -1445, tx: 95, ty: 24, tz: -1295 }
   ],
   'kr-jeju-seongsan': [
     { id: 'seongsan-crater', label: '🌋 성산일출봉 분화구', ox: -540, oy: 210, oz: 460, tx: 0, ty: 65, tz: 0 }
@@ -443,7 +469,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     chunkModel.traverse((o) => {
       if (!o.isMesh || !o.geometry) return;
       const nm = o.name || '';
-      if (/(Roads?|Trails?|Bldgs|Building|Roofs?|Rooftop|Parking|Rails?|HanRiverWater|River|Water|Bridge|PalaceHalls|Landmarks|Gates|Arena|CityWall|Station)/i.test(nm)) {
+      if (/(Roads?|Trails?|Bldgs|Building|Roofs?|Rooftop|Parking|Rails?|HanRiverWater|River|Water|Bridge|PalaceHalls|Landmarks|Gates|Arena|CityWall|Station|BulguksaHeritage|HahoeHeritage|HaeinsaHeritage|BuyeoHeritage)/i.test(nm)) {
         exclusions.push(o);
       } else if (/Terrain|NamsanHillBase/.test(nm)) {
         terrains.push(o);
@@ -2447,6 +2473,18 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
               : 0x000000
           );
           m.emissiveIntensity = isNight ? (mn === 'EyePod' ? 1.55 : mn === 'TowerRed' ? 0.92 : 0.72) : 0;
+        } else if (mn === 'TradHanjiLattice') {
+          m.emissive.setHex(0xfbbf24);
+          m.emissiveIntensity = isNight ? 1.55 : 0.08;
+        } else if (mn === 'TradDancheong') {
+          m.emissive.setHex(isNight ? 0xd97706 : 0x000000);
+          m.emissiveIntensity = isNight ? 0.30 : 0;
+        } else if (mn === 'TradPagodaGranite' || mn === 'TradBulgukGranite') {
+          m.emissive.setHex(isNight ? 0xfde68a : 0x000000);
+          m.emissiveIntensity = isNight ? 0.18 : 0;
+        } else if (mn === 'TradBronzeGilt') {
+          m.emissive.setHex(isNight ? 0xf59e0b : 0x000000);
+          m.emissiveIntensity = isNight ? 0.45 : 0.06;
         } else if (mn.startsWith('CityBuilding') && mn !== 'CityBuildingRoof' && mn !== 'CityBuildingHanokRoof') {
           if (isNight) {
             m.emissive.setHex(0xffffff);
@@ -2544,7 +2582,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=180`,
+      `./src/assets/models/${id}.glb?v=188`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -2585,7 +2623,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           populateMountainForest(model, 3600);
           seoulTraffic = buildSeoulStreetlightsAndTraffic(model);
           updateSeoulChunkStreaming(true);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=180', (bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=188', (bGltf) => {
             if (!active || seq !== loadSeq) return;
             const bModel = bGltf.scene;
             bModel.scale.copy(model.scale);
@@ -2599,7 +2637,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             landmarkGroup.add(bModel);
             applyTimeLightingToLandmark(currentTimeMode);
           });
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=180', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=188', (wGltf) => {
             if (!active || seq !== loadSeq) return;
             const wModel = wGltf.scene;
             wModel.scale.copy(model.scale);
@@ -2631,7 +2669,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=180`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=188`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -2688,14 +2726,27 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const isRealNamsan = currentLandmarkId === 'seoul-tower';
     const isKoreaArena = currentLandmarkId.startsWith('kr-');
     const isOverseasArena = OVERSEAS_DIORAMA_IDS.has(currentLandmarkId);
-    const d = isRealNamsan ? 480 : isKoreaArena ? 680 : isOverseasArena ? 460 : currentLandmarkMeters;
-    const tx = currentLandmarkId === 'rio-christ' ? -146 : 0;
-    const tz = currentLandmarkId === 'rio-christ' ? -49 : 0;
-    const ty = isRealNamsan ? 190 : isKoreaArena ? 55 : currentLandmarkId === 'rio-christ' ? 236 : isOverseasArena ? 68 : d * 0.28;
-    const camY = isRealNamsan ? 330 : isKoreaArena ? 240 : currentLandmarkId === 'rio-christ' ? 275 : isOverseasArena ? 195 : d * 0.52;
-    controls.target.set(tx, ty, tz);
-    camera.position.set(tx + (currentLandmarkId === 'rio-christ' ? 140 : d * 0.85), camY, tz + (currentLandmarkId === 'rio-christ' ? 150 : d * 1.05));
-    controls.minDistance = isRealNamsan || isKoreaArena || isOverseasArena ? 4 : 8;
+    const isBulguksa = currentLandmarkId === 'kr-gyeongju-bulguksa';
+    const isTradFine = isBulguksa || currentLandmarkId === 'kr-andong-hahoe' || currentLandmarkId === 'kr-hapcheon-haeinsa' || currentLandmarkId === 'kr-buyeo-gungnamji';
+    if (currentLandmarkId === 'kr-andong-hahoe') {
+      controls.target.set(-10, 14, -15);
+      camera.position.set(-215, 118, 210);
+    } else if (currentLandmarkId === 'kr-hapcheon-haeinsa') {
+      controls.target.set(16, 100, -24);
+      camera.position.set(-58, 134, 48);
+    } else if (currentLandmarkId === 'kr-buyeo-gungnamji') {
+      controls.target.set(190, 19, 160);
+      camera.position.set(138, 42, 224);
+    } else {
+      const d = isRealNamsan ? 480 : isBulguksa ? 76 : isKoreaArena ? 680 : isOverseasArena ? 460 : currentLandmarkMeters;
+      const tx = currentLandmarkId === 'rio-christ' ? -146 : isBulguksa ? -4 : 0;
+      const tz = currentLandmarkId === 'rio-christ' ? -49 : isBulguksa ? -8 : 0;
+      const ty = isRealNamsan ? 190 : isBulguksa ? 28 : isKoreaArena ? 55 : currentLandmarkId === 'rio-christ' ? 236 : isOverseasArena ? 68 : d * 0.28;
+      const camY = isRealNamsan ? 330 : isBulguksa ? 62 : isKoreaArena ? 240 : currentLandmarkId === 'rio-christ' ? 275 : isOverseasArena ? 195 : d * 0.52;
+      controls.target.set(tx, ty, tz);
+      camera.position.set(tx + (currentLandmarkId === 'rio-christ' ? 140 : isBulguksa ? 52 : d * 0.85), camY, tz + (currentLandmarkId === 'rio-christ' ? 150 : isBulguksa ? 68 : d * 1.05));
+    }
+    controls.minDistance = isTradFine ? 2 : isRealNamsan || isKoreaArena || isOverseasArena ? 4 : 8;
     controls.maxDistance = Math.max(480, currentLandmarkMeters * 3.2);
     controls.maxPolarAngle = isRealNamsan || isKoreaArena || isOverseasArena ? Math.PI * 0.58 : Math.PI * 0.48;
     controls.rotateSpeed = 0.75;
@@ -2766,7 +2817,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=180`,
+        `./src/assets/models/${chunk.id}.glb?v=188`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;
