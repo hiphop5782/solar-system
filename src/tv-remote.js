@@ -195,7 +195,9 @@ function renderMenu() {
     b.innerHTML = '<span class="tv-menu-label"></span>' + (item.sub ? '<span class="tv-menu-sub"></span>' : '');
     b.querySelector('.tv-menu-label').textContent = item.label;
     if (item.sub) b.querySelector('.tv-menu-sub').textContent = item.sub;
-    b.addEventListener('click', () => {
+    b.addEventListener('click', (ev) => {
+      if (ev.detail === 0 && performance.now() - lastOkAt < 220) return;
+      if (performance.now() - lastOkAt < 120) return;
       m.idx = i;
       runItem(item);
     });
@@ -254,6 +256,7 @@ function moveMenu(d) {
 // TV 브라우저가 뒤로 키를 페이지에 안 주고 '뒤로 가기' 로 써버리면 사이트를 나가 버림 → 기록을 한 칸 더 쌓아 두고 popstate 로 받음
 let backGuard = false;
 let lastBackKey = 0;
+let lastOkAt = 0;
 export function armBackGuard() {
   if (backGuard || !remote.on) return;
   backGuard = true;
@@ -294,11 +297,15 @@ export function installRemote({ mainMenu, onEdge } = {}) {
       if (back) lastBackKey = performance.now();
       if (tvMenuOpen()) {
         consume();
+        if (e.repeat && (k === 'ok' || back || k === 'red')) return;
         if (back) return closeTvMenu();
         if (k === 'red') return closeTvMenu(true);
         if (k === 'ArrowUp' || k === 'ArrowLeft') return moveMenu(-1);
         if (k === 'ArrowDown' || k === 'ArrowRight') return moveMenu(1);
         if (k === 'ok') {
+          const now = performance.now();
+          if (now - lastOkAt < 180) return;
+          lastOkAt = now;
           const m = stack[stack.length - 1];
           return runItem(m.items[m.idx]);
         }
@@ -313,7 +320,13 @@ export function installRemote({ mainMenu, onEdge } = {}) {
         if (document.body.classList.contains('ocean-diving')) return;
         if (k === 'green' || k === 'yellow' || k === 'blue') return;
         consume();
-        if (k === 'ok') return pressRemote();
+        if (e.repeat && k === 'ok') return;
+        if (k === 'ok') {
+          const now = performance.now();
+          if (now - lastOkAt < 180) return;
+          lastOkAt = now;
+          return pressRemote();
+        }
         if (!moveRemote(k)) onEdge?.(k);
         return;
       }
