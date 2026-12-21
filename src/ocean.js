@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=176';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=176';
-import * as DECOR from './ocean-decor.js?v=176';
-import { createOceanAudio } from './ocean-audio.js?v=176';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=176';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=176';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=176';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=179';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=179';
+import * as DECOR from './ocean-decor.js?v=179';
+import { createOceanAudio } from './ocean-audio.js?v=179';
+import { createBehavior } from './ocean-behavior.js?v=179';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=179';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=179';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=179';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -323,6 +324,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   let root = null;
   let parts = null;
   let creatures = [];
+  let grazeSpots = []; // 거북·이구아나가 뜯어 먹을 풀이 있는 자리
   let saved = null;
   let time = 0;
   let diveTime = 0;
@@ -611,6 +613,16 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       padina: (n, colors, where) => scatter(DECOR.padinaGeo(), rigid(), n, { where, scale: [0.8, 1.5], colors, tilt: 0.4, sink: 0.02 }),
       caulerpa: (n, colors, where) => scatter(DECOR.caulerpaGeo(), swaying(0.02, 0.3), n, { where, scale: [0.9, 1.5], colors, tilt: 0.1, sink: 0 })
     };
+    // 먹이 풀 자리 기록: 너무 가파르지 않고 구역 안쪽인 곳만
+    const graze = (mesh) => {
+      const e = new THREE.Matrix4();
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, e);
+        const x = e.elements[12];
+        const z = e.elements[14];
+        if (slopeAt(x, z) < 0.35 && Math.hypot(x - AREA.x, z - AREA.z) < AREA.r - 8) grazeSpots.push({ x, z });
+      }
+    };
     const SEAGRASS = ['#4f8f3a', '#5f9e44', '#6fae4f', '#7a9a3a'];
     const HALIMEDA = ['#6fb24e', '#86c25a', '#9ccf6e'];
     const PADINA = ['#d8cfa8', '#c9b98a', '#e2d6b0'];
@@ -619,20 +631,20 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     const WAKAME = ['#5a4a1e', '#6b5a24', '#4a3f1a'];
     const SARGASSUM = ['#8a6a24', '#9a7a2e', '#7a5a1e'];
     if (t === 'reef') {
-      P.seagrass(650, SEAGRASS, meadow(3));
+      graze(P.seagrass(650, SEAGRASS, meadow(3)));
       P.halimeda(170, HALIMEDA, nearReef());
       P.padina(140, PADINA, nearReef(0.8));
       P.caulerpa(110, GRAPES, sand(0.5));
     } else if (t === 'lagoon') {
       // 몰디브 라군: 바다거북이 뜯어 먹는 거북말 풀밭
-      P.seagrass(950, SEAGRASS, meadow(9));
+      graze(P.seagrass(950, SEAGRASS, meadow(9)));
       P.halimeda(120, HALIMEDA, nearReef());
       P.caulerpa(130, GRAPES, sand(0.6));
       P.padina(70, PADINA, nearReef(0.7));
     } else if (t === 'wall') {
       P.padina(170, PADINA, rock(0.9, 0.1));
       P.halimeda(150, HALIMEDA, rock(0.8, 0.1));
-      P.seagrass(320, ['#5f9e44', '#7a9a3a'], meadow(5, 0.8));
+      graze(P.seagrass(320, ['#5f9e44', '#7a9a3a'], meadow(5, 0.8)));
     } else if (t === 'jeju') {
       P.wakame(150, WAKAME, rock(0.9, 0.1));
       P.sargassum(170, SARGASSUM, rock(0.9, 0.15));
@@ -644,13 +656,13 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       P.ulva(200, ULVA, rock(0.9, 0.3));
     } else if (t === 'lava') {
       // 하와이 '리무'(해조류)
-      P.ulva(220, ULVA, rock(0.8, 0.3));
+      graze(P.ulva(220, ULVA, rock(0.8, 0.3)));
       P.padina(120, PADINA, rock(0.7, 0.2));
       P.halimeda(80, HALIMEDA, rock(0.6, 0.1));
       P.caulerpa(60, GRAPES, sand(0.5));
     } else if (t === 'galapagos') {
       // 바다이구아나가 뜯어 먹는 파래·붉은 해조류
-      P.ulva(450, ['#5fbf4a', '#7ad155', '#4caf50', '#b0443a', '#c4583e'], rock(0.95, 0.35));
+      graze(P.ulva(450, ['#5fbf4a', '#7ad155', '#4caf50', '#b0443a', '#c4583e'], rock(0.95, 0.35)));
       P.padina(60, PADINA, rock(0.6, 0.1));
     } else {
       // 다시마 숲 바닥
@@ -908,6 +920,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       }
       return c;
     });
+    behavior.reset(creatures, grazeSpots);
   }
 
   function buildScene() {
@@ -917,6 +930,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     waterTop.set(site.water.top);
     waterMid.set(site.water.mid);
     waterLow.set(site.water.low);
+    grazeSpots = [];
     buildWater();
     buildTerrain();
     buildDecor();
@@ -1963,8 +1977,51 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     return turn / Math.max(dt, 1e-3);
   }
 
-  function updateCreatures(dt) {
+  // 🐟 살아있는 행동 (ocean-behavior.js). 자동 구경 중이면 재미있는 순간에 카메라를 그쪽으로 돌림
+  const behavior = createBehavior({
+    pos,
+    floorY: (x, z) => floorY(x, z),
+    say: showInfo,
+    spotlight(c, secs, told) {
+      if (!autoSwim || stage?.current || watch?.pinned) return;
+      if (watch?.c !== c) {
+        const [title, text] = [el.infoTitle.textContent, el.infoText.textContent];
+        startWatch(c);
+        if (told) showInfo(title, text); // 방금 한 이야기를 '보는 중' 글로 덮지 않음
+      }
+      watch.left = Math.max(watch.left, secs);
+    }
+  });
+
+  // 임무 한 프레임. 끝나면 평소 길과 벌어진 만큼(c.off)을 다음부터 헤엄쳐 돌아감
+  function moveMission(c, pathX, pathZ, dt) {
+    const m = c.mission;
+    if (!m) {
+      if (c.off) behavior.settle(c, dt);
+      return null;
+    }
+    c.home = { x: pathX, z: pathZ };
+    if (behavior.step(c, dt)) return m;
+    if (m.kind !== 'home' && !(c.mode in AGENT)) {
+      Object.assign(m, { kind: 'home', t: 0, y: undefined, pitch: undefined });
+      return m;
+    }
+    c.mission = null;
+    if (c.mode in AGENT) {
+      // 스스로 길을 찾는 친구는 지금 자리에서 이어서 헤엄침
+      c.px = m.x;
+      c.pz = m.z;
+      c.heading = m.heading;
+      c.spd = m.speed;
+      c.tgt = null;
+    } else c.off = { x: m.x - pathX, z: m.z - pathZ };
+    return m;
+  }
+
+  function updateCreatures(frameDt) {
+    behavior.update(frameDt, !!stage?.current);
     for (const c of creatures) {
+      const dt = c.mission ? 0 : frameDt; // 임무 중에는 평소 길이 멈춰서 기다림
       const g = c.model.group;
       const pl = c.place;
       if (pl.r > 0 || c.mode === 'crawl') {
@@ -2007,6 +2064,11 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
           x = c.center.x + Math.cos(c.angle) * rr;
           z = c.center.z + Math.sin(c.angle) * rr;
         }
+        const m = moveMission(c, x, z, frameDt);
+        if (m || c.off) {
+          x = m ? m.x : x + c.off.x;
+          z = m ? m.z : z + c.off.z;
+        }
         const ground = floorY(x, z);
         const floorTop = BURROW.has(pl.id) ? ground : groundUnder(x, z, c.foot);
         const low = Math.max(floorTop + c.below + 0.12, ground + (CLEARANCE[pl.id] ?? 0.3));
@@ -2027,33 +2089,55 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
           top = -0.3;
           want = THREE.MathUtils.lerp(want, -Math.max(0.35, c.below * 0.7), up);
         }
+        if (m && m.y !== undefined) want = m.y;
+        if (m || c.off) {
+          // 길을 벗어나 있으니 앞의 바위 언덕을 미리 보고 넘어감
+          const fx = -Math.sin(g.rotation.y);
+          const fz = -Math.cos(g.rotation.y);
+          const v = m ? m.speed : pl.speed;
+          let crest = -Infinity;
+          for (const s of [0.4, 1, 1.8]) crest = Math.max(crest, groundUnder(x + fx * (v * s + 0.3), z + fz * (v * s + 0.3), c.foot) + c.below + 0.2);
+          want = Math.max(want, crest);
+          if (m) m.brake = c.y === null ? 1 : THREE.MathUtils.clamp(1 - (crest - c.y - 0.1) / 1.2, 0.04, 1);
+        }
         want = THREE.MathUtils.clamp(want, low, Math.max(top, low));
         const prevY = c.y;
-        c.y = c.y === null ? want : Math.max(low, THREE.MathUtils.damp(c.y, want, 1.2, dt));
+        if (c.y !== null && (m || c.off)) {
+          // 오르내리는 빠르기도 헤엄치는 빠르기만큼만
+          const v = Math.max(1.6, (m ? m.speed : pl.speed) * 0.9) * frameDt;
+          want = THREE.MathUtils.clamp(THREE.MathUtils.damp(c.y, want, 2.4, frameDt), c.y - v, c.y + v);
+          c.y = Math.max(low, want);
+        } else c.y = c.y === null ? want : Math.max(low, THREE.MathUtils.damp(c.y, want, 1.2, frameDt));
         // 움직인 방향을 보고, 오르내리면 고개를 들거나 숙이고, 돌 때는 살짝 기울임
-        const vx = (x - g.position.x) / Math.max(dt, 1e-3);
-        const vz = (z - g.position.z) / Math.max(dt, 1e-3);
+        const vx = (x - g.position.x) / Math.max(frameDt, 1e-3);
+        const vz = (z - g.position.z) / Math.max(frameDt, 1e-3);
         const vh = Math.hypot(vx, vz);
-        const vy = prevY === null ? 0 : (c.y - prevY) / Math.max(dt, 1e-3);
+        const vy = prevY === null ? 0 : (c.y - prevY) / Math.max(frameDt, 1e-3);
         if (prevY === null) {
           g.rotation.y = c.mode in AGENT ? c.heading : Math.atan2(c.dir * Math.sin(c.angle), -c.dir * Math.cos(c.angle));
+        } else if (m) {
+          const before = g.rotation.y;
+          g.rotation.y = m.heading; // 임무 중 방향은 이미 부드럽게 도는 값
+          yawRate = wrapAngle(g.rotation.y - before) / Math.max(frameDt, 1e-3);
         } else if (vh > 0.01) {
           const yawGoal = Math.atan2(-vx, -vz);
           const before = g.rotation.y;
-          g.rotation.y += wrapAngle(yawGoal - g.rotation.y) * (1 - Math.exp(-5 * dt));
-          if (!yawRate) yawRate = wrapAngle(g.rotation.y - before) / Math.max(dt, 1e-3);
+          const turnBy = wrapAngle(yawGoal - g.rotation.y) * (1 - Math.exp(-5 * frameDt));
+          g.rotation.y += c.off ? THREE.MathUtils.clamp(turnBy, -2 * frameDt, 2 * frameDt) : turnBy;
+          if (!yawRate) yawRate = wrapAngle(g.rotation.y - before) / Math.max(frameDt, 1e-3);
         }
         const flat = c.mode === 'crawl';
-        g.rotation.x = THREE.MathUtils.damp(g.rotation.x, flat ? 0 : THREE.MathUtils.clamp(Math.atan2(vy, Math.max(vh, 0.05)), -0.45, 0.45), 3, dt);
-        g.rotation.z = THREE.MathUtils.damp(g.rotation.z, flat ? 0 : THREE.MathUtils.clamp(yawRate * 0.25, -0.35, 0.35), 3, dt);
+        g.rotation.x = THREE.MathUtils.damp(g.rotation.x, flat ? 0 : m?.pitch !== undefined ? m.pitch : THREE.MathUtils.clamp(Math.atan2(vy, Math.max(vh, 0.05)), -0.45, 0.45), 3, frameDt);
+        g.rotation.z = THREE.MathUtils.damp(g.rotation.z, flat ? 0 : THREE.MathUtils.clamp(yawRate * 0.25, -0.35, 0.35), 3, frameDt);
         g.position.set(x, c.y, z);
       }
+      behavior.sense(c, frameDt);
       c.model.animate(time + c.seed);
 
       if (!found.has(c.id)) {
         tmp.copy(g.position).project(camera);
         const onScreen = tmp.z < 1 && Math.abs(tmp.x) < 0.9 && Math.abs(tmp.y) < 0.9;
-        c.seen = onScreen && g.position.distanceTo(pos) < c.data.see ? c.seen + dt : 0;
+        c.seen = onScreen && g.position.distanceTo(pos) < c.data.see ? c.seen + frameDt : 0;
         if (c.seen > 0.6) {
           found.add(c.id);
           saveFound();

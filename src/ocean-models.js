@@ -433,20 +433,78 @@ function buildSchool(geo, count, { spread = [2.5, 1.2, 2.5], len = 0.3, freq = 9
       y: Math.cos(v) * r * spread[1],
       z: Math.sin(v) * Math.sin(u) * r * spread[2],
       a: Math.random() * Math.PI * 2,
-      s: THREE.MathUtils.lerp(scale[0], scale[1], Math.random())
+      s: THREE.MathUtils.lerp(scale[0], scale[1], Math.random()),
+      // 놀라서 비켜난 거리와 도망치는 방향
+      ox: 0,
+      oy: 0,
+      oz: 0,
+      w: 0,
+      yaw: 0,
+      calm: 0.7 + Math.random() * 0.7
     };
   });
   const d = new THREE.Object3D();
   const group = new THREE.Group();
   group.add(...ims);
+  // 피할 것들: ocean-behavior.js 가 매 프레임 채움. threats 는 [x, y, z, 거리]가 이어진 배열(무리 기준 좌표)
+  const school = { threats: [], reach: Math.max(...spread) + 2, minY: -Infinity, maxY: Infinity };
+  let last = null;
+  // 가까운 위협에서 멀어지는 쪽으로 밀려났다가, 위협이 사라지면 천천히 제자리로
+  function dodge(f, dt) {
+    const th = school.threats;
+    const p = d.position;
+    let px = 0;
+    let py = 0;
+    let pz = 0;
+    for (let k = 0; k < th.length; k += 4) {
+      const dx = p.x + f.ox - th[k];
+      const dy = p.y + f.oy - th[k + 1];
+      const dz = p.z + f.oz - th[k + 2];
+      const dist = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-3;
+      const push = 1 - dist / th[k + 3];
+      if (push <= 0) continue;
+      px += (dx / dist) * push;
+      py += (dy / dist) * push * 0.6;
+      pz += (dz / dist) * push;
+    }
+    const scared = px || py || pz;
+    if (!scared && !f.ox && !f.oy && !f.oz) {
+      if (f.w > 0) f.w = Math.max(0, f.w - dt);
+      return;
+    }
+    if (scared) {
+      const v = 9 * dt;
+      f.ox += px * v;
+      f.oy += py * v;
+      f.oz += pz * v;
+      const goal = Math.atan2(-px, -pz);
+      f.yaw = f.w < 0.05 ? goal : f.yaw + Math.atan2(Math.sin(goal - f.yaw), Math.cos(goal - f.yaw)) * Math.min(1, dt * 8);
+      f.w = Math.min(1, f.w + dt * 7);
+    } else {
+      const k = Math.exp(-0.9 * f.calm * dt);
+      f.ox *= k;
+      f.oy *= k;
+      f.oz *= k;
+      if (Math.abs(f.ox) + Math.abs(f.oy) + Math.abs(f.oz) < 0.02) f.ox = f.oy = f.oz = 0;
+      f.w = Math.max(0, f.w - dt * 0.9);
+    }
+    p.x += f.ox;
+    p.y = Math.min(school.maxY, Math.max(school.minY, p.y + f.oy));
+    p.z += f.oz;
+  }
   return {
     group,
+    school,
     animate(t) {
+      const dt = last === null ? 0 : Math.min(0.05, Math.max(0, t - last));
+      last = t;
       for (let i = 0; i < count; i++) {
         const f = seeds[i];
         const sx = Math.sin(t * swirl + f.a) * 0.5;
         d.position.set(f.x + sx, f.y + Math.sin(t * 0.7 + f.a * 3) * 0.25, f.z + Math.cos(t * swirl * 0.8 + f.a) * 0.5);
-        d.rotation.set(Math.sin(t * 0.5 + f.a) * 0.08, Math.cos(t * swirl + f.a) * 0.35, 0);
+        dodge(f, dt);
+        const yaw = Math.cos(t * swirl + f.a) * 0.35;
+        d.rotation.set(Math.sin(t * 0.5 + f.a) * 0.08, f.w > 0 ? yaw + Math.atan2(Math.sin(f.yaw - yaw), Math.cos(f.yaw - yaw)) * f.w : yaw, 0);
         d.scale.setScalar(f.s);
         d.updateMatrix();
         for (const im of ims) im.setMatrixAt(i, d.matrix);
@@ -525,10 +583,12 @@ function buildClownfish() {
   }
   return {
     group,
+    shy: 0, // 1 이면 말미잘 촉수 속으로 쏙
     animate(t) {
+      const r = 0.55 - this.shy * 0.4;
       for (const [m, ph] of fish) {
         const a = t * 0.5 + ph;
-        m.position.set(Math.cos(a) * 0.55, 0.55 + Math.sin(t * 0.9 + ph) * 0.15, Math.sin(a) * 0.55);
+        m.position.set(Math.cos(a) * r, 0.55 - this.shy * 0.13 + Math.sin(t * 0.9 + ph) * 0.15 * (1 - this.shy * 0.8), Math.sin(a) * r);
         m.rotation.y = -a;
       }
     }
@@ -1543,8 +1603,9 @@ function buildPuffer() {
     group.add(body);
     return {
       group,
+      shy: 0, // 겁나면 물을 들이켜 부풂
       animate(t) {
-        const puff = 1 + THREE.MathUtils.smoothstep(Math.sin(t * 0.25), 0.6, 1) * 0.4;
+        const puff = 1 + Math.max(THREE.MathUtils.smoothstep(Math.sin(t * 0.25), 0.6, 1) * 0.4, this.shy * 0.6);
         body.scale.set(puff, puff, 1 + (puff - 1) * 0.6);
         body.rotation.z = Math.sin(t * 0.8) * 0.08;
       }
@@ -1769,8 +1830,9 @@ function buildGardenEels() {
     });
     return {
       group,
+      shy: 0, // 1 이면 모래 구멍 속으로 쏙
       animate(t) {
-        const k = 0.75 + 0.25 * THREE.MathUtils.smoothstep(Math.sin(t * 0.3), -0.8, 0.3);
+        const k = (0.75 + 0.25 * THREE.MathUtils.smoothstep(Math.sin(t * 0.3), -0.8, 0.3)) * (1 - this.shy * 0.95);
         for (const m of meshes) m.scale.y = k;
       }
     };
