@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=180';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=180';
-import * as DECOR from './ocean-decor.js?v=180';
-import { createOceanAudio } from './ocean-audio.js?v=180';
-import { createBehavior } from './ocean-behavior.js?v=180';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=180';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=180';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=180';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=188';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, dressSkin, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=188';
+import * as DECOR from './ocean-decor.js?v=188';
+import { createOceanAudio } from './ocean-audio.js?v=188';
+import { LITE } from './ocean-textures.js?v=188';
+import { createBehavior } from './ocean-behavior.js?v=188';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=188';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=188';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=188';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -50,6 +51,8 @@ const _box = new THREE.Box3();
 const _size = new THREE.Vector3();
 
 const CLEARANCE = { whaleshark: 2.6, humpback: 4, manta: 1.6, dolphin: 1.6, eagleray: 1.2, hammerhead: 1.4, sunfish: 1.8, barracuda: 1.2, trevally: 1.2 };
+
+const UP = new THREE.Vector3(0, 1, 0);
 
 function hash2(x, z) {
   const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
@@ -408,7 +411,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
 
   // ---------- 장면 만들기 ----------
   function buildTerrain() {
-    const seg = 230;
+    const seg = LITE ? 230 : 320;
     const geo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, seg, seg);
     geo.rotateX(-Math.PI / 2);
     const p = geo.attributes.position;
@@ -428,6 +431,9 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     // 산호초 바위는 살아 있는 산호와 해조류로 얼룩덜룩
     const mottle = (style.mottle || []).map((h) => new THREE.Color(h));
     const c = new THREE.Color();
+    const m = new THREE.Color();
+    const ground = new Float32Array(p.count * 2);
+    const bump = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i);
       const z = p.getZ(i);
@@ -435,23 +441,39 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       const rel = p.getY(i) + site.depth;
       const speck = noise2(x * 0.7, z * 0.7) * 0.18 + 0.12;
       c.lerpColors(sandA, sandB, THREE.MathUtils.clamp(speck + steep * 0.4, 0, 1));
-      const rocky = style.rocky(rel, steep);
-      c.lerp(rock, THREE.MathUtils.clamp(rocky, 0, 0.9));
-      if (mottle.length && rocky > 0.05) {
-        const m = mottle[Math.floor(hash2(Math.floor(x * 0.9), Math.floor(z * 0.9)) * mottle.length)];
-        c.lerp(m, THREE.MathUtils.clamp(rocky, 0, 1) * (0.55 + 0.4 * noise2(x * 1.3, z * 1.3)));
+      // 꼭짓점 색은 모래색(모래 자리)·얼룩색(바위 자리), 바위 바탕색과 경계의 거친 모양은 셰이더가 그림
+      const rocky = THREE.MathUtils.clamp(style.rocky(rel, steep), 0, 1);
+      if (rocky > 0.02) {
+        if (mottle.length) m.copy(mottle[Math.floor(THREE.MathUtils.clamp(fbm(x * 0.16 + 40, z * 0.16) * 0.9 + 0.5, 0, 0.999) * mottle.length)]).lerp(rock, 0.25);
+        else m.copy(rock).multiplyScalar(1.15);
+        c.lerp(m, smooth(rocky, 0.1, 0.5));
       }
       c.toArray(colors, i * 3);
+      ground[i * 2] = rocky;
+      // 움푹한 곳은 어둡게, 솟은 곳은 밝게
+      const hollow = (floorY(x + 1.3, z) + floorY(x - 1.3, z) + floorY(x, z + 1.3) + floorY(x, z - 1.3)) / 4 - p.getY(i);
+      ground[i * 2 + 1] = THREE.MathUtils.clamp(1 - hollow * 0.75, 0.55, 1.18);
+      if (rocky > 0.1) {
+        // 바위 자리는 보이는 면만 살짝 더 울퉁불퉁하게 (부딪힘·장식 높이는 floorY 그대로)
+        const b = (noise2(x * 0.9 + 3, z * 0.9) * 0.6 + noise2(x * 2.1, z * 2.1 + 8) * 0.4) * 0.2 * rocky;
+        bump[i * 3] = n.getX(i) * b;
+        bump[i * 3 + 1] = n.getY(i) * b;
+        bump[i * 3 + 2] = n.getZ(i) * b;
+      }
     }
+    for (let i = 0; i < bump.length; i++) p.array[i] += bump[i];
+    geo.computeVertexNormals();
+    geo.setAttribute('aGround', new THREE.BufferAttribute(ground, 2));
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    root.add(new THREE.Mesh(geo, oceanMat({ roughness: 0.95 }, { caustic: 0.85 })));
+    root.add(new THREE.Mesh(geo, oceanMat({ roughness: 0.95 }, { caustic: 0.85, detail: 'ground', rock })));
   }
 
   // 바닥에 장식 흩뿌리기. where(x, z, info) → 0~1 확률
-  function scatter(geo, mat, count, { where, scale = [0.7, 1.4], colors, sink = 0.05, stretch = null, tilt = 0.12, avoidStart = 0 }) {
+  function scatter(geo, mat, count, { where, scale = [0.7, 1.4], colors, sink = 0.05, stretch = null, tilt = 0.12, avoidStart = 0, hug = 0 }) {
     const mesh = new THREE.InstancedMesh(geo, mat, count);
     const d = new THREE.Object3D();
     const c = new THREE.Color();
+    const lean = new THREE.Quaternion();
     let placed = 0;
     for (let tries = 0; tries < count * 14 && placed < count; tries++) {
       const a = Math.random() * Math.PI * 2;
@@ -466,11 +488,17 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       const s = THREE.MathUtils.lerp(scale[0], scale[1], Math.pow(Math.random(), 1.6));
       d.position.set(x, y - s * sink, z);
       d.rotation.set((Math.random() - 0.5) * tilt, Math.random() * Math.PI * 2, (Math.random() - 0.5) * tilt);
+      if (hug) {
+        // 비탈·절벽에서는 면이 향한 쪽으로 기울여 자람
+        const e = 0.5;
+        tmp.set(floorY(x - e, z) - floorY(x + e, z), 2 * e, floorY(x, z - e) - floorY(x, z + e)).normalize().lerp(UP, 1 - hug).normalize();
+        d.quaternion.premultiply(lean.setFromUnitVectors(UP, tmp));
+      }
       if (stretch) d.scale.set(s, stretch(x, z, y), s);
       else d.scale.set(s, s * (0.8 + Math.random() * 0.4), s);
       d.updateMatrix();
       mesh.setMatrixAt(placed, d.matrix);
-      mesh.setColorAt(placed, c.set(colors[Math.floor(Math.random() * colors.length)]).offsetHSL(0, 0, (Math.random() - 0.5) * 0.08));
+      mesh.setColorAt(placed, c.set(colors[Math.floor(Math.random() * colors.length)]).offsetHSL((Math.random() - 0.5) * 0.03, -0.14, (Math.random() - 0.5) * 0.1 - 0.02));
       placed++;
     }
     mesh.count = placed;
@@ -481,18 +509,27 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
 
   function buildDecor() {
     const t = site.terrain;
-    const rigid = () => oceanMat({ roughness: 0.75 });
+    const rigid = () => oceanMat({ roughness: 0.75 }, { detail: 'coral' });
     const swaying = (sway, swayH) => oceanMat({ roughness: 0.7, side: THREE.DoubleSide }, { sway, swayH });
+    const softMat = () => oceanMat({ roughness: 0.65, side: THREE.DoubleSide }, { sway: 0.05, swayH: 0.8, detail: 'coral' });
     const fanMat = (tex) =>
       patchOceanMaterial(new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 }), shared, { sway: 0.05, swayH: 1.5 });
+    // 덩어리 산호를 세 모양(몽글몽글·손가락·양배추)으로 나눠 심음
+    const corals = (count, base) => {
+      const opts = { hug: 0.75, ...base };
+      const n = (k) => Math.round(count * k * (LITE ? 0.9 : 1.6));
+      scatter(DECOR.clumpGeo(LITE ? 3 : 5), rigid(), n(0.45), opts);
+      scatter(DECOR.fingerGeo(), oceanMat({ roughness: 0.75, side: THREE.DoubleSide }, { detail: 'coral' }), n(0.3), opts);
+      scatter(DECOR.cabbageGeo(), oceanMat({ roughness: 0.75, side: THREE.DoubleSide }, { detail: 'coral' }), n(0.3), { ...opts, tilt: 0.25, sink: 0.05 });
+    };
     const rocks = (count, colors, scale, sink = 0.35) =>
-      scatter(DECOR.rockGeo(), oceanMat({ roughness: 0.95 }), count, { where: () => 1, scale, colors, sink, tilt: 0.6 });
+      scatter(DECOR.rockGeo(LITE ? 2 : 3), oceanMat({ roughness: 0.95 }, { detail: 'rock' }), count, { where: (x, z, i) => (i.slope < 0.9 ? 1 : 0), scale, colors, sink, tilt: 0.6, hug: 0.8 });
 
     if (t === 'reef') {
       const onBommy = (lo, hi = 1) => (x, z, i) => (i.rel > lo ? hi : 0.04);
-      scatter(DECOR.clumpGeo(), rigid(), 900, { where: onBommy(0.9, 1), scale: [0.35, 1.1], colors: ['#e2725b', '#c084fc', '#60a5fa', '#fbbf24', '#f472b6', '#34d399', '#a3a35c', '#fb923c'], sink: 0.2, tilt: 0.5 });
-      scatter(DECOR.staghornGeo(), oceanMat({ roughness: 0.75, side: THREE.DoubleSide }), 400, { where: onBommy(1.0, 0.95), scale: [0.6, 1.5], colors: ['#f08a6c', '#b794f4', '#6ea8fe', '#f2c879', '#f472b6', '#7dd3c0'] });
-      scatter(DECOR.brainGeo(), rigid(), 160, { where: onBommy(0.7, 0.8), scale: [0.5, 1.5], colors: ['#d4b36a', '#9bc27a', '#e8a87c', '#c9d66b'], sink: 0.15 });
+      corals(900, { where: onBommy(0.9, 1), scale: [0.35, 1.1], colors: ['#e2725b', '#c084fc', '#60a5fa', '#fbbf24', '#f472b6', '#34d399', '#a3a35c', '#fb923c'], sink: 0.2, tilt: 0.5 });
+      scatter(DECOR.staghornGeo(), oceanMat({ roughness: 0.75, side: THREE.DoubleSide }, { detail: 'coral' }), 400, { where: onBommy(1.0, 0.95), scale: [0.6, 1.5], colors: ['#f08a6c', '#b794f4', '#6ea8fe', '#f2c879', '#f472b6', '#7dd3c0'] });
+      scatter(DECOR.brainGeo(), rigid(), 160, { hug: 0.8, where: onBommy(0.7, 0.8), scale: [0.5, 1.5], colors: ['#d4b36a', '#9bc27a', '#e8a87c', '#c9d66b'], sink: 0.15 });
       scatter(DECOR.tableGeo(), rigid(), 80, { where: (x, z, i) => (i.rel > 2 && i.slope < 0.8 ? 0.9 : 0), scale: [0.9, 1.9], colors: ['#a7c4a0', '#d1b48c', '#8fb8c9', '#c4a7d8'] });
       const fanTex = DECOR.fanTexture();
       scatter(DECOR.fanGeo(), fanMat(fanTex), 110, {
@@ -501,15 +538,16 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         colors: ['#c026d3', '#e11d48', '#f97316', '#a855f7'],
         tilt: 0.25
       });
-      scatter(DECOR.spongeGeo(), oceanMat({ roughness: 0.8, side: THREE.DoubleSide }), 60, { where: onBommy(0.6, 0.7), scale: [0.6, 1.3], colors: ['#a855f7', '#f59e0b', '#ef4444', '#eab308'] });
+      scatter(DECOR.spongeGeo(), oceanMat({ roughness: 0.8, side: THREE.DoubleSide }, { detail: 'coral' }), 60, { where: onBommy(0.6, 0.7), scale: [0.6, 1.3], colors: ['#a855f7', '#f59e0b', '#ef4444', '#eab308'] });
       scatter(DECOR.anemoneGeo('#ffffff', '#ffffff', 0.5, 50), swaying(0.12, 0.6), 16, { where: onBommy(0.5, 0.6), scale: [0.6, 1.1], colors: ['#a3e635', '#f0abfc', '#fda4af', '#fcd34d'] });
       scatter(DECOR.grassGeo(), swaying(0.1, 0.9), 1100, { where: (x, z, i) => (i.rel < 0.6 && i.slope < 0.25 && fbm(x * 0.08, z * 0.08) > -0.05 ? 1 : 0), scale: [0.8, 1.4], colors: ['#5b8a3a', '#6e9a46', '#4f7a32'], tilt: 0.3, avoidStart: 2 });
       scatter(DECOR.starGeo(), rigid(), 30, { where: (x, z, i) => (i.rel < 0.8 ? 1 : 0), scale: [0.8, 1.3], colors: ['#2563eb', '#3b82f6', '#f97316'], sink: 0, tilt: 0.1 });
       rocks(45, ['#cdbb94', '#b9a77f'], [0.2, 0.7]);
     } else if (t === 'jeju') {
       rocks(170, ['#8a8577', '#6f6a5e', '#9a9384', '#7a6f62'], [0.8, 2.8]);
-      scatter(DECOR.clumpGeo(), rigid(), 600, { where: (x, z, i) => (i.slope > 0.3 || i.rel > 3 ? 1 : 0.05), scale: [0.5, 1.4], colors: ['#ff6f91', '#ff9671', '#c77dff', '#ffc75f', '#f9f871', '#ff5e78'], sink: 0.2, tilt: 0.6 });
-      scatter(DECOR.softCoralGeo(), swaying(0.05, 0.8), 650, {
+      corals(600, { where: (x, z, i) => (i.slope > 0.3 || i.rel > 3 ? 1 : 0.05), scale: [0.5, 1.4], colors: ['#ff6f91', '#ff9671', '#c77dff', '#ffc75f', '#f9f871', '#ff5e78'], sink: 0.2, tilt: 0.6 });
+      scatter(DECOR.softCoralGeo(), softMat(), LITE ? 300 : 650, {
+        hug: 0.65,
         where: (x, z, i) => (i.slope > 0.2 || i.rel > 1.8 ? 0.95 : 0.1),
         scale: [0.6, 1.8],
         colors: ['#ff5c8a', '#ff3d5a', '#ff8a3d', '#c77dff', '#ffd23f', '#ff9ecf'],
@@ -523,12 +561,12 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         tilt: 0.3
       });
       scatter(DECOR.grassGeo(), swaying(0.1, 0.9), 750, { where: (x, z, i) => (i.rel < 3 ? 0.9 : 0.2), scale: [0.8, 1.5], colors: ['#8a6d1f', '#9c7d2a', '#6f5a18'], tilt: 0.3, avoidStart: 2 });
-      scatter(DECOR.spongeGeo(), oceanMat({ roughness: 0.8, side: THREE.DoubleSide }), 30, { where: () => 0.5, scale: [0.5, 1], colors: ['#f59e0b', '#fb923c'] });
+      scatter(DECOR.spongeGeo(), oceanMat({ roughness: 0.8, side: THREE.DoubleSide }, { detail: 'coral' }), 30, { where: () => 0.5, scale: [0.5, 1], colors: ['#f59e0b', '#fb923c'] });
       scatter(DECOR.urchinGeo('#ffffff'), rigid(), 50, { where: (x, z, i) => (i.slope > 0.15 ? 0.8 : 0.2), scale: [1, 1.6], colors: ['#3b1f4a', '#1f1f2e'], sink: 0 });
     } else if (t === 'lagoon') {
       const onHead = (lo, hi = 1) => (x, z, i) => (i.rel > lo ? hi : 0.015);
-      scatter(DECOR.clumpGeo(), rigid(), 650, { where: onHead(0.8), scale: [0.35, 1], colors: ['#e2725b', '#c084fc', '#60a5fa', '#fbbf24', '#f472b6', '#34d399'], sink: 0.2, tilt: 0.5 });
-      scatter(DECOR.staghornGeo(), oceanMat({ roughness: 0.75, side: THREE.DoubleSide }), 320, { where: onHead(0.7, 0.9), scale: [0.6, 1.4], colors: ['#f2c879', '#b794f4', '#7dd3c0', '#f08a6c'] });
+      corals(650, { where: onHead(0.8), scale: [0.35, 1], colors: ['#e2725b', '#c084fc', '#60a5fa', '#fbbf24', '#f472b6', '#34d399'], sink: 0.2, tilt: 0.5 });
+      scatter(DECOR.staghornGeo(), oceanMat({ roughness: 0.75, side: THREE.DoubleSide }, { detail: 'coral' }), 320, { where: onHead(0.7, 0.9), scale: [0.6, 1.4], colors: ['#f2c879', '#b794f4', '#7dd3c0', '#f08a6c'] });
       scatter(DECOR.tableGeo(), rigid(), 70, { where: (x, z, i) => (i.rel > 1.5 && i.slope < 0.7 ? 0.9 : 0), scale: [1, 2.1], colors: ['#a7c4a0', '#d1b48c', '#8fb8c9'] });
       scatter(DECOR.brainGeo(), rigid(), 90, { where: onHead(0.5, 0.7), scale: [0.5, 1.3], colors: ['#d4b36a', '#9bc27a', '#e8a87c'], sink: 0.15 });
       scatter(DECOR.anemoneGeo('#ffffff', '#ffffff', 0.5, 50), swaying(0.12, 0.6), 10, { where: onHead(0.5, 0.6), scale: [0.6, 1.1], colors: ['#fda4af', '#a3e635'] });
@@ -537,27 +575,27 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       rocks(25, ['#e8dcc0', '#d6c8a6'], [0.2, 0.6]);
     } else if (t === 'wall') {
       const onReef = (x, z, i) => (i.rel > 1.5 || i.slope > 0.35 ? 1 : 0.03);
-      scatter(DECOR.clumpGeo(), rigid(), 950, { where: onReef, scale: [0.35, 1.1], colors: ['#e2725b', '#c084fc', '#fbbf24', '#f472b6', '#34d399', '#fb923c', '#60a5fa'], sink: 0.2, tilt: 0.6 });
-      scatter(DECOR.softCoralGeo(), swaying(0.05, 0.8), 500, { where: (x, z, i) => (i.slope > 0.3 ? 0.95 : i.rel > 3 ? 0.4 : 0.02), scale: [0.6, 1.6], colors: ['#ff5c8a', '#ff8a3d', '#c77dff', '#ffd23f', '#ff9ecf'], tilt: 0.4 });
-      scatter(DECOR.staghornGeo(), oceanMat({ roughness: 0.75, side: THREE.DoubleSide }), 300, { where: (x, z, i) => (i.rel > 8 ? 0.9 : 0.02), scale: [0.6, 1.5], colors: ['#f08a6c', '#b794f4', '#6ea8fe', '#f2c879'] });
+      corals(950, { where: onReef, scale: [0.35, 1.1], colors: ['#e2725b', '#c084fc', '#fbbf24', '#f472b6', '#34d399', '#fb923c', '#60a5fa'], sink: 0.2, tilt: 0.6 });
+      scatter(DECOR.softCoralGeo(), softMat(), LITE ? 240 : 500, { hug: 0.65, where: (x, z, i) => (i.slope > 0.3 ? 0.95 : i.rel > 3 ? 0.4 : 0.02), scale: [0.6, 1.6], colors: ['#ff5c8a', '#ff8a3d', '#c77dff', '#ffd23f', '#ff9ecf'], tilt: 0.4 });
+      scatter(DECOR.staghornGeo(), oceanMat({ roughness: 0.75, side: THREE.DoubleSide }, { detail: 'coral' }), 300, { where: (x, z, i) => (i.rel > 8 ? 0.9 : 0.02), scale: [0.6, 1.5], colors: ['#f08a6c', '#b794f4', '#6ea8fe', '#f2c879'] });
       scatter(DECOR.fanGeo(), fanMat(DECOR.fanTexture()), 140, { where: (x, z, i) => (i.slope > 0.45 ? 0.9 : 0.01), scale: [0.8, 1.8], colors: ['#c026d3', '#e11d48', '#f97316'], tilt: 0.25 });
       scatter(DECOR.tableGeo(), rigid(), 60, { where: (x, z, i) => (i.rel > 8 && i.slope < 0.6 ? 0.8 : 0), scale: [1, 2], colors: ['#a7c4a0', '#d1b48c', '#c4a7d8'] });
       scatter(DECOR.anemoneGeo('#ffffff', '#ffffff', 0.5, 50), swaying(0.12, 0.6), 12, { where: onReef, scale: [0.6, 1.1], colors: ['#fda4af', '#f0abfc'] });
-      scatter(DECOR.spongeGeo(), oceanMat({ roughness: 0.8, side: THREE.DoubleSide }), 50, { where: onReef, scale: [0.6, 1.3], colors: ['#a855f7', '#f59e0b', '#ef4444'] });
+      scatter(DECOR.spongeGeo(), oceanMat({ roughness: 0.8, side: THREE.DoubleSide }, { detail: 'coral' }), 50, { where: onReef, scale: [0.6, 1.3], colors: ['#a855f7', '#f59e0b', '#ef4444'] });
       scatter(DECOR.grassGeo(), swaying(0.1, 0.9), 400, { where: (x, z, i) => (i.rel < 0.8 && i.slope < 0.2 ? 0.6 : 0), scale: [0.7, 1.2], colors: ['#8a9a46', '#6e8a3a'], tilt: 0.3, avoidStart: 2 });
       rocks(40, ['#d9c9a2', '#c2b088'], [0.3, 0.9]);
     } else if (t === 'lava') {
       rocks(220, ['#2f2e2c', '#3a3835', '#25241f', '#45423c'], [0.6, 2.2]);
-      scatter(DECOR.staghornGeo(), oceanMat({ roughness: 0.75, side: THREE.DoubleSide }), 380, { where: (x, z, i) => (i.rel > 1.2 ? 0.9 : 0.05), scale: [0.5, 1.2], colors: ['#c9b458', '#b8a65a', '#d4c27a', '#9fae6a'] });
+      scatter(DECOR.staghornGeo(), oceanMat({ roughness: 0.75, side: THREE.DoubleSide }, { detail: 'coral' }), 380, { where: (x, z, i) => (i.rel > 1.2 ? 0.9 : 0.05), scale: [0.5, 1.2], colors: ['#c9b458', '#b8a65a', '#d4c27a', '#9fae6a'] });
       scatter(DECOR.brainGeo(), rigid(), 150, { where: (x, z, i) => (i.rel > 0.8 ? 0.8 : 0.05), scale: [0.5, 1.6], colors: ['#c9b458', '#9bc27a', '#a8b46a', '#7a9c8a'], sink: 0.2 });
-      scatter(DECOR.clumpGeo(), rigid(), 300, { where: (x, z, i) => (i.slope > 0.3 ? 0.8 : 0.1), scale: [0.3, 0.8], colors: ['#d4c27a', '#a78bfa', '#94a3b8', '#e2725b'], sink: 0.2, tilt: 0.6 });
+      corals(300, { where: (x, z, i) => (i.slope > 0.3 ? 0.8 : 0.1), scale: [0.3, 0.8], colors: ['#d4c27a', '#a78bfa', '#94a3b8', '#e2725b'], sink: 0.2, tilt: 0.6 });
       scatter(DECOR.urchinGeo('#ffffff'), rigid(), 120, { where: (x, z, i) => (i.slope > 0.15 ? 0.9 : 0.3), scale: [0.9, 1.5], colors: ['#7f1d1d', '#1f1f2e', '#4c1d95'], sink: 0 });
       scatter(DECOR.grassGeo(), swaying(0.1, 0.9), 300, { where: (x, z, i) => (i.rel < 0.6 ? 0.5 : 0), scale: [0.6, 1.1], colors: ['#7a8a3a', '#5f6e2e'], tilt: 0.3, avoidStart: 2 });
     } else if (t === 'galapagos') {
       // 검은 화산 바위 + 이구아나가 뜯어 먹는 초록·붉은 해조류 + 연필성게·초코칩불가사리
       rocks(240, ['#2c2b29', '#3a3834', '#24231f', '#4a463f'], [0.7, 2.6]);
       scatter(DECOR.grassGeo(), swaying(0.08, 0.5), 900, { where: (x, z, i) => (i.rel > 0.6 || i.slope > 0.2 ? 0.9 : 0.25), scale: [0.4, 0.8], colors: ['#4f8a3a', '#6aa04a', '#8a3a3a', '#a8543a'], tilt: 0.5 });
-      scatter(DECOR.clumpGeo(), rigid(), 260, { where: (x, z, i) => (i.slope > 0.3 ? 0.8 : 0.1), scale: [0.3, 0.8], colors: ['#f2a93b', '#e8833a', '#f4d35e', '#c9a0dc'], sink: 0.2, tilt: 0.6 });
+      corals(260, { where: (x, z, i) => (i.slope > 0.3 ? 0.8 : 0.1), scale: [0.3, 0.8], colors: ['#f2a93b', '#e8833a', '#f4d35e', '#c9a0dc'], sink: 0.2, tilt: 0.6 });
       const fanTex = DECOR.fanTexture();
       scatter(DECOR.fanGeo(), fanMat(fanTex), 40, { where: (x, z, i) => (i.slope > 0.4 ? 0.9 : 0.02), scale: [0.6, 1.3], colors: ['#f2c94c', '#e07a5f', '#9a7fb0'], tilt: 0.3 });
       scatter(DECOR.urchinGeo('#ffffff'), rigid(), 110, { where: (x, z, i) => (i.rel > 0.4 ? 0.9 : 0.3), scale: [1.1, 1.7], colors: ['#8a2a1e', '#5a2a1e', '#2a1f2e'], sink: 0 });
@@ -575,7 +613,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         avoidStart: 3
       });
       scatter(DECOR.grassGeo(), swaying(0.12, 0.9), 650, { where: () => 0.8, scale: [0.8, 1.5], colors: ['#9b3b4a', '#7a2e3a', '#a8744a'], tilt: 0.3 });
-      scatter(DECOR.clumpGeo(), rigid(), 260, { where: (x, z, i) => (i.slope > 0.3 ? 0.8 : 0.1), scale: [0.4, 1], colors: ['#ff7a9a', '#f3a86a', '#c9a0dc'], sink: 0.2, tilt: 0.6 });
+      corals(260, { where: (x, z, i) => (i.slope > 0.3 ? 0.8 : 0.1), scale: [0.4, 1], colors: ['#ff7a9a', '#f3a86a', '#c9a0dc'], sink: 0.2, tilt: 0.6 });
       scatter(DECOR.urchinGeo('#ffffff'), rigid(), 90, { where: (x, z, i) => (i.rel > 0.5 ? 0.9 : 0.4), scale: [1, 1.5], colors: ['#3b1f4a', '#1f1f2e'], sink: 0 });
       scatter(DECOR.starGeo(), rigid(), 40, { where: () => 1, scale: [0.8, 1.4], colors: ['#f97316', '#7c3aed', '#facc15'], sink: 0, tilt: 0.2 });
       scatter(DECOR.anemoneGeo('#ffffff', '#ffffff', 0.4, 40), swaying(0.1, 0.5), 30, { where: (x, z, i) => (i.rel > 0.8 ? 0.9 : 0.1), scale: [0.4, 0.8], colors: ['#f472b6', '#fde68a', '#fb7185'] });
@@ -869,13 +907,16 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     root.add(parts.motes, bubbles.pts);
   }
 
-  function makeModel(id) {
+  function makeModel(id, motion = null) {
     const model = CREATURE_BUILDERS[id]();
+    model.motion = motion;
     model.group.traverse((o) => {
       if (!o.isMesh) return;
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       mats.forEach((m) => {
-        if (m.isMeshStandardMaterial) patchOceanMaterial(m, shared, o.userData.fx || {});
+        if (!m.isMeshStandardMaterial) return;
+        dressSkin(m);
+        patchOceanMaterial(m, shared, { detail: 'skin', motion, ...o.userData.fx });
       });
     });
     return model;
@@ -883,7 +924,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
 
   function buildCreatures() {
     creatures = site.creatures.map((place, i) => {
-      const model = makeModel(place.id);
+      const model = makeModel(place.id, { beat: { value: i * 3.1 }, effort: { value: 1 }, bend: { value: 0 } });
       model.group.rotation.order = 'YXZ';
       model.animate(0);
       _box.setFromObject(model.group);
@@ -912,6 +953,10 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         tgtTimer: 0,
         pause: 0,
         burst: 0,
+        turnV: 0,
+        yawV: 0,
+        vel: place.speed || 0,
+        clock: 0,
         burstTimer: 2 + Math.random() * 3
       };
       if (place.r === 0) {
@@ -2043,12 +2088,15 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       const a = Math.random() * Math.PI * 2;
       const d = Math.sqrt(Math.random()) * radius;
       c.tgt = { x: c.center.x + Math.cos(a) * d, z: c.center.z + Math.sin(a) * d };
+      c.rise = (Math.random() - 0.4) * Math.min(1.4, (c.place.h || 0) * 0.9); // 갈 곳마다 높이도 다르게
       c.tgtTimer = 5 + Math.random() * 8;
       const pauseChance = c.mode === 'crawl' ? 0.5 : c.mode === 'wander' ? 0.3 : c.mode === 'bottom' ? 0.25 : 0;
       if (Math.random() < pauseChance) c.pause = 1.5 + Math.random() * 3.5; // 멈춰서 둘러보기
     }
     const goal = Math.atan2(-(c.tgt.x - c.px), -(c.tgt.z - c.pz));
-    const turn = THREE.MathUtils.clamp(wrapAngle(goal - c.heading), -turnRate * dt, turnRate * dt);
+    // 핸들을 확 꺾지 않고 서서히 틀었다가 서서히 풂
+    c.turnV = THREE.MathUtils.damp(c.turnV, THREE.MathUtils.clamp(wrapAngle(goal - c.heading) * 1.8, -turnRate, turnRate), c.mode === 'dart' ? 8 : 3, dt);
+    const turn = c.turnV * dt;
     c.heading += turn;
     let want = speed * speedK;
     if (c.pause > 0) {
@@ -2117,6 +2165,32 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     return m;
   }
 
+  // 꼬리·날개 젓는 박자와 세기, 몸 휨을 실제 빠르기와 도는 정도에 맞춤
+  function swimMotion(c, v, yawRate, dt) {
+    if (dt <= 0) return;
+    const m = c.model.motion;
+    const cruise = Math.max(0.12, c.place.speed || 0.2);
+    const school = c.model.school;
+    const was = c.vel;
+    c.vel = THREE.MathUtils.damp(c.vel, Math.min(v, cruise * 5), 4, dt);
+    const ratio = c.vel / cruise;
+    const push = THREE.MathUtils.clamp(((c.vel - was) / dt / cruise) * 0.5, -0.45, 0.8); // 속도를 올릴 땐 세게, 줄일 땐 거의 안 저음
+    const fear = school ? school.fear : 0;
+    m.effort.value = THREE.MathUtils.damp(m.effort.value, THREE.MathUtils.clamp(0.35 + ratio * 0.62 + push + fear * 0.7, 0.22, 1.9), 3.5, dt);
+    const tempo = THREE.MathUtils.clamp(0.42 + ratio * 0.55 + push * 0.5 + fear * 0.8, 0.35, 2.4);
+    m.beat.value += dt * tempo;
+    c.clock += dt * (c.mode === 'crawl' || c.mode === 'drift' ? 1 : THREE.MathUtils.clamp(tempo, 0.5, 1.7));
+    const curve = THREE.MathUtils.clamp(yawRate / Math.max(c.vel, cruise * 0.4, 0.15), -2, 2);
+    if (school) {
+      school.speed = THREE.MathUtils.damp(school.speed, c.vel, 2, dt);
+      school.curve = THREE.MathUtils.damp(school.curve, THREE.MathUtils.clamp(curve, -0.12, 0.12), 1.2, dt);
+    } else {
+      const stiff = c.mode === 'crawl' || c.mode === 'drift' ? 0 : c.mode === 'bottom' ? 0.3 : 1; // 기어다니거나 납작한 친구는 거의 안 휨
+      const goal = THREE.MathUtils.clamp(curve * c.foot * 1.6, -0.9, 0.9) * stiff;
+      m.bend.value = THREE.MathUtils.damp(m.bend.value, goal, 3, dt);
+    }
+  }
+
   function updateCreatures(frameDt) {
     behavior.update(frameDt, !!stage?.current);
     for (const c of creatures) {
@@ -2132,9 +2206,11 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         let z;
         let yawRate = 0;
         const bob = Math.sin(time * 0.3 + c.seed);
+        // 힘차게 젓다가 미끄러지듯 쉬어 감
+        const pace = 1 + 0.26 * Math.sin(time * 0.37 + c.seed) + 0.16 * Math.sin(time * 0.83 + c.seed * 2.3);
         if (c.mode === 'patrol') {
           // 8자로 순찰
-          c.angle += (c.dir * pl.speed * dt) / (pl.r * 1.25);
+          c.angle += (c.dir * pl.speed * pace * dt) / (pl.r * 1.25);
           const lx = pl.r * Math.sin(c.angle);
           const lz = pl.r * 0.7 * Math.sin(c.angle) * Math.cos(c.angle) * 2;
           const ca = Math.cos(c.seed);
@@ -2143,7 +2219,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
           z = c.center.z + lx * sa + lz * ca;
         } else if (c.mode === 'cruise') {
           // 넓은 타원으로 느긋하게
-          c.angle += (c.dir * pl.speed * dt) / pl.r;
+          c.angle += (c.dir * pl.speed * pace * dt) / pl.r;
           const lx = Math.cos(c.angle) * pl.r;
           const lz = Math.sin(c.angle) * pl.r * 0.6;
           const ca = Math.cos(c.seed);
@@ -2158,7 +2234,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
           z = c.pz;
         } else {
           // circle · breathe: 둥글게 돌되 반지름이 천천히 커졌다 작아졌다
-          c.angle += (c.dir * pl.speed * dt) / pl.r;
+          c.angle += (c.dir * pl.speed * pace * dt) / pl.r;
           const rr = pl.r * (1 + 0.15 * Math.sin(time * 0.13 + c.seed));
           x = c.center.x + Math.cos(c.angle) * rr;
           z = c.center.z + Math.sin(c.angle) * rr;
@@ -2179,7 +2255,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         else if (c.mode === 'bottom') want = ground + pl.h + bob * 0.1;
         else if (c.mode === 'cruise') want = ground + pl.h + Math.sin(time * 0.11 + c.seed) * 1.6;
         else if (c.mode === 'drift') want = ground + pl.h + Math.sin(time * 0.45 + c.seed) * 1.1;
-        else want = ground + pl.h + bob * 0.4;
+        else want = ground + pl.h + bob * 0.4 + (c.mode === 'wander' ? c.rise || 0 : 0);
         if (c.mode === 'breathe' && !pl.follow) {
           // 가끔 수면으로 올라가 숨을 쉬고 다시 내려감
           const period = 34 + (c.seed % 9);
@@ -2218,20 +2294,22 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
           const before = g.rotation.y;
           g.rotation.y = m.heading; // 임무 중 방향은 이미 부드럽게 도는 값
           yawRate = wrapAngle(g.rotation.y - before) / Math.max(frameDt, 1e-3);
-        } else if (vh > 0.01) {
-          const yawGoal = Math.atan2(-vx, -vz);
-          const before = g.rotation.y;
-          const turnBy = wrapAngle(yawGoal - g.rotation.y) * (1 - Math.exp(-5 * frameDt));
-          g.rotation.y += c.off ? THREE.MathUtils.clamp(turnBy, -2 * frameDt, 2 * frameDt) : turnBy;
-          if (!yawRate) yawRate = wrapAngle(g.rotation.y - before) / Math.max(frameDt, 1e-3);
+          c.yawV = yawRate;
+        } else if (vh > 0.01 || (c.mode in AGENT && !c.off)) {
+          // 쉬는 동안에도 몸이 갈 쪽을 따라 돌고, 회전은 서서히 시작해서 서서히 멈춤
+          const yawGoal = c.mode in AGENT && !c.off ? c.heading : Math.atan2(-vx, -vz);
+          c.yawV = THREE.MathUtils.damp(c.yawV, THREE.MathUtils.clamp(wrapAngle(yawGoal - g.rotation.y) * 4, -2.2, 2.2), 10, frameDt);
+          g.rotation.y += c.yawV * frameDt;
+          yawRate = c.yawV;
         }
         const flat = c.mode === 'crawl';
         g.rotation.x = THREE.MathUtils.damp(g.rotation.x, flat ? 0 : m?.pitch !== undefined ? m.pitch : THREE.MathUtils.clamp(Math.atan2(vy, Math.max(vh, 0.05)), -0.45, 0.45), 3, frameDt);
         g.rotation.z = THREE.MathUtils.damp(g.rotation.z, flat ? 0 : THREE.MathUtils.clamp(yawRate * 0.25, -0.35, 0.35), 3, frameDt);
         g.position.set(x, c.y, z);
-      }
+        swimMotion(c, prevY === null ? 0 : Math.hypot(vh, vy), yawRate, frameDt);
+      } else c.clock += frameDt;
       behavior.sense(c, frameDt);
-      c.model.animate(time + c.seed);
+      c.model.animate((c.model.school ? time : c.clock) + c.seed);
 
       if (!found.has(c.id)) {
         tmp.copy(g.position).project(camera);

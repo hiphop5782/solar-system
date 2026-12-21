@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { LITE, oceanTexture } from './ocean-textures.js?v=188';
 
 // 다이버 바닷속 생물 절차적 모델. 모든 모델은 -Z 방향이 앞이고 단위는 m 입니다.
 // 각 build 함수는 { group, animate(t) } 를 돌려줍니다.
@@ -10,6 +11,107 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 const tmpColor = new THREE.Color();
 const tmpMatrix = new THREE.Matrix4();
 
+// ---------- 표면 질감 (ocean-textures.js) ----------
+// fx.detail: 'ground' 바닥(모래+바위) · 'rock' 놓인 바위 · 'coral' 산호 · 'skin' 생물
+const DETAIL = { ground: 1, rock: 2, coral: 3, skin: 4 };
+// 비늘이 큰 물고기: [둘레, 길이] 방향으로 비늘 무늬(8칸)를 되풀이하는 수
+const SCALES = {
+  napoleon: [5, 5], parrotfish: [4, 4], kobudai: [5, 5], sheephead: [5, 5], garibaldi: [5, 4], grouper: [7, 6], seabass: [7, 6], rockfish: [6, 5],
+  clownfish: [5, 5], bluetang: [7, 7], butterfly: [5, 5], emperorangel: [7, 7], moorishidol: [7, 7], triggerfish: [6, 6], stripedbeak: [7, 6],
+  sardine: [4, 5], damsel: [3, 3], anthias: [4, 4], barracuda: [7, 10], trevally: [8, 7]
+};
+const HIDE = { reefshark: 9, hammerhead: 10, leopardshark: 8, whaleshark: 14, sunfish: 8, filefish: 7, boxfish: 6, puffer: 6, mackerel: 5 };
+// GLB 물고기 몸통에 비늘·살결을 입힘 (재질 이름이 <종>_skin)
+export function dressSkin(mat) {
+  if (mat.normalMap || !mat.map || !/_skin$/.test(mat.name)) return;
+  const id = mat.name.slice(0, -5);
+  const rep = SCALES[id] || (HIDE[id] && [HIDE[id], HIDE[id]]);
+  if (!rep) return;
+  mat.normalMap = oceanTexture(SCALES[id] ? 'scale' : 'hide').clone();
+  mat.normalMap.userData = { own: true };
+  mat.normalMap.repeat.set(...rep);
+  mat.normalScale.setScalar(SCALES[id] ? 0.55 : 0.4);
+  mat.userData.scaly = !!SCALES[id];
+}
+
+const DETAIL_VERT = `
+  #if OCEAN_DETAIL == 1
+    attribute vec2 aGround; varying vec2 vGround;
+  #endif
+  #if OCEAN_DETAIL == 3
+    varying float vTip;
+  #endif`;
+const DETAIL_FRAG = `
+  #if OCEAN_DETAIL == 1
+    varying vec2 vGround; uniform vec3 uRockCol;
+  #endif
+  #if OCEAN_DETAIL == 3
+    varying float vTip;
+  #endif
+  #if OCEAN_DETAIL >= 1 && OCEAN_DETAIL <= 3
+    uniform sampler2D uDetailTex; uniform sampler2D uSandTex;
+    vec3 oGrad = vec3(0.0);
+    // 세 방향에서 비춘 무늬를 면이 향한 쪽에 맞춰 섞음 (TV 는 가장 센 방향 하나만)
+    vec4 oceanTri(vec3 p, vec3 n, out vec3 g) {
+      vec3 w = pow(abs(n), vec3(4.0));
+      #if OCEAN_LITE
+        vec4 t;
+        if (w.y >= w.x && w.y >= w.z) { t = texture2D(uDetailTex, p.xz); g = vec3(t.r - 0.5, 0.0, t.g - 0.5) * 2.0; }
+        else if (w.x >= w.z) { t = texture2D(uDetailTex, p.zy); g = vec3(0.0, t.g - 0.5, t.r - 0.5) * 2.0; }
+        else { t = texture2D(uDetailTex, p.xy); g = vec3(t.r - 0.5, t.g - 0.5, 0.0) * 2.0; }
+        return t;
+      #else
+        w /= w.x + w.y + w.z;
+        vec4 a = texture2D(uDetailTex, p.zy);
+        vec4 b = texture2D(uDetailTex, p.xz);
+        vec4 c = texture2D(uDetailTex, p.xy);
+        g = (vec3(0.0, a.g - 0.5, a.r - 0.5) * w.x + vec3(b.r - 0.5, 0.0, b.g - 0.5) * w.y + vec3(c.r - 0.5, c.g - 0.5, 0.0) * w.z) * 2.0;
+        return a * w.x + b * w.y + c * w.z;
+      #endif
+    }
+  #endif`;
+const DETAIL_COLOR = `
+  #if OCEAN_DETAIL >= 1 && OCEAN_DETAIL <= 3
+  {
+    vec3 oNw = inverseTransformDirection(normalize(vNormal), viewMatrix);
+    #if OCEAN_DETAIL == 3
+      vec4 oD = oceanTri(vOceanW * 4.6, oNw, oGrad);
+      diffuseColor.rgb *= (0.62 + 0.66 * oD.b) * (0.8 + 0.4 * oD.a);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.95, 0.86), clamp(vTip, 0.0, 1.0) * 0.62);
+      oGrad *= 0.9;
+    #else
+      vec3 oG2 = vec3(0.0);
+      vec4 oD = oceanTri(vOceanW * 0.23, oNw, oGrad);
+      float oH = oD.b;
+      #if !OCEAN_LITE
+        vec4 oD2 = oceanTri(vOceanW.yzx * 0.91 + 0.37, oNw.yzx, oG2);
+        oH = mix(oD.b, oD2.b, 0.42);
+        oGrad = oGrad + oG2.zxy * 0.7;
+      #endif
+      float oMacro = texture2D(uDetailTex, vOceanW.xz * 0.037).a;
+      #if OCEAN_DETAIL == 1
+        vec4 oS = texture2D(uSandTex, vOceanW.xz * 0.34);
+        float oM = smoothstep(0.38, 0.62, vGround.x + (oH - 0.5) * 0.7);
+        vec3 oRock = mix(uRockCol, vColor.rgb, smoothstep(0.35, 0.68, oD.a) * 0.62) * (0.34 + 1.25 * oH) * (0.8 + 0.4 * oMacro);
+        vec3 oSand = vColor.rgb * (0.74 + 0.42 * oS.b) * (0.9 + 0.2 * oMacro);
+        diffuseColor.rgb = mix(oSand, oRock, oM) * vGround.y;
+        oGrad = mix(vec3(oS.r - 0.5, 0.0, oS.g - 0.5) * 1.5, oGrad * 1.15, oM);
+      #else
+        diffuseColor.rgb *= (0.34 + 1.2 * oH) * (0.85 + 0.3 * oMacro);
+        // 바위에 붙은 분홍 산호말·이끼
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.42, 0.2, 0.24), vec3(0.2, 0.24, 0.1), step(0.5, oMacro)) * (0.5 + oH), smoothstep(0.55, 0.8, oD.a) * 0.45);
+      #endif
+    #endif
+  }
+  #endif
+  #if OCEAN_DETAIL == 4 && defined(USE_NORMALMAP)
+    diffuseColor.rgb *= 0.78 + 0.34 * texture2D(normalMap, vNormalMapUv).a;
+  #endif`;
+const DETAIL_NORMAL = `
+  #if OCEAN_DETAIL >= 1 && OCEAN_DETAIL <= 3
+    normal = normalize(normal + (viewMatrix * vec4(oGrad, 0.0)).xyz);
+  #endif`;
+
 // ---------- 공용 셰이더: 물결 빛(caustics) + 해초 흔들림 + 물고기 몸 흔들기 ----------
 export function patchOceanMaterial(mat, shared, fx = {}) {
   if (mat.userData.oceanPatched) return mat;
@@ -17,8 +119,10 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
   const sway = fx.sway || 0;
   const swim = fx.swim || 0;
   const swimY = fx.swimAxis === 'y' ? 1 : 0;
-  const flags = `#define OCEAN_SWAY ${sway > 0 ? 1 : 0}\n#define OCEAN_SWIM ${swim > 0 ? 1 : 0}\n#define OCEAN_SWIM_Y ${swimY}\n`;
-  mat.customProgramCacheKey = () => `ocean-${sway > 0}-${swim > 0}-${swimY}`;
+  const detail = DETAIL[fx.detail] || 0;
+  const head = `#define OCEAN_DETAIL ${detail}\n#define OCEAN_LITE ${LITE ? 1 : 0}\n`;
+  const flags = head + `#define OCEAN_SWAY ${sway > 0 ? 1 : 0}\n#define OCEAN_SWIM ${swim > 0 ? 1 : 0}\n#define OCEAN_SWIM_Y ${swimY}\n`;
+  mat.customProgramCacheKey = () => `ocean-${sway > 0}-${swim > 0}-${swimY}-${detail}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = shared.uTime;
     shader.uniforms.uCaustic = shared.uCaustic;
@@ -27,17 +131,37 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
     shader.uniforms.uSwim = { value: swim };
     shader.uniforms.uSwimLen = { value: fx.swimLen || 1 };
     shader.uniforms.uSwimFreq = { value: fx.swimFreq || 8 };
+    // 헤엄 박자·세기·몸 휨: ocean.js 가 빠르기에 맞춰 바꿈. 없으면(사건 속 생물) 시계대로 일정하게
+    shader.uniforms.uBeat = fx.motion?.beat || shared.uTime;
+    shader.uniforms.uEffort = fx.motion?.effort || { value: 1 };
+    shader.uniforms.uBend = fx.motion?.bend || { value: 0 };
+    shader.uniforms.uPhase = { value: fx.phase || 0 };
     shader.uniforms.uCausticK = { value: fx.caustic ?? 1 };
+    if (detail >= 1 && detail <= 3) {
+      shader.uniforms.uDetailTex = { value: oceanTexture(detail === 3 ? 'polyp' : 'rock') };
+      if (detail === 1) {
+        shader.uniforms.uSandTex = { value: oceanTexture('sand') };
+        shader.uniforms.uRockCol = { value: fx.rock };
+      }
+    }
     shader.vertexShader = flags + shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
         uniform float uTime; uniform float uSway; uniform float uSwayH; uniform float uSwim; uniform float uSwimLen; uniform float uSwimFreq;
-        varying vec3 vOceanW; varying float vOceanUp;`
+        uniform float uBeat; uniform float uEffort; uniform float uBend; uniform float uPhase;
+        varying vec3 vOceanW; varying float vOceanUp;
+        ${DETAIL_VERT}`
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
+        #if OCEAN_DETAIL == 1
+          vGround = aGround;
+        #endif
+        #if OCEAN_DETAIL == 3
+          vTip = max(0.0, color.g - 1.0);
+        #endif
         {
           vec4 oBase = vec4(0.0, 0.0, 0.0, 1.0);
           float oId = 0.0;
@@ -50,12 +174,19 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
           #if OCEAN_SWAY
             float oH = max(position.y, 0.0) / uSwayH;
             oH *= oH;
-            transformed.x += sin(uTime * 1.3 + oPh) * uSway * oH;
-            transformed.z += cos(uTime * 1.05 + oPh * 1.7) * uSway * 0.7 * oH;
+            // 너울이 지나가면 다 같이 쓸렸다가 돌아오고, 저마다 잔떨림을 얹음
+            float oSurge = sin(uTime * 0.72 + oBase.x * 0.07 + oBase.z * 0.05);
+            float oGust = 0.65 + 0.35 * sin(uTime * 0.19 + oBase.x * 0.03);
+            transformed.x += uSway * oH * oGust * (oSurge * 0.95 + sin(uTime * 1.7 + oPh) * 0.3);
+            transformed.z += uSway * oH * oGust * (cos(uTime * 0.55 + oBase.x * 0.05) * 0.45 + cos(uTime * 1.35 + oPh * 1.7) * 0.28);
           #endif
           #if OCEAN_SWIM
-            float oT = clamp(position.z / uSwimLen + 0.25, 0.0, 1.0);
-            float oWave = sin(uTime * uSwimFreq - position.z / uSwimLen * 4.0 + oId * 1.7) * uSwim * oT * oT;
+            // 물결이 머리에서 꼬리로 흘러가며 커짐. 머리도 반대로 살짝 흔들림
+            float oT = clamp(position.z / uSwimLen + 0.5, 0.0, 1.05);
+            float oAmp = 0.07 - 0.32 * oT + 0.95 * oT * oT;
+            float oWave = sin(uBeat * uSwimFreq * (1.0 + 0.16 * sin(oId * 4.7)) - oT * 4.8 + oId * 1.7 + uPhase) * uSwim * oAmp * uEffort;
+            // 도는 쪽으로 몸이 휨
+            transformed.x -= 0.5 * uBend * position.z * position.z / uSwimLen;
             #if OCEAN_SWIM_Y
               transformed.y += oWave;
             #else
@@ -79,12 +210,13 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
           vOceanUp = normalize(mat3(modelMatrix) * oN).y;
         }`
       );
-    shader.fragmentShader = shader.fragmentShader
+    shader.fragmentShader = head + shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
         uniform float uTime; uniform float uCaustic; uniform float uCausticK;
         varying vec3 vOceanW; varying float vOceanUp;
+        ${DETAIL_FRAG}
         float oceanCaustic(vec2 p) {
           float v = 0.0;
           for (int i = 0; i < 3; i++) {
@@ -95,12 +227,23 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
           return pow(v / 3.0, 5.0);
         }`
       )
+      .replace('#include <color_fragment>', `#include <color_fragment>
+${DETAIL_COLOR}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+${DETAIL_NORMAL}`)
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         float oC = oceanCaustic(vOceanW.xz * 1.15) * uCaustic * uCausticK
           * smoothstep(-0.35, 0.75, vOceanUp) * exp(vOceanW.y / 16.0);
-        totalEmissiveRadiance += (diffuseColor.rgb * 0.9 + vec3(0.22, 0.28, 0.28)) * oC;`
+        totalEmissiveRadiance += (diffuseColor.rgb * 0.9 + vec3(0.22, 0.28, 0.28)) * oC;
+        #if OCEAN_DETAIL == 4
+        {
+          // 물속에 퍼진 빛이 몸 가장자리를 감쌈
+          float oRim = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 3.0);
+          totalEmissiveRadiance += (vec3(0.1, 0.24, 0.28) + diffuseColor.rgb * 0.3) * oRim * (0.35 + 0.65 * smoothstep(-0.6, 0.6, vOceanUp)) * uCaustic;
+        }
+        #endif`
       );
   };
   return mat;
@@ -447,7 +590,7 @@ function buildSchool(geo, count, { spread = [2.5, 1.2, 2.5], len = 0.3, freq = 9
   const group = new THREE.Group();
   group.add(...ims);
   // 피할 것들: ocean-behavior.js 가 매 프레임 채움. threats 는 [x, y, z, 거리]가 이어진 배열(무리 기준 좌표)
-  const school = { threats: [], reach: Math.max(...spread) + 2, minY: -Infinity, maxY: Infinity };
+  const school = { threats: [], reach: Math.max(...spread) + 2, minY: -Infinity, maxY: Infinity, speed: 0.4, curve: 0, fear: 0 };
   let last = null;
   // 가까운 위협에서 멀어지는 쪽으로 밀려났다가, 위협이 사라지면 천천히 제자리로
   function dodge(f, dt) {
@@ -498,17 +641,30 @@ function buildSchool(geo, count, { spread = [2.5, 1.2, 2.5], len = 0.3, freq = 9
     animate(t) {
       const dt = last === null ? 0 : Math.min(0.05, Math.max(0, t - last));
       last = t;
+      // 무리 모양이 천천히 길어졌다 뭉쳤다 하고, 방향을 틀면 줄이 활처럼 휨
+      const long = 1 + 0.16 * Math.sin(t * 0.23);
+      const wide = 1 - 0.13 * Math.sin(t * 0.23) + 0.08 * Math.sin(t * 0.41);
+      const speed = Math.max(0.3, school.speed);
+      let fear = 0;
       for (let i = 0; i < count; i++) {
         const f = seeds[i];
-        const sx = Math.sin(t * swirl + f.a) * 0.5;
-        d.position.set(f.x + sx, f.y + Math.sin(t * 0.7 + f.a * 3) * 0.25, f.z + Math.cos(t * swirl * 0.8 + f.a) * 0.5);
+        const w1 = t * swirl + f.a;
+        const w2 = t * swirl * 0.8 + f.a;
+        const w3 = t * 0.7 + f.a * 3;
+        const fz = f.z * long;
+        d.position.set(f.x * wide + Math.sin(w1) * 0.5 - 0.5 * school.curve * fz * fz, f.y * wide + Math.sin(w3) * 0.25, fz + Math.cos(w2) * 0.5);
         dodge(f, dt);
-        const yaw = Math.cos(t * swirl + f.a) * 0.35;
-        d.rotation.set(Math.sin(t * 0.5 + f.a) * 0.08, f.w > 0 ? yaw + Math.atan2(Math.sin(f.yaw - yaw), Math.cos(f.yaw - yaw)) * f.w : yaw, 0);
+        fear = Math.max(fear, f.w);
+        // 저마다 실제로 움직이는 쪽을 봄
+        const vx = Math.cos(w1) * 0.5 * swirl - school.curve * fz * speed;
+        const vz = -speed - Math.sin(w2) * 0.4 * swirl;
+        const yaw = THREE.MathUtils.clamp(Math.atan2(-vx, -vz) * 0.6, -0.45, 0.45); // 무리답게 거의 같은 쪽을 봄
+        d.rotation.set(THREE.MathUtils.clamp((Math.cos(w3) * 0.175) / speed, -0.3, 0.3), f.w > 0 ? yaw + Math.atan2(Math.sin(f.yaw - yaw), Math.cos(f.yaw - yaw)) * f.w : yaw, 0);
         d.scale.setScalar(f.s);
         d.updateMatrix();
         for (const im of ims) im.setMatrixAt(i, d.matrix);
       }
+      school.fear = fear;
       for (const im of ims) im.instanceMatrix.needsUpdate = true;
     }
   };
@@ -1021,7 +1177,7 @@ function buildDolphin() {
     const group = new THREE.Group();
     const pod = [];
     for (let i = 0; i < 3; i++) {
-      const m = glbRig('dolphin', { swim: 0.14, swimLen: 2.4, swimFreq: 4.5, swimAxis: 'y' }).group;
+      const m = glbRig('dolphin', { swim: 0.14, swimLen: 2.4, swimFreq: 4.5, swimAxis: 'y', phase: i * 1.9 }).group;
       m.position.set((i - 1) * 1.6, i === 1 ? 0.6 : -0.3 * i, i * 1.2);
       if (i === 2) m.scale.setScalar(0.65);
       group.add(m);
@@ -1532,7 +1688,7 @@ function buildAnthias() {
     finColor: '#fb7185',
     colorAt: (u, v) => (v > 0.3 ? '#f97316' : '#fb923c')
   });
-  return buildSchool(glbCopy('anthias') || geo, 110, { spread: [3, 1.6, 3], len: 0.11, freq: 15, amp: 0.01, swirl: 0.5, mat: fishMat({ emissive: 0x401000, emissiveIntensity: 0.25 }) });
+  return buildSchool(glbCopy('anthias') || geo, LITE ? 60 : 110, { spread: [3, 1.6, 3], len: 0.11, freq: 15, amp: 0.01, swirl: 0.5, mat: fishMat({ emissive: 0x401000, emissiveIntensity: 0.25 }) });
 }
 
 function buildMackerel() {
@@ -2182,6 +2338,7 @@ export function disposeObject(obj) {
       seen.add(m);
       m.map?.dispose();
       m.alphaMap?.dispose();
+      if (m.normalMap?.userData.own) m.normalMap.dispose();
       m.dispose();
     }
   });

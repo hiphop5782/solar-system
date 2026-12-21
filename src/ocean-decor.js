@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { anemoneGeo, ball, mergeParts, paint, paintBy, urchinGeo } from './ocean-models.js?v=114';
 
 // 바닥 장식(산호·해초·다시마·바위) 모양. 모두 바닥(y = 0)에서 위로 자라고 크기는 약 1m 입니다.
@@ -9,50 +10,143 @@ function hashNoise(x, y, z) {
   return s - Math.floor(s);
 }
 
-// 사슴뿔 산호: 가지가 갈라지는 나무 모양
+// 각진 면이 안 보이게 이웃 면과 빛을 부드럽게 이음
+function softNormals(geo) {
+  const g = geo.clone();
+  for (const k of ['uv', 'normal']) g.deleteAttribute(k);
+  const m = mergeVertices(g, 1e-3);
+  m.computeVertexNormals();
+  const out = m.index ? m.toNonIndexed() : m;
+  geo.dispose();
+  return out;
+}
+// 가지 끝처럼 새로 자라는 곳은 희끗하게: 꼭짓점 색을 1 보다 크게 두면 셰이더(DETAIL_COLOR)가 밝은 색으로 섞음
+function tips(geo, fn) {
+  const p = geo.attributes.position;
+  const c = geo.attributes.color;
+  for (let i = 0; i < p.count; i++) {
+    const k = fn(p.getX(i), p.getY(i), p.getZ(i));
+    if (k > 0) c.setXYZ(i, 1 + k, 1 + k, 1 + k);
+  }
+  return geo;
+}
+
+// 사슴뿔 산호: 위로 휘며 갈라지는 가지, 끝은 희고 뾰족
 export function staghornGeo() {
   const parts = [];
-  const grow = (x, y, z, dir, len, r, depth) => {
-    const end = new THREE.Vector3(x, y, z).addScaledVector(dir, len);
-    const g = new THREE.CylinderGeometry(r * 0.7, r, len, 6, 1, true);
+  const up = new THREE.Vector3(0, 1, 0);
+  const seg = (from, dir, len, r0, r1, base, top) => {
+    const g = new THREE.CylinderGeometry(r1, r0, len, 6, 1, true);
     g.translate(0, len / 2, 0);
-    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
-    g.translate(x, y, z);
-    parts.push(paint(g, depth === 0 ? '#ffffff' : '#e9e9e9'));
+    const a = new THREE.Color(base);
+    const b = new THREE.Color(top);
+    const painted = paintBy(g, (x, y) => (y > len / 2 ? b : a));
+    painted.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, dir));
+    painted.translate(from.x, from.y, from.z);
+    return painted;
+  };
+  const shade = ['#ffffff', '#ececec', '#cfcfcf', '#9f9f9f', '#777777'];
+  const grow = (from, dir, len, r, depth, key) => {
+    const end = from.clone().addScaledVector(dir, len);
+    parts.push(seg(from, dir, len, r, r * 0.78, shade[depth + 1], shade[depth]));
     if (depth === 0) {
-      parts.push(paint(ball(5, 3), '#ffffff', { pos: [end.x, end.y, end.z], scale: [r * 0.8, r * 0.8, r * 0.8] }));
+      parts.push(tips(seg(end, dir, len * 0.3, r * 0.78, r * 0.1, '#ffffff', '#ffffff'), () => 1));
       return;
     }
     for (let i = 0; i < 2; i++) {
       const d = dir.clone();
-      d.x += (hashNoise(x, y + i, depth) - 0.5) * 1.1;
-      d.z += (hashNoise(z, x - i, depth) - 0.5) * 1.1;
-      d.y += 0.3;
-      grow(end.x, end.y, end.z, d.normalize(), len * 0.78, r * 0.75, depth - 1);
+      const a = hashNoise(key, i, depth) * 6.28;
+      d.x += Math.cos(a + i * 3.1) * 0.55;
+      d.z += Math.sin(a + i * 3.1) * 0.55;
+      d.y += 0.28;
+      grow(end, d.normalize(), len * (0.72 + hashNoise(key, depth, i) * 0.22), r * 0.76, depth - 1, key * 2 + i + 1);
     }
   };
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + 0.3;
-    grow(0, 0, 0, new THREE.Vector3(Math.cos(a) * 0.5, 1, Math.sin(a) * 0.5).normalize(), 0.36, 0.06, 2);
+    grow(new THREE.Vector3(Math.cos(a) * 0.04, -0.04, Math.sin(a) * 0.04), new THREE.Vector3(Math.cos(a) * 0.6, 1, Math.sin(a) * 0.6).normalize(), 0.3, 0.052, 2, i + 1);
   }
   return mergeParts(parts);
 }
 
-// 산호 덩어리: 바위를 덮는 몽글몽글한 산호(가볍게 많이 깔기 위한 모양)
-export function clumpGeo() {
+// 콜리플라워 산호: 둥근 몸에 굵은 혹이 오돌토돌 솟음
+export function clumpGeo(detail = 5) {
+  const g = new THREE.IcosahedronGeometry(1, detail);
+  const p = g.attributes.position;
+  const v = new THREE.Vector3();
+  const K = 26;
+  const knobs = Array.from({ length: K }, (_, i) => {
+    const y = 1 - (i + 0.5) * (1.5 / K);
+    const r = Math.sqrt(Math.max(0, 1 - y * y));
+    return new THREE.Vector3(Math.cos(i * 2.4) * r, y, Math.sin(i * 2.4) * r);
+  });
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    let best = -1;
+    let k = 0;
+    knobs.forEach((n, j) => {
+      const d = v.dot(n);
+      if (d > best) {
+        best = d;
+        k = j;
+      }
+    });
+    const lump = THREE.MathUtils.smoothstep(best, 0.86, 0.985);
+    const r = 0.27 + lump * (0.07 + hashNoise(k, 3, 1) * 0.05);
+    p.setXYZ(i, v.x * r * 1.12, 0.1 + v.y * r * 0.95, v.z * r * 1.12);
+  }
+  return paintBy(softNormals(g), (x, y, z) => {
+    const r = Math.hypot(x / 1.12, (y - 0.1) / 0.95, z / 1.12);
+    const k = THREE.MathUtils.clamp((r - 0.26) / 0.09, 0, 1) * 0.6 + 0.4;
+    return new THREE.Color().setScalar(k * THREE.MathUtils.smoothstep(y, -0.15, 0.2));
+  });
+}
+
+// 손가락 산호: 굵고 짧은 가지 다발
+export function fingerGeo() {
   const parts = [];
-  for (let i = 0; i < 4; i++) {
-    const r = 0.18 + hashNoise(i, 7, 1) * 0.2;
-    const g = new THREE.IcosahedronGeometry(1, i === 0 ? 1 : 0);
-    const p = g.attributes.position;
-    for (let k = 0; k < p.count; k++) {
-      const s = 1 + (hashNoise(p.getX(k) * 3, p.getY(k) * 3, p.getZ(k) * 3 + i) - 0.5) * 0.35;
-      p.setXYZ(k, p.getX(k) * s, p.getY(k) * s, p.getZ(k) * s);
-    }
-    g.computeVertexNormals();
+  for (let i = 0; i < 11; i++) {
     const a = i * 2.4;
-    const d = i === 0 ? 0 : 0.22;
-    parts.push(paintBy(g, (x, y) => (y > 0.05 ? '#ffffff' : '#bdbdbd'), { pos: [Math.cos(a) * d, r * 0.55, Math.sin(a) * d], scale: [r, r * 0.8, r] }));
+    const out = 0.07 * Math.sqrt(i);
+    const h = 0.42 - out * 0.7 + hashNoise(i, 3, 2) * 0.16;
+    const r = 0.042 + hashNoise(i, 5, 5) * 0.018;
+    const g = new THREE.LatheGeometry([[r * 0.9, 0], [r * 1.05, h * 0.5], [r * 1.15, h * 0.84], [r * 0.75, h * 0.97], [0, h]].map(([x, y]) => new THREE.Vector2(x, y)), 7);
+    const lean = 0.25 + out * 1.6;
+    const p = paintBy(g, (x, y) => (y > h * 0.6 ? '#ffffff' : y > h * 0.3 ? '#bdbdbd' : '#666666'));
+    tips(p, (x, y) => (y > h * 0.93 ? 0.75 : 0));
+    p.rotateZ(-lean * 0.7);
+    p.rotateY(-a);
+    p.translate(Math.cos(a) * out, -0.02, Math.sin(a) * out);
+    parts.push(p);
+  }
+  return mergeParts(parts);
+}
+
+// 양배추 산호: 얇은 접시가 겹겹이 말려 올라감
+export function cabbageGeo() {
+  const parts = [];
+  for (let i = 0; i < 6; i++) {
+    const R = 0.44 - i * 0.045;
+    const g = new THREE.PlaneGeometry(1, 1, 10, 3);
+    const p = g.attributes.position;
+    const arc = 2.1 + hashNoise(i, 1, 8) * 0.8;
+    for (let k = 0; k < p.count; k++) {
+      const u = p.getX(k) + 0.5;
+      const v = p.getY(k) + 0.5;
+      const a = (u - 0.5) * arc;
+      const edge = Math.sin(u * Math.PI);
+      const r = 0.05 + v * R * (0.72 + 0.28 * edge);
+      const wave = Math.sin(u * 13 + i * 2) * 0.028 * v;
+      p.setXYZ(k, Math.cos(a) * r, 0.03 + i * 0.035 + v * v * (0.17 + i * 0.045) + wave, Math.sin(a) * r);
+    }
+    const soft = softNormals(g);
+    const c = paintBy(soft, (x, y, z) => {
+      const d = Math.hypot(x, z) / R;
+      return d > 0.7 ? '#ffffff' : d > 0.4 ? '#c4c4c4' : '#777777';
+    });
+    tips(c, (x, y, z) => (Math.hypot(x, z) > R * 0.97 ? 0.8 : 0));
+    c.rotateY(i * 2.4);
+    parts.push(c);
   }
   return mergeParts(parts);
 }
@@ -65,71 +159,82 @@ export function brainGeo() {
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
     const groove = Math.sin(v.x * 9 + Math.sin(v.z * 7) * 2.2) * Math.sin(v.z * 8 + Math.sin(v.x * 6) * 2);
-    v.multiplyScalar(1 + groove * 0.035);
+    v.multiplyScalar(1 + groove * 0.05);
     p.setXYZ(i, v.x * 0.6, Math.max(-0.1, v.y) * 0.42, v.z * 0.6);
   }
-  g.computeVertexNormals();
-  return paintBy(g, (x, y, z) => {
-    const groove = Math.sin((x / 0.6) * 9 + Math.sin((z / 0.6) * 7) * 2.2) * Math.sin((z / 0.6) * 8 + Math.sin((x / 0.6) * 6) * 2);
-    return groove > 0 ? '#ffffff' : '#9a9a9a';
-  });
+  return paintBy(softNormals(g), (x, y) => (y > 0.2 ? '#ffffff' : y > 0.05 ? '#d0d0d0' : '#8a8a8a'));
 }
 
-// 탁자 산호: 짧은 기둥 위 넓은 판
+// 탁자 산호: 짧은 기둥 위 넓은 판. 잔가지가 촘촘히 돋은 윗면, 어두운 아랫면, 물결치는 가장자리
 export function tableGeo() {
-  const top = new THREE.CylinderGeometry(0.75, 0.55, 0.08, 28, 1);
-  const p = top.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i);
-    const z = p.getZ(i);
-    const a = Math.atan2(z, x);
-    const k = 1 + Math.sin(a * 7) * 0.06;
-    p.setXYZ(i, x * k, p.getY(i) + Math.hypot(x, z) * 0.12, z * k);
-  }
-  top.computeVertexNormals();
-  return mergeParts([
-    paint(new THREE.CylinderGeometry(0.08, 0.16, 0.45, 8), '#bdbdbd', { pos: [0, 0.22, 0] }),
-    paintBy(top, (x, y, z) => (Math.sin(Math.atan2(z, x) * 30) > 0.3 ? '#ffffff' : '#d6d6d6'), { pos: [0, 0.46, 0] })
-  ]);
+  const sheet = (lift, down) => {
+    const g = new THREE.RingGeometry(0.02, 1, 40, 7);
+    g.rotateX(down ? Math.PI / 2 : -Math.PI / 2);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i);
+      const z = p.getZ(i);
+      const r = Math.hypot(x, z);
+      const a = Math.atan2(z, x);
+      const rim = 0.72 * (1 + Math.sin(a * 3 + 1) * 0.07 + Math.sin(a * 11) * 0.03);
+      const y = r * r * 0.12 + (down ? -0.06 * (1 - r) : Math.sin(a * 17 + r * 9) * 0.012 * r) + Math.sin(a * 5) * 0.025 * r * r;
+      p.setXYZ(i, x * rim, y + lift, z * rim);
+    }
+    const soft = softNormals(g);
+    if (down) return paintBy(soft, (x, y, z) => (Math.hypot(x, z) > 0.5 ? '#b5b5b5' : '#8c8c8c'));
+    return tips(
+      paintBy(soft, (x, y, z) => (hashNoise(Math.round(x * 14), 1, Math.round(z * 14)) > 0.5 ? '#ffffff' : '#c2c2c2')),
+      (x, y, z) => THREE.MathUtils.smoothstep(Math.hypot(x, z), 0.6, 0.72) * 0.7
+    );
+  };
+  return mergeParts([paint(new THREE.CylinderGeometry(0.1, 0.17, 0.46, 9, 1, true), '#a0a0a0', { pos: [0, 0.22, 0] }), sheet(0.47, false), sheet(0.455, true)]);
 }
 
 // 부채 산호: 그물 무늬 그림을 붙인 판
 export function fanTexture() {
+  const S = 512;
   const c = document.createElement('canvas');
-  c.width = c.height = 256;
+  c.width = c.height = S;
   const ctx = c.getContext('2d');
   ctx.strokeStyle = '#fff';
   ctx.lineCap = 'round';
+  const nodes = [];
   const branch = (x, y, a, len, w, depth) => {
     const x2 = x + Math.cos(a) * len;
     const y2 = y + Math.sin(a) * len;
+    const mx = (x + x2) / 2 + Math.sin(a) * len * 0.08;
+    const my = (y + y2) / 2 - Math.cos(a) * len * 0.08;
     ctx.lineWidth = w;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.lineTo(x2, y2);
+    ctx.quadraticCurveTo(mx, my, x2, y2);
     ctx.stroke();
+    if (depth < 6) nodes.push([mx, my], [x2, y2]);
     if (depth > 0) {
-      branch(x2, y2, a - 0.32 - Math.random() * 0.2, len * 0.8, w * 0.72, depth - 1);
-      branch(x2, y2, a + 0.32 + Math.random() * 0.2, len * 0.8, w * 0.72, depth - 1);
+      const s = 0.27 + Math.random() * 0.16;
+      branch(x2, y2, a - s, len * (0.78 + Math.random() * 0.1), Math.max(2.4, w * 0.7), depth - 1);
+      branch(x2, y2, a + s, len * (0.78 + Math.random() * 0.1), Math.max(2.4, w * 0.7), depth - 1);
     }
   };
-  branch(128, 256, -Math.PI / 2, 46, 9, 6);
-  // 가지 사이 그물
-  ctx.globalAlpha = 0.85;
-  ctx.lineWidth = 1.6;
-  for (let i = 0; i < 26; i++) {
-    ctx.beginPath();
-    ctx.arc(128, 262, 30 + i * 8.6, Math.PI * 1.08, Math.PI * 1.92);
-    ctx.stroke();
+  branch(S / 2, S, -Math.PI / 2, 82, 17, 7);
+  // 가까운 가지끼리 가는 그물로 이음 (가지가 없는 바깥으로는 안 나감)
+  ctx.lineWidth = 2;
+  for (const [x, y] of nodes) {
+    let links = 0;
+    for (let k = 0; k < 40 && links < 3; k++) {
+      const [u, v] = nodes[Math.floor(Math.random() * nodes.length)];
+      const d = Math.hypot(u - x, v - y);
+      if (d < 6 || d > 34) continue;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(u, v);
+      ctx.stroke();
+      links++;
+    }
   }
-  ctx.globalCompositeOperation = 'destination-in';
-  const grad = ctx.createRadialGradient(128, 256, 0, 128, 256, 240);
-  grad.addColorStop(0.9, 'rgba(0,0,0,1)');
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 256, 256);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -139,11 +244,18 @@ export function fanGeo() {
   return g;
 }
 
+// 면은 적어도 빛은 둥글게 받는 작은 공
+function roundIco() {
+  const g = new THREE.IcosahedronGeometry(1, 0);
+  g.setAttribute('normal', g.attributes.position.clone());
+  return g;
+}
+
 // 연산호: 반투명 줄기 위에 꽃송이처럼 몽글몽글한 폴립
 export function softCoralGeo() {
-  const parts = [paint(new THREE.CylinderGeometry(0.06, 0.12, 0.4, 8), '#f4f4f4', { pos: [0, 0.2, 0] })];
-  for (let b = 0; b < 4; b++) {
-    const a = (b / 4) * Math.PI * 2 + 0.4;
+  const parts = [paint(new THREE.CylinderGeometry(0.06, 0.12, 0.4, 8), '#d8d0d0', { pos: [0, 0.2, 0] })];
+  for (let b = 0; b < 5; b++) {
+    const a = (b / 5) * Math.PI * 2 + 0.4;
     const dir = new THREE.Vector3(Math.cos(a) * 0.6, 1, Math.sin(a) * 0.6).normalize();
     const g = new THREE.CylinderGeometry(0.025, 0.05, 0.32, 6);
     g.translate(0, 0.16, 0);
@@ -151,10 +263,10 @@ export function softCoralGeo() {
     g.translate(0, 0.36, 0);
     parts.push(paint(g, '#efefef'));
     const tip = new THREE.Vector3(0, 0.36, 0).addScaledVector(dir, 0.32);
-    for (let k = 0; k < 7; k++) {
-      const r = 0.06 + hashNoise(b, k, 1) * 0.06;
+    for (let k = 0; k < 10; k++) {
+      const r = 0.035 + hashNoise(b, k, 1) * 0.04;
       parts.push(
-        paint(new THREE.IcosahedronGeometry(1, 0), k % 3 ? '#ffffff' : '#d9d9d9', {
+        paint(roundIco(), k % 3 ? '#ffffff' : '#c9c9c9', {
           pos: [tip.x + (hashNoise(k, b, 2) - 0.5) * 0.28, tip.y + (hashNoise(b, k, 3) - 0.3) * 0.22, tip.z + (hashNoise(k, b, 4) - 0.5) * 0.28],
           scale: [r, r, r]
         })
@@ -173,7 +285,8 @@ export function spongeGeo() {
     parts.push(
       paint(new THREE.CylinderGeometry(0.09, 0.07, h, 12, 1, true), '#ffffff', { pos: [Math.cos(a) * 0.12, h / 2, Math.sin(a) * 0.12], rot: [Math.sin(a) * 0.15, 0, Math.cos(a) * 0.15] })
     );
-    parts.push(paint(new THREE.CircleGeometry(0.075, 12), '#6b6b6b', { pos: [Math.cos(a) * 0.12, h - 0.04, Math.sin(a) * 0.12], rot: [-Math.PI / 2, 0, 0] }));
+    parts.push(paint(new THREE.TorusGeometry(0.085, 0.016, 5, 12), '#ffffff', { pos: [Math.cos(a) * 0.12 - Math.cos(a) * 0.075 * h, h * 0.995, Math.sin(a) * 0.12 + Math.sin(a) * 0.075 * h], rot: [Math.PI / 2 + Math.sin(a) * 0.15, Math.cos(a) * -0.15, 0] }));
+    parts.push(paint(new THREE.CircleGeometry(0.075, 12), '#2e2e2e', { pos: [Math.cos(a) * 0.12, h - 0.04, Math.sin(a) * 0.12], rot: [-Math.PI / 2, 0, 0] }));
   }
   return mergeParts(parts);
 }
@@ -214,19 +327,24 @@ export function kelpGeo() {
   return mergeParts(parts);
 }
 
-// 울퉁불퉁한 바위
-export function rockGeo() {
-  const g = new THREE.IcosahedronGeometry(1, 2);
+// 울퉁불퉁한 바위: 깎인 면과 모서리
+export function rockGeo(detail = 2) {
+  const g = new THREE.IcosahedronGeometry(1, detail === 3 ? 5 : 3);
   const p = g.attributes.position;
   const v = new THREE.Vector3();
+  const cuts = Array.from({ length: 9 }, (_, i) => new THREE.Vector3(hashNoise(i, 1, 3) - 0.5, hashNoise(i, 2, 5) - 0.35, hashNoise(i, 4, 7) - 0.5).normalize());
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
-    const n = Math.sin(v.x * 3.1 + v.y * 2) * Math.cos(v.z * 2.7 - v.x) * 0.18 + Math.sin(v.x * 7 + v.z * 6) * 0.05;
-    v.multiplyScalar(1 + n);
-    p.setXYZ(i, v.x, v.y * 0.7, v.z);
+    let r = 1 + Math.sin(v.x * 3.1 + v.y * 2) * Math.cos(v.z * 2.7 - v.x) * 0.16;
+    cuts.forEach((n, k) => {
+      const reach = 0.74 + hashNoise(k, 8, 2) * 0.2;
+      const d = v.dot(n);
+      if (d * r > reach) r = THREE.MathUtils.lerp(r, reach / d, 0.85); // 평평하게 깎임
+    });
+    r += Math.sin(v.x * 9 + v.z * 8) * Math.sin(v.y * 10 + v.x * 3) * 0.025;
+    p.setXYZ(i, v.x * r, v.y * r * 0.72, v.z * r);
   }
-  g.computeVertexNormals();
-  return paintBy(g, (x, y, z) => (Math.sin(x * 9 + z * 7) * Math.cos(y * 8) > 0.5 ? '#cfcfcf' : '#ffffff'));
+  return paintBy(softNormals(g), (x, y, z, ny) => (ny < -0.1 ? '#8a8a8a' : '#ffffff'));
 }
 
 // 불가사리
@@ -427,7 +545,7 @@ export function caulerpaGeo() {
   runner.rotateZ(Math.PI / 2);
   runner.translate(0, 0.01, 0);
   parts.push(paint(runner, '#bdbdbd'));
-  const grape = new THREE.IcosahedronGeometry(1, 1);
+  const grape = roundIco(); // 1cm 알맹이라 면은 적게, 빛만 둥글게
   for (let s = 0; s < 6; s++) {
     const x = -0.22 + s * 0.09;
     const h = 0.12 + hashNoise(s, 3, 3) * 0.12;
