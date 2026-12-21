@@ -66,6 +66,6 @@ export const SEA_FACTS = {
 export const STATUS_LABEL = {
   NT: ['준위협', '#d6b24a'],
   VU: ['취약', '#e0913a'],
-  EN: ['멸종위기', '#e0623a'],
-  CR: ['멸종위급', '#d23b3b']
+  EN: ['위기', '#e0623a'],
+  CR: ['위급', '#d23b3b']
 };
