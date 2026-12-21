@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=179';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=179';
-import * as DECOR from './ocean-decor.js?v=179';
-import { createOceanAudio } from './ocean-audio.js?v=179';
-import { createBehavior } from './ocean-behavior.js?v=179';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=179';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=179';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=179';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=180';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=180';
+import * as DECOR from './ocean-decor.js?v=180';
+import { createOceanAudio } from './ocean-audio.js?v=180';
+import { createBehavior } from './ocean-behavior.js?v=180';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=180';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=180';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=180';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -305,6 +305,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     tvBtn: $('btn-ocean-tv'),
     fade: $('ocean-fade'),
     showTitle: $('ocean-show-title'),
+    tour: $('ocean-tour'),
     fact: $('ocean-fact'),
     title: $('ocean-site'),
     depth: $('ocean-depth'),
@@ -333,6 +334,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   let kick = 0;
   let breath = 0;
   let autoSwim = false;
+  let pendingFollow = '';
   // 자동헤엄: tour = 바다를 이리저리 둘러보며 헤엄, watch = 발견한 생물을 카메라로 따라가며 보여줌
   let autoMode = 'tour';
   let waypoint = null;
@@ -1089,6 +1091,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   function setUiHidden(on, quiet = false) {
     uiHidden = on;
     document.body.classList.toggle('ocean-ui-hidden', on);
+    if (active) notifyChange();
     // 숨기기·보이기는 오른쪽 위 버튼 하나: 누를 때마다 바뀜
     el.uiBtn.textContent = on ? '👀' : '🙈';
     el.uiBtn.title = on ? '메뉴 보이기' : '메뉴 숨기기';
@@ -1143,9 +1146,21 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     audio.setEnabled(!audio.isEnabled());
     renderSoundBtn();
   });
+  // 순회 모드에서 감춘 마우스 커서: 움직이면 다시 보이고, 가만히 두면 또 숨음
+  let cursorTimer = 0;
+  let lastMouse = null;
+  window.addEventListener('pointermove', (e) => {
+    if (!showMode || e.pointerType === 'touch') return;
+    const moved = lastMouse && (lastMouse[0] !== e.screenX || lastMouse[1] !== e.screenY);
+    lastMouse = [e.screenX, e.screenY]; // 화면만 바뀌어도 오는 가짜 움직임은 무시
+    if (!moved) return;
+    document.body.classList.add('ocean-cursor');
+    clearTimeout(cursorTimer);
+    cursorTimer = setTimeout(() => document.body.classList.remove('ocean-cursor'), 3000);
+  }, { passive: true });
   function updateUiIdle(dt) {
     idle += dt;
-    if (!uiHidden && idle > IDLE_HIDE && (!remote.free || showMode)) setUiHidden(true); // 화면 버튼 직접 고르기 중엔 전시 모드 때만 저절로 숨김
+    if (!uiHidden && idle > IDLE_HIDE && (!remote.free || showMode)) setUiHidden(true); // 화면 버튼 직접 고르기 중엔 순회 모드 때만 저절로 숨김
     if (captionTimer > 0) {
       captionTimer -= dt;
       if (captionTimer <= 0) el.caption.classList.remove('show');
@@ -1302,7 +1317,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   }
 
   function setAutoSwim(on) {
-    if (!on && showMode && !switching) setShowMode(false); // 직접 움직이면 전시 모드는 끝
+    if (!on && showMode && !switching) setShowMode(false); // 직접 움직이면 순회 모드는 끝
     autoSwim = on;
     autoMode = 'tour';
     waypoint = null;
@@ -1396,6 +1411,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   }
 
   function markTracking() {
+    if (active) notifyChange();
     [...el.book.children].forEach((b, i) => b.classList.toggle('tracking', !!(watch?.pinned && watch.c === creatures[i])));
   }
 
@@ -1430,8 +1446,9 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     scanTimer -= dt;
     if (autoMode === 'tour' && scanTimer < 0) {
       scanTimer = 0.25;
-      const c = spotCreature();
-      if (c) startWatch(c);
+      const c = showMode ? nextTourTarget() : spotCreature();
+      if (c && showMode) startTourWatch(c);
+      else if (c) startWatch(c);
     }
 
     if (autoMode === 'watch') {
@@ -1440,10 +1457,11 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       const aim = aimAt(p);
       // 카메라는 생물을 따라 돌림
       if (!pointer) steer(aim.yaw, aim.pitch, 2.6, dt);
-      const keep = watch.pinned ? THREE.MathUtils.clamp(c.data.see * 0.26, 1.3, 8) : THREE.MathUtils.clamp(c.data.see * 0.38, 2.2, 9);
+      const seek = watch.pinned || watch.tour; // 멀리 있어도 찾아감
+      const keep = seek ? THREE.MathUtils.clamp(c.data.see * 0.26, 1.3, 8) : THREE.MathUtils.clamp(c.data.see * 0.38, 2.2, 9);
       tmp.copy(p).sub(pos);
       const d = tmp.length();
-      const k = THREE.MathUtils.clamp((d - keep) * 0.6, -0.5, watch.pinned ? 2.6 : 1.5);
+      const k = THREE.MathUtils.clamp((d - keep) * 0.6, -0.5, seek ? 2.6 : 1.5);
       wish.copy(tmp).normalize().multiplyScalar(k);
       // 언덕에 가려 안 보이면 위로 떠올라 넘겨다봄
       for (let k = 1; k < 6; k++) {
@@ -1457,8 +1475,9 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       // 따라가는 길에 바닥에 부딪히지 않게
       const under = floorY(pos.x, pos.z) + 1.2;
       if (pos.y < under) wish.y = Math.max(wish.y, (under - pos.y) * 1.5);
-      watch.left -= dt;
-      watch.lost = !watch.pinned && d > c.data.see * 2 ? watch.lost + dt : 0;
+      if (showMode) tourWatching(c, d, keep, dt);
+      if (!watch.tour || watch.arrived) watch.left -= dt;
+      watch.lost = !seek && d > c.data.see * 2 ? watch.lost + dt : 0;
       if (watch.left < 0 || watch.lost > 1.5) endWatch();
       return;
     }
@@ -1567,8 +1586,13 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     if (active) findFriend();
   });
 
-  // ---------- 📺 전시 모드: 메뉴 없이 자동헤엄으로 바다를 차례로 돌며 구경 (카페·교실 화면용) ----------
-  const SHOW_STAY = 210; // 한 바다에 머무는 시간(초)
+  // ---------- 📺 순회 모드: 메뉴 없이 자동헤엄으로 바다를 차례로 돌며 구경 (카페·교실 화면용) ----------
+  //   그 바다 도감의 친구를 하나씩 모두 찾아가 만나면 다음 바다로 (저장된 도감과는 따로, 들어갈 때마다 처음부터)
+  const TOUR_LOOK = 8; // 한 친구를 가까이서 보는 시간(초)
+  const TOUR_TRIP = 45; // 찾아가다 포기하는 시간(초). 두 번 못 만나면 건너뜀
+  const tourMet = new Set();
+  const tourMiss = new Map();
+  let tourDone = false;
   let showMode = false;
   let showTimer = 0;
   let switching = false;
@@ -1579,6 +1603,77 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     const r = Math.random();
     return r < 0.6 ? 'clear' : r < 0.85 ? 'sunset' : 'rain';
   };
+  function resetTour() {
+    tourMet.clear();
+    tourMiss.clear();
+    tourDone = false;
+    showTimer = 0;
+    renderTour();
+  }
+  // 화면 아래 한 줄 도감: 이번에 만난 친구에 불이 켜짐
+  function renderTour(fresh) {
+    const count = document.createElement('b');
+    count.textContent = `${tourMet.size}/${site.creatures.length}`;
+    el.tour.replaceChildren(
+      ...site.creatures.map(({ id }) => {
+        const s = document.createElement('span');
+        s.textContent = SEA_CREATURES[id].emoji;
+        if (tourMet.has(id)) s.className = id === fresh ? 'met fresh' : 'met';
+        return s;
+      }),
+      count
+    );
+  }
+  // 아직 못 만난 친구 가운데 가장 가까운 친구. 다 만났으면 다음 바다로 갈 준비
+  function nextTourTarget() {
+    if (tourDone || switching) return null;
+    let best = null;
+    let bestD = Infinity;
+    for (const c of creatures) {
+      const miss = tourMiss.get(c.id) || 0;
+      if (tourMet.has(c.id) || miss > 1) continue;
+      const d = c.model.group.position.distanceTo(pos) + miss * 1000; // 한 번 놓친 친구는 맨 나중에 다시
+      if (d < bestD) {
+        bestD = d;
+        best = c;
+      }
+    }
+    if (!best && creatures.length) {
+      tourDone = true;
+      showTimer = 7;
+      const next = nextSite();
+      const all = tourMet.size === site.creatures.length;
+      showInfo(all ? `🎉 ${site.shortName} 친구를 모두 만났어요!` : `👋 ${site.shortName} 친구 ${tourMet.size}마리를 만났어요!`, `다음은 ${next.emoji} ${next.shortName}(으)로 가요.`);
+      showCaption(`${el.infoTitle.textContent} 다음은 ${next.emoji} ${next.shortName}`, 7);
+    }
+    return best;
+  }
+  function startTourWatch(c) {
+    closeWatchedCard();
+    autoMode = 'watch';
+    watch = { c, left: TOUR_LOOK, lost: 0, pinned: false, tour: true, arrived: false, trip: TOUR_TRIP };
+    markTracking();
+  }
+  // 순회 중 바라보는 친구가 가까워지면 만난 것으로 침
+  function tourWatching(c, d, keep, dt) {
+    const near = d < Math.max(keep + 1.5, Math.min(c.data.see * 0.6, keep * 1.6));
+    if (near && !tourMet.has(c.id)) {
+      tourMet.add(c.id);
+      renderTour(c.id);
+    }
+    if (!watch.tour || watch.arrived) return;
+    if (near) {
+      watch.arrived = true;
+      if (found.has(c.id)) showCreature(c.id);
+      return;
+    }
+    watch.trip -= dt;
+    if (watch.trip < 0) {
+      tourMiss.set(c.id, (tourMiss.get(c.id) || 0) + 1);
+      watch.left = -1;
+    }
+  }
+  const nextSite = () => DIVE_SITES[(DIVE_SITES.indexOf(site) + 1) % DIVE_SITES.length];
   function showSiteTitle() {
     el.showTitle.innerHTML = `<strong>${site.emoji} ${esc(site.name)}</strong><span>${esc(site.shortName)} · ${WEATHER[weather].icon} ${WEATHER[weather].label}</span>`;
     el.showTitle.classList.add('show');
@@ -1589,11 +1684,11 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     showMode = on;
     document.body.classList.toggle('ocean-show', on);
     el.tvBtn.classList.toggle('active', on);
-    el.tvBtn.textContent = on ? '📺 전시 모드 끝내기' : '📺 전시 모드';
+    el.tvBtn.textContent = on ? '📺 순회 끝내기' : '📺 바다 순회 모드';
     if (on) {
-      showTimer = SHOW_STAY;
+      resetTour();
       setSitePicker(false);
-      if (!autoSwim) setAutoSwim(true);
+      setAutoSwim(true); // 보던 친구가 있어도 순회를 새로 시작
       setUiHidden(true, true);
       showSiteTitle();
       eventTimer = Math.min(eventTimer, 30);
@@ -1602,6 +1697,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         .then((l) => (wakeLock = l))
         .catch(() => {});
     } else {
+      document.body.classList.remove('ocean-cursor');
       wakeLock?.release().catch(() => {});
       wakeLock = null;
       switching = false;
@@ -1625,22 +1721,21 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     if (switching) {
       switchT -= dt;
       if (switchT > 0) return false;
-      const i = DIVE_SITES.indexOf(site);
-      const next = DIVE_SITES[(i + 1) % DIVE_SITES.length];
+      const next = nextSite();
       weather = pickShowWeather();
       enter(next.id);
       setAutoSwim(true);
       setUiHidden(true, true);
       eventTimer = 30;
       switching = false;
-      showTimer = SHOW_STAY;
+      resetTour();
       el.fade.classList.remove('on');
       showSiteTitle();
       notifyChange();
       return true;
     }
-    showTimer -= dt;
-    if (showTimer < 0 && !stage?.current) {
+    if (tourDone) showTimer -= dt;
+    if (tourDone && showTimer < 0 && !stage?.current) {
       switching = true;
       switchT = 1.5;
       el.fade.classList.add('on');
@@ -1692,8 +1787,12 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
           root.remove(c.model.group);
           disposeObject(c.model.group);
         }
+        const kept = watch?.pinned ? watch.c.id : '';
         if (watch) endWatch();
         buildCreatures();
+        pendingFollow = pendingFollow || kept;
+        if (pendingFollow && autoSwim) followPending();
+        pendingFollow = '';
       });
     }
     setAutoSwim(false);
@@ -2157,6 +2256,8 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     pitch += (goalPitch - pitch) * k;
   }
 
+  let syncTimer = 4;
+  const syncPos = new THREE.Vector3();
   function update(dt) {
     if (!active) return;
     if (updateShow(dt)) return;
@@ -2164,6 +2265,15 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     updateFactCard(dt);
     time += dt;
     diveTime += dt;
+    // 헤엄치는 동안에도 주소창이 지금 자리를 가리키게
+    syncTimer -= dt;
+    if (syncTimer < 0) {
+      syncTimer = 4;
+      if (pos.distanceToSquared(syncPos) > 0.25) {
+        syncPos.copy(pos);
+        notifyChange();
+      }
+    }
     const held = (...codes) => codes.some((c) => keysHeld.has(c));
     const axis = (a, b) => (a ? 1 : 0) - (b ? 1 : 0);
     const fwd = axis(held('KeyW', 'ArrowUp') || touch.forward, held('KeyS', 'ArrowDown') || touch.backward);
@@ -2318,8 +2428,8 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
 
   // ---------- 📺 TV 리모컨 (LG webOS·삼성 Tizen 공통, 도구는 tv-remote.js) ----------
   // 리모컨의 기본은 TV 메뉴(tv-remote.js). 여기는 TV 메뉴에서 '화면 버튼 직접 고르기' 를 골랐을 때(remote.free)만:
-  // 방향키는 늘 버튼 고르기(헤엄은 자동헤엄이 함), 메뉴는 저절로 숨지 않음(전시 모드는 예외), 숨었을 땐 아무 키나 누르면 다시 뜸.
-  // 뒤로·빨강은 tv-remote.js 가 받아 TV 메뉴로. 컬러키: 🟢 전시 모드 · 🟡 날씨 · 🔵 자동헤엄
+  // 방향키는 늘 버튼 고르기(헤엄은 자동헤엄이 함), 메뉴는 저절로 숨지 않음(순회 모드는 예외), 숨었을 땐 아무 키나 누르면 다시 뜸.
+  // 뒤로·빨강은 tv-remote.js 가 받아 TV 메뉴로. 컬러키: 🟢 순회 모드 · 🟡 날씨 · 🔵 자동헤엄
   let remoteHinted = false;
   function remoteHint() {
     if (remoteHinted) return;
@@ -2356,7 +2466,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         return color.click();
       }
       if (uiHidden) {
-        // 숨었을 땐 아무 키나 → 메뉴만 띄움(전시 모드는 계속)
+        // 숨었을 땐 아무 키나 → 메뉴만 띄움(순회 모드는 계속)
         consume();
         return showMenuByRemote();
       }
@@ -2383,7 +2493,13 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
 
   function getShareState() {
     const r = (v, n) => Math.round(v * n) / n;
-    return { id: site.id, pose: [r(pos.x, 10), r(pos.y, 10), r(pos.z, 10), r(wrapAngle(yaw), 1000), r(pitch, 1000)], weather, show: showMode };
+    return { id: site.id, pose: [r(pos.x, 10), r(pos.y, 10), r(pos.z, 10), r(wrapAngle(yaw), 1000), r(pitch, 1000)], weather, show: showMode,
+      // 순회 중 만난 친구: 도감 순서대로 한 자리씩(2진수)을 36진수로 줄임
+      met: showMode ? site.creatures.reduce((n, c, i) => (tourMet.has(c.id) ? n + 2 ** i : n), 0).toString(36) : '',
+      auto: autoSwim && !showMode,
+      follow: watch?.pinned ? watch.c.id : '',
+      hidden: uiHidden && !showMode
+    };
   }
 
   function restorePose([x, y, z, ry, rp]) {
@@ -2399,11 +2515,29 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     updateEnvironment();
   }
 
-  // 공유 주소로 들어올 때: 날씨와 전시 모드
-  function applyOptions({ weather: w, show } = {}) {
+  // 공유 주소로 들어올 때: 날씨와 순회 모드
+  function applyOptions({ weather: w, show, met, auto, follow, hidden } = {}) {
     if (!active) return;
     if (w && WEATHER[w]) setWeather(w, true);
-    if (show) setShowMode(true);
+    if (show) {
+      setShowMode(true);
+      const bits = parseInt(met || '0', 36) || 0;
+      site.creatures.forEach((c, i) => {
+        if (Math.floor(bits / 2 ** i) % 2) tourMet.add(c.id);
+      });
+      renderTour();
+      return;
+    }
+    if (auto || follow) setAutoSwim(true);
+    pendingFollow = follow || '';
+    if (creatureModelsReady()) followPending();
+    if (hidden) setUiHidden(true);
+  }
+  // 주소에 적힌 친구 따라가기. 모델을 아직 받는 중이면 다 받은 뒤에
+  function followPending() {
+    const c = creatures.find((o) => o.id === pendingFollow);
+    pendingFollow = '';
+    if (c && !showMode) startWatch(c, true);
   }
 
   return {
