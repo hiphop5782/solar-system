@@ -615,6 +615,55 @@ body:-webkit-full-screen {
   padding-right: 4px;
 }
 
+.globe-cities.city-sim-bar {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 6px;
+  max-height: none;
+  overflow: visible;
+  padding-right: 0;
+}
+
+.city-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.city-bar-row.spots,
+.city-bar-row.kr-shelf {
+  max-height: 76px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding-right: 4px;
+}
+
+.city-bar-row.kr-shelf {
+  padding-top: 4px;
+  border-top: 1px solid rgba(56, 189, 248, 0.22);
+}
+
+.globe-city-btn.city-tab-btn {
+  border-color: rgba(251, 191, 36, 0.42);
+  background: rgba(251, 191, 36, 0.10);
+  color: #fef3c7;
+  font-size: 11px;
+  padding: 4px 9px;
+}
+
+.globe-city-btn.city-tab-btn.active {
+  background: linear-gradient(135deg, #fbbf24, #f59e0b);
+  border-color: #fde68a;
+  color: #1e1b09;
+}
+
+.globe-city-btn.city-kr-toggle {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.14);
+  color: #e0f2fe;
+}
+
 .globe-cities.hidden {
   display: none;
 }

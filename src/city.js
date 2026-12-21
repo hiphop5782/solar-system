@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES } from './data/seoul-traffic.js?v=179';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=179';
 import { createSeoulBackdrop } from './seoul-terrain.js?v=179';
 
 const METERS_PER_UNIT = 1;
@@ -9,16 +9,16 @@ const PLAZA_CLEAR_RADIUS = 130;
 
 const LANDMARK_REAL_SIZE_M = {
   'seoul-tower': 1360,
-  'tokyo-tower': 333,
-  'paris-eiffel': 330,
-  'ny-liberty': 93,
-  'giza-pyramids': 140,
-  'rome-colosseum': 189,
-  'agra-tajmahal': 110,
-  'sydney-opera': 183,
-  'london-bigben': 135,
+  'tokyo-tower': 2120,
+  'paris-eiffel': 2120,
+  'ny-liberty': 2120,
+  'giza-pyramid': 2120,
+  'rome-colosseum': 2120,
+  'agra-tajmahal': 2120,
+  'sydney-opera': 2120,
+  'london-bigben': 2120,
   'peru-machupicchu': 180,
-  'rio-christ': 60,
+  'rio-christ': 2120,
   'dubai-burj': 828,
   'kr-busan-haeundae': 3400,
   'kr-incheon-songdo': 2120,
@@ -31,8 +31,12 @@ const LANDMARK_REAL_SIZE_M = {
   'kr-gangneung-gyeongpo': 2120,
   'kr-gwangju-acc': 2120,
   'kr-ulsan-taehwagang': 2120,
-  'kr-sejong-lake': 2400,
-  'kr-pohang-yeongildae': 2120
+  'kr-sejong-lake': 2788,
+  'kr-pohang-yeongildae': 2120,
+  'kr-busan-nampodong': 3251,
+  'kr-yeosu-expo': 3227,
+  'kr-chuncheon-lake': 2946,
+  'kr-andong-wolyeong': 2410
 };
 
 const SEOUL_STREAM_CHUNKS = [
@@ -130,6 +134,7 @@ const CITY_FAST_SPOTS = {
     { id: 'cheongwadae', label: '🏛️ 청와대·북촌', ox: -1010, oy: 120, oz: -3780, tx: -1185, ty: 45, tz: -3944 },
     { id: 'hongdae', label: '🎸 홍대·연남·경의선숲', ox: -5450, oy: 85, oz: -520, tx: -5625, ty: 6, tz: -705 },
     { id: 'seongsu', label: '🌲 성수·서울숲', ox: 3920, oy: 130, oz: 540, tx: 4180, ty: 40, tz: 780 },
+    { id: 'ttukseom-jabeolle', label: '🚢 뚝섬 자벌레·한강유람선', ox: 6560, oy: 75, oz: 2680, tx: 6810, ty: -14, tz: 2320 },
     { id: 'banpo-sevit', label: '🌈 반포 세빛섬·무지개분수', ox: 420, oy: 55, oz: 4340, tx: 650, ty: -12, tz: 4110 },
     { id: 'gangnam', label: '🏙️ 강남역·테헤란로', ox: 3180, oy: 155, oz: 5650, tx: 3475, ty: 45, tz: 5919 },
     { id: 'coex', label: '🌐 삼성·COEX·잠실운동장', ox: 5960, oy: 170, oz: 4120, tx: 6290, ty: 55, tz: 4405 },
@@ -202,14 +207,82 @@ const CITY_FAST_SPOTS = {
     { id: 'taehwaru', label: '🏯 태화루·스카이워크', ox: 220, oy: 95, oz: -460, tx: 460, ty: 16, tz: -770 }
   ],
   'kr-sejong-lake': [
-    { id: 'sejong-ieung', label: '⭕ 이응다리(금강보행교)', ox: 140, oy: 280, oz: 1080, tx: 745, ty: 12, tz: 507 },
-    { id: 'sejong-stage', label: '🏞️ 세종호수공원·수상무대', ox: -120, oy: 185, oz: -280, tx: -420, ty: 10, tz: -980 }
+    { id: 'sejong-ieung', label: '⭕ 이응다리(금강보행교)', ox: 180, oy: 280, oz: 1380, tx: 777, ty: 22, tz: 920 },
+    { id: 'sejong-stage', label: '🏞️ 세종호수공원·수상무대', ox: -160, oy: 175, oz: -180, tx: -418, ty: 16, tz: -637 }
   ],
   'kr-pohang-yeongildae': [
     { id: 'pohang-pavilion', label: '🏯 영일대 해상누각', ox: -360, oy: 95, oz: 280, tx: -42, ty: 10, tz: -122 },
     { id: 'pohang-spacewalk', label: '🎡 환호공원 스페이스워크', ox: 380, oy: 135, oz: -220, tx: 625, ty: 38, tz: -513 }
+  ],
+  'kr-busan-nampodong': [
+    { id: 'busan-tower', label: '🗼 용두산 부산타워', ox: -1390, oy: 230, oz: 780, tx: -1116, ty: 115, tz: 525 },
+    { id: 'yeongdo-bridge', label: '🌉 영도대교·자갈치', ox: -980, oy: 120, oz: 1520, tx: -693, ty: 16, tz: 1256 },
+    { id: 'bukhang-bridge', label: '🌉 북항대교·오페라하우스', ox: 780, oy: 215, oz: 960, tx: 1378, ty: 65, tz: 523 },
+    { id: 'busan-ktx', label: '🚄 부산역(KTX)·북항', ox: -110, oy: 135, oz: -790, tx: -400, ty: 24, tz: -1101 }
+  ],
+  'kr-yeosu-expo': [
+    { id: 'yeosu-cablecar', label: '🚡 해상케이블카·거북선대교', ox: -580, oy: 165, oz: 1280, tx: -95, ty: 38, tz: 840 },
+    { id: 'yeosu-bigo', label: '⭕ 여수 빅오·오동도', ox: 420, oy: 150, oz: -980, tx: 43, ty: 25, tz: -600 },
+    { id: 'yeosu-dolsan', label: '🐢 이순신광장·돌산대교', ox: -1520, oy: 155, oz: 140, tx: -1220, ty: 22, tz: 540 }
+  ],
+  'kr-chuncheon-lake': [
+    { id: 'soyang-skywalk', label: '🌊 소양강 스카이워크·처녀상', ox: 640, oy: 115, oz: -780, tx: 325, ty: 18, tz: -429 },
+    { id: 'chuncheon-bridge', label: '⭕ 춘천대교·의암호', ox: -510, oy: 135, oz: -180, tx: -910, ty: 32, tz: 248 }
+  ],
+  'kr-andong-wolyeong': [
+    { id: 'wolyeonggyo', label: '🏮 월영교(목책교)·월영정', ox: -320, oy: 95, oz: 420, tx: -59, ty: 14, tz: 98 },
+    { id: 'andong-dam', label: '🏞️ 안동댐·민속촌', ox: 140, oy: 160, oz: 120, tx: 640, ty: 26, tz: -320 }
+  ],
+  'paris-eiffel': [
+    { id: 'eiffel-main', label: '🗼 에펠탑·샹드마르스', ox: 260, oy: 205, oz: 300, tx: 0, ty: 125, tz: 0 },
+    { id: 'trocadero-seine', label: '🌉 트로카데로·센강', ox: -490, oy: 145, oz: -490, tx: -80, ty: 55, tz: -80 }
+  ],
+  'london-bigben': [
+    { id: 'bigben-westminster', label: '🕰️ 빅벤·웨스트민스터', ox: -195, oy: 135, oz: 220, tx: 0, ty: 45, tz: 0 },
+    { id: 'london-eye', label: '🎡 런던아이·템스강', ox: 90, oy: 155, oz: -95, tx: 354, ty: 68, tz: -289 }
+  ],
+  'tokyo-tower': [
+    { id: 'tokyo-tower-main', label: '🗼 도쿄 타워·시바공원', ox: 240, oy: 210, oz: 280, tx: 0, ty: 135, tz: 0 },
+    { id: 'zojoji-minato', label: '⛩️ 조조지·미나토구', ox: 410, oy: 125, oz: -310, tx: 190, ty: 40, tz: -90 }
+  ],
+  'sydney-opera': [
+    { id: 'opera-house', label: '🎭 오페라하우스·베넬롱포인트', ox: 250, oy: 115, oz: -240, tx: 0, ty: 32, tz: 0 },
+    { id: 'harbour-bridge', label: '🌉 시드니 하버브리지', ox: -95, oy: 175, oz: -165, tx: -415, ty: 65, tz: -495 }
+  ],
+  'ny-liberty': [
+    { id: 'liberty-statue', label: '🗽 자유의 여신상', ox: 145, oy: 92, oz: 165, tx: 0, ty: 44, tz: 0 },
+    { id: 'liberty-harbor', label: '⛵ 뉴욕항·엘리스섬', ox: 340, oy: 140, oz: -220, tx: -110, ty: 24, tz: -290 }
+  ],
+  'rome-colosseum': [
+    { id: 'colosseum-arena', label: '🏛️ 콜로세움 원형경기장', ox: 230, oy: 125, oz: 220, tx: 0, ty: 24, tz: 0 },
+    { id: 'roman-forum', label: '🏺 로마 포럼·콘스탄티누스문', ox: -360, oy: 120, oz: -195, tx: -175, ty: 24, tz: -85 }
+  ],
+  'agra-tajmahal': [
+    { id: 'tajmahal-dome', label: '🕌 타지마할·무굴정원', ox: 165, oy: 115, oz: 290, tx: 0, ty: 35, tz: 0 },
+    { id: 'yamuna-bank', label: '🌊 야무나강 강변', ox: 260, oy: 135, oz: -320, tx: 0, ty: 30, tz: 0 }
+  ],
+  'giza-pyramid': [
+    { id: 'giza-khufu', label: '🔺 쿠푸 대피라미드', ox: 255, oy: 190, oz: 290, tx: 0, ty: 78, tz: 0 },
+    { id: 'giza-sphinx', label: '🦁 대스핑크스·카프레', ox: 525, oy: 120, oz: 625, tx: 165, ty: 48, tz: 410 },
+    { id: 'giza-panorama', label: '🏜️ 3대 피라미드 파노라마', ox: 430, oy: 270, oz: 740, tx: -270, ty: 75, tz: 340 }
+  ],
+  'rio-christ': [
+    { id: 'christ-summit', label: '✝️ 구세주 예수상·정상', ox: -15, oy: 268, oz: 95, tx: -146, ty: 236, tz: -49 },
+    { id: 'corcovado-ridge', label: '⛰️ 코르코바두 능선·리우', ox: 260, oy: 330, oz: 320, tx: -146, ty: 215, tz: -49 }
   ]
 };
+
+const OVERSEAS_DIORAMA_IDS = new Set([
+  'paris-eiffel',
+  'london-bigben',
+  'tokyo-tower',
+  'sydney-opera',
+  'ny-liberty',
+  'rome-colosseum',
+  'agra-tajmahal',
+  'giza-pyramid',
+  'rio-christ'
+]);
 
 function createFacadeTexture(lit = false) {
   const c = document.createElement('canvas');
@@ -1185,6 +1258,134 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       group.add(trBodyInst, trStripeInst, trWinInst, trRoofInst, trBogieInst, trHlInst, trTlInst, trBeamInst);
     }
 
+    // 4. Animated Han River Vessels (이랜드크루즈 Excursion Ships & 한강버스 Catamarans)
+    const parsedBoatRoutes = (SEOUL_BOAT_ROUTES || []).map((br) => {
+      const cum = [0];
+      for (let i = 0; i < br.pts.length - 1; i++) {
+        const dx = br.pts[i + 1][0] - br.pts[i][0];
+        const dy = br.pts[i + 1][1] - br.pts[i][1];
+        const dz = br.pts[i + 1][2] - br.pts[i][2];
+        cum.push(cum[i] + Math.hypot(dx, dy, dz));
+      }
+      const totalLen = Math.max(200, cum[cum.length - 1]);
+      return { pts: br.pts, cum, totalLen, kind: br.kind || 'waterbus', speed: br.speed || 15, ships: br.ships || 2 };
+    });
+
+    const cruises = [];
+    const waterbuses = [];
+    parsedBoatRoutes.forEach((br, rIdx) => {
+      for (let k = 0; k < br.ships; k++) {
+        const spec = {
+          route: br,
+          speed: br.speed * (0.94 + ((rIdx + k) % 3) * 0.05),
+          initOffset: (k / br.ships) * br.totalLen + (rIdx * 0.17) * br.totalLen,
+          phase: rIdx * 2.1 + k * 1.47
+        };
+        if (br.kind === 'cruise') cruises.push(spec);
+        else waterbuses.push(spec);
+      }
+    });
+
+    // Build Eland Cruise geometry (52m multi-deck dinner cruise)
+    const cHullBox = new THREE.BoxGeometry(11.6, 3.0, 42.0);
+    cHullBox.translate(0, 1.25, -4.0);
+    const cBowCone = new THREE.CylinderGeometry(0.25, 6.9, 13.0, 4);
+    cBowCone.rotateY(Math.PI / 4);
+    cBowCone.rotateX(Math.PI / 2);
+    cBowCone.scale(1.18, 0.31, 1.0);
+    cBowCone.translate(0, 1.25, 22.8);
+    const cHullGeo = mergeGeometriesSimple([cHullBox, cBowCone]);
+
+    const cDeckMain = new THREE.BoxGeometry(10.6, 2.75, 35.0);
+    cDeckMain.translate(0, 4.05, -2.5);
+    const cDeckTop = new THREE.BoxGeometry(8.2, 2.05, 19.0);
+    cDeckTop.translate(0, 6.35, 3.5);
+    const cFunnel = new THREE.BoxGeometry(2.6, 2.4, 4.2);
+    cFunnel.translate(0, 6.5, -13.5);
+    const cDeckGeo = mergeGeometriesSimple([cDeckMain, cDeckTop, cFunnel]);
+
+    const cWinLower = new THREE.BoxGeometry(10.9, 1.35, 32.0);
+    cWinLower.translate(0, 4.15, -2.2);
+    const cWinBridge = new THREE.BoxGeometry(8.5, 1.05, 11.5);
+    cWinBridge.translate(0, 6.5, 6.2);
+    const cWinGeo = mergeGeometriesSimple([cWinLower, cWinBridge]);
+
+    // Build Hangang WaterBus catamaran geometry (26m aerodynamic express catamaran)
+    const wbPontoonsL = new THREE.BoxGeometry(2.1, 1.65, 25.0);
+    wbPontoonsL.translate(-2.75, 0.65, 0);
+    const wbPontoonsR = new THREE.BoxGeometry(2.1, 1.65, 25.0);
+    wbPontoonsR.translate(2.75, 0.65, 0);
+    const wbBridgeDeck = new THREE.BoxGeometry(7.8, 1.15, 21.5);
+    wbBridgeDeck.translate(0, 1.65, -0.5);
+    const wbHullGeo = mergeGeometriesSimple([wbPontoonsL, wbPontoonsR, wbBridgeDeck]);
+
+    const wbRoofGeo = new THREE.BoxGeometry(7.3, 0.65, 18.8);
+    wbRoofGeo.translate(0, 3.85, -1.0);
+    const wbWinGeo = new THREE.BoxGeometry(7.6, 1.3, 17.5);
+    wbWinGeo.translate(0, 2.95, 0.4);
+
+    // Subtle wake planes trailing astern
+    const wakeTex = createRadialGlowTexture('rgba(241, 245, 249, 0.72)', 'rgba(186, 230, 253, 0.25)');
+    const cWakeGeo = new THREE.PlaneGeometry(17.5, 58.0);
+    cWakeGeo.rotateX(-Math.PI / 2);
+    cWakeGeo.translate(0, 0.16, -24.0);
+    const wbWakeGeo = new THREE.PlaneGeometry(11.5, 36.0);
+    wbWakeGeo.rotateX(-Math.PI / 2);
+    wbWakeGeo.translate(0, 0.15, -15.5);
+
+    const boatNavBowl = new THREE.BoxGeometry(1.1, 0.5, 0.9);
+    boatNavBowl.translate(0, 0, 0);
+
+    const cHullMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.42 });
+    const cDeckMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28, metalness: 0.18 });
+    const cWinMat = new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      roughness: 0.15,
+      metalness: 0.6,
+      emissive: new THREE.Color(0xf59e0b),
+      emissiveIntensity: 0.14
+    });
+    const wbHullMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.30, metalness: 0.32 });
+    const wbRoofMat = new THREE.MeshStandardMaterial({
+      color: 0x0284c7,
+      roughness: 0.26,
+      metalness: 0.35,
+      emissive: new THREE.Color(0x06b6d4),
+      emissiveIntensity: 0.12
+    });
+    const wbWinMat = new THREE.MeshStandardMaterial({
+      color: 0xe0f2fe,
+      roughness: 0.14,
+      metalness: 0.65,
+      emissive: new THREE.Color(0x38bdf8),
+      emissiveIntensity: 0.14
+    });
+    const wakeMat = new THREE.MeshBasicMaterial({
+      map: wakeTex,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const boatNavMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
+
+    const cHullInst = new THREE.InstancedMesh(cHullGeo, cHullMat, Math.max(1, cruises.length));
+    const cDeckInst = new THREE.InstancedMesh(cDeckGeo, cDeckMat, Math.max(1, cruises.length));
+    const cWinInst = new THREE.InstancedMesh(cWinGeo, cWinMat, Math.max(1, cruises.length));
+    const cWakeInst = new THREE.InstancedMesh(cWakeGeo, wakeMat, Math.max(1, cruises.length));
+    const wbHullInst = new THREE.InstancedMesh(wbHullGeo, wbHullMat, Math.max(1, waterbuses.length));
+    const wbRoofInst = new THREE.InstancedMesh(wbRoofGeo, wbRoofMat, Math.max(1, waterbuses.length));
+    const wbWinInst = new THREE.InstancedMesh(wbWinGeo, wbWinMat, Math.max(1, waterbuses.length));
+    const wbWakeInst = new THREE.InstancedMesh(wbWakeGeo, wakeMat, Math.max(1, waterbuses.length));
+    const boatNavInst = new THREE.InstancedMesh(boatNavBowl, boatNavMat, Math.max(1, cruises.length + waterbuses.length));
+
+    [cHullInst, cDeckInst, cWinInst, cWakeInst, wbHullInst, wbRoofInst, wbWinInst, wbWakeInst, boatNavInst].forEach((im) => {
+      im.frustumCulled = false;
+    });
+    if (cruises.length > 0) group.add(cHullInst, cDeckInst, cWinInst, cWakeInst);
+    if (waterbuses.length > 0) group.add(wbHullInst, wbRoofInst, wbWinInst, wbWakeInst);
+    if (cruises.length + waterbuses.length > 0) group.add(boatNavInst);
+
     // 3. Animated Banpo Bridge Moonlight Rainbow Fountain (twin 900m rainbow water-arc curtains)
     const bp0x = 519.065;
     const bp0z = 3499.277;
@@ -1395,6 +1596,59 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         trBeamInst.instanceMatrix.needsUpdate = true;
       }
 
+      // Animate Han River Cruises & Water Buses with buoyancy heave & bow-first turnaround
+      let navPtr = 0;
+      const BOAT_DWELL = 4.0;
+      const stepBoatList = (list, hullI, deckI, winI, wakeI, mastZ, mastY) => {
+        for (let bi = 0; bi < list.length; bi++) {
+          const b = list[bi];
+          const route = b.route;
+          const legT = route.totalLen / b.speed;
+          const halfP = legT + BOAT_DWELL;
+          const fullP = halfP * 2.0;
+          const ph = b.initOffset / b.speed;
+          const cyc = (((t + ph) % fullP) + fullP) % fullP;
+          const rev = cyc >= halfP;
+          const loc = rev ? cyc - halfP : cyc;
+          const rawD = loc <= legT ? loc * b.speed : route.totalLen;
+          const dist = rev ? (route.totalLen - rawD) : rawD;
+          const pose = sampleRouteAt(route, dist);
+          const heading = rev ? pose.yaw + Math.PI : pose.yaw;
+          const heave = Math.sin(t * 1.5 + b.phase) * 0.14;
+          const roll = Math.sin(t * 1.05 + b.phase) * 0.025;
+
+          dummy.position.set(pose.x, pose.y + heave, pose.z);
+          dummy.rotation.set(0, heading, roll);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          hullI.setMatrixAt(bi, dummy.matrix);
+          deckI.setMatrixAt(bi, dummy.matrix);
+          winI.setMatrixAt(bi, dummy.matrix);
+
+          dummy.position.set(pose.x, pose.y + 0.05, pose.z);
+          dummy.rotation.set(0, heading, 0);
+          dummy.scale.set(1, 1, loc <= legT ? 1.0 : 0.15);
+          dummy.updateMatrix();
+          wakeI.setMatrixAt(bi, dummy.matrix);
+
+          const fx = Math.sin(heading);
+          const fz = Math.cos(heading);
+          dummy.position.set(pose.x + fx * mastZ, pose.y + mastY + heave, pose.z + fz * mastZ);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          boatNavInst.setMatrixAt(navPtr++, dummy.matrix);
+        }
+        if (list.length > 0) {
+          hullI.instanceMatrix.needsUpdate = true;
+          deckI.instanceMatrix.needsUpdate = true;
+          winI.instanceMatrix.needsUpdate = true;
+          wakeI.instanceMatrix.needsUpdate = true;
+        }
+      };
+      if (cruises.length > 0) stepBoatList(cruises, cHullInst, cDeckInst, cWinInst, cWakeInst, 24.5, 6.2);
+      if (waterbuses.length > 0) stepBoatList(waterbuses, wbHullInst, wbRoofInst, wbWinInst, wbWakeInst, 11.2, 4.1);
+      if (navPtr > 0) boatNavInst.instanceMatrix.needsUpdate = true;
+
       // Animate Banpo Bridge Moonlight Rainbow Fountain arcs & chromatic wave illumination
       const fRate = 0.68;
       for (let i = 0; i < FOUNTAIN_COUNT; i++) {
@@ -1438,6 +1692,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       trainHlMat.color.setHex(isNight ? 0xffffff : 0xcbd5e1);
       trainTlMat.color.setHex(isNight ? 0xff2a2a : 0x7f1d1d);
       trBeamInst.visible = isNight;
+      cWinMat.emissiveIntensity = isNight ? 1.65 : 0.12;
+      wbWinMat.emissiveIntensity = isNight ? 1.45 : 0.12;
+      wbRoofMat.emissiveIntensity = isNight ? 0.65 : 0.10;
+      wakeMat.opacity = isNight ? 0.34 : 0.62;
     }
 
     updateVehicles(0);
@@ -2070,7 +2328,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             m.emissive.setHex(0x000000);
             m.emissiveIntensity = 0;
           }
-        } else if (mn.startsWith('Neon') || mn === 'BeaconRed') {
+        } else if (mn.startsWith('Neon') || mn === 'BeaconRed' || mn === 'FerryNeonCyan') {
           m.emissiveIntensity = isNight ? 4.2 : 0.35;
         } else if (mn === 'ObsGlass') {
           if (isNight) {
@@ -2094,8 +2352,17 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             m.emissiveIntensity = 0.14;
           }
           m.needsUpdate = true;
-        } else if (mn === 'LobbyGlass' || mn === 'MintGlass') {
+        } else if (mn === 'LobbyGlass' || mn === 'MintGlass' || mn === 'FerryCabinGlass' || mn === 'ArenaGlass') {
           m.emissiveIntensity = isNight ? 1.55 : 0.16;
+        } else if (mn === 'BotanicETFE') {
+          m.transparent = true;
+          m.opacity = isNight ? 0.62 : 0.46;
+          m.depthWrite = false;
+          m.emissive.setHex(isNight ? 0x10b981 : 0x0f766e);
+          m.emissiveIntensity = isNight ? 0.72 : 0.16;
+        } else if (mn === 'OperaGatRoof') {
+          m.emissive.setHex(isNight ? 0x1e293b : 0x000000);
+          m.emissiveIntensity = isNight ? 0.32 : 0;
         } else if (mn === 'Parc1Red') {
           m.emissive.setHex(isNight ? 0xdc2626 : 0x000000);
           m.emissiveIntensity = isNight ? 0.78 : 0.0;
@@ -2130,9 +2397,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           m.emissiveIntensity = isNight ? 0.28 : 0;
         } else if (mn === 'YiBronze' || mn === 'YiPatinaBronze') {
           m.emissiveIntensity = isNight ? 0.72 : 0.08;
-        } else if (mn === 'HanjiWhite') {
-          m.emissive.setHex(isNight ? 0xfbbf24 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.42 : 0;
+        } else if (mn === 'HanjiWhite' || mn === 'BridgeCedarWood') {
+          m.emissive.setHex(isNight ? (mn === 'BridgeCedarWood' ? 0x78350f : 0xfbbf24) : 0x000000);
+          m.emissiveIntensity = isNight ? (mn === 'BridgeCedarWood' ? 0.34 : 0.42) : 0;
         } else if (mn === 'BridgeLampGlow') {
           m.emissive.setHex(isNight ? 0xfde68a : 0x000000);
           m.emissiveIntensity = isNight ? 3.0 : 0;
@@ -2160,6 +2427,26 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         } else if (mn === 'SeoulMountainForestMat') {
           m.emissive.setHex(isNight ? 0x071409 : 0x000000);
           m.emissiveIntensity = isNight ? 0.25 : 0;
+        } else if (mn === 'DesertTerrainMat') {
+          m.emissive.setHex(0x000000);
+          m.emissiveIntensity = 0;
+        } else if (mn === 'EiffelGlow' || mn === 'ClockFace' || mn === 'ColosseumGlow' || mn === 'TorchFlame') {
+          m.emissive.setHex(mn === 'TorchFlame' ? 0xf97316 : 0xfbbf24);
+          m.emissiveIntensity = isNight ? (mn === 'TorchFlame' ? 2.6 : 1.75) : (mn === 'TorchFlame' ? 1.4 : 0.18);
+        } else if (mn === 'EiffelIron' || mn === 'Travertine' || mn === 'OperaShell' || mn === 'WhiteMarble' || mn === 'Soapstone' || mn === 'Limestone') {
+          m.emissive.setHex(
+            isNight
+              ? mn === 'OperaShell' ? 0xdbeafe : mn === 'EiffelIron' ? 0xd97706 : mn === 'WhiteMarble' ? 0xe2e8f0 : 0xf59e0b
+              : 0x000000
+          );
+          m.emissiveIntensity = isNight ? (mn === 'OperaShell' || mn === 'WhiteMarble' ? 0.42 : 0.28) : 0;
+        } else if (mn === 'TowerRed' || mn === 'TowerWhite' || mn === 'DeckGlass' || mn === 'EyePod') {
+          m.emissive.setHex(
+            isNight
+              ? mn === 'TowerRed' ? 0xef4444 : mn === 'EyePod' || mn === 'DeckGlass' ? 0x38bdf8 : 0xfde68a
+              : 0x000000
+          );
+          m.emissiveIntensity = isNight ? (mn === 'EyePod' ? 1.55 : mn === 'TowerRed' ? 0.92 : 0.72) : 0;
         } else if (mn.startsWith('CityBuilding') && mn !== 'CityBuildingRoof' && mn !== 'CityBuildingHanokRoof') {
           if (isNight) {
             m.emissive.setHex(0xffffff);
@@ -2326,8 +2613,17 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             landmarkGroup.add(wModel);
             applyTimeLightingToLandmark(currentTimeMode);
           });
-        } else if (id.startsWith('kr-')) {
-          populateMountainForest(model, 2400);
+        } else if (id.startsWith('kr-') || OVERSEAS_DIORAMA_IDS.has(id)) {
+          if (id === 'london-bigben') {
+            londonWheel = model.getObjectByName('LondonEyeWheel') || null;
+          } else if (id === 'ny-liberty') {
+            torchFlame = model.getObjectByName('TorchFlame') || null;
+          } else if (id === 'paris-eiffel') {
+            towerBeacon = model.getObjectByName('Beacon') || null;
+          }
+          if (id !== 'giza-pyramid') {
+            populateMountainForest(model, id.startsWith('kr-') ? 2400 : 1800);
+          }
         }
         applyTimeLightingToLandmark(currentTimeMode);
 
@@ -2391,12 +2687,17 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     camera.rotation.order = 'XYZ';
     const isRealNamsan = currentLandmarkId === 'seoul-tower';
     const isKoreaArena = currentLandmarkId.startsWith('kr-');
-    const d = isRealNamsan ? 480 : isKoreaArena ? 680 : currentLandmarkMeters;
-    controls.target.set(0, isRealNamsan ? 190 : isKoreaArena ? 55 : d * 0.28, 0);
-    camera.position.set(d * 0.85, isRealNamsan ? 330 : isKoreaArena ? 240 : d * 0.52, d * 1.05);
-    controls.minDistance = isRealNamsan || isKoreaArena ? 4 : 8;
+    const isOverseasArena = OVERSEAS_DIORAMA_IDS.has(currentLandmarkId);
+    const d = isRealNamsan ? 480 : isKoreaArena ? 680 : isOverseasArena ? 460 : currentLandmarkMeters;
+    const tx = currentLandmarkId === 'rio-christ' ? -146 : 0;
+    const tz = currentLandmarkId === 'rio-christ' ? -49 : 0;
+    const ty = isRealNamsan ? 190 : isKoreaArena ? 55 : currentLandmarkId === 'rio-christ' ? 236 : isOverseasArena ? 68 : d * 0.28;
+    const camY = isRealNamsan ? 330 : isKoreaArena ? 240 : currentLandmarkId === 'rio-christ' ? 275 : isOverseasArena ? 195 : d * 0.52;
+    controls.target.set(tx, ty, tz);
+    camera.position.set(tx + (currentLandmarkId === 'rio-christ' ? 140 : d * 0.85), camY, tz + (currentLandmarkId === 'rio-christ' ? 150 : d * 1.05));
+    controls.minDistance = isRealNamsan || isKoreaArena || isOverseasArena ? 4 : 8;
     controls.maxDistance = Math.max(480, currentLandmarkMeters * 3.2);
-    controls.maxPolarAngle = isRealNamsan || isKoreaArena ? Math.PI * 0.58 : Math.PI * 0.48;
+    controls.maxPolarAngle = isRealNamsan || isKoreaArena || isOverseasArena ? Math.PI * 0.58 : Math.PI * 0.48;
     controls.rotateSpeed = 0.75;
     controls.zoomSpeed = 1.0;
     controls.update();
@@ -2530,7 +2831,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function syncCameraVisuals() {
     if (!active) return;
     syncCityCameraFrustum();
-    if (currentLandmarkId === 'seoul-tower' || currentLandmarkId.startsWith('kr-')) {
+    if (currentLandmarkId === 'seoul-tower' || currentLandmarkId.startsWith('kr-') || OVERSEAS_DIORAMA_IDS.has(currentLandmarkId)) {
       if (currentLandmarkId === 'seoul-tower') updateSeoulChunkStreaming(true);
       if (skyMesh) skyMesh.position.set(controls.target.x, 0, controls.target.z);
       if (groundMesh) groundMesh.position.set(controls.target.x, currentLandmarkId === 'seoul-tower' ? -48.0 : -0.35, controls.target.z);
@@ -2570,7 +2871,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const seq = ++loadSeq;
 
     const gType = landmark.ground || 'city';
-    const isOceanArena = landmark.id === 'kr-busan-haeundae' || landmark.id === 'kr-jeju-seongsan' || landmark.id === 'kr-gangneung-gyeongpo' || landmark.id === 'kr-pohang-yeongildae';
+    const isOceanArena = landmark.id === 'kr-busan-haeundae' || landmark.id === 'kr-busan-nampodong' || landmark.id === 'kr-yeosu-expo' || landmark.id === 'kr-jeju-seongsan' || landmark.id === 'kr-gangneung-gyeongpo' || landmark.id === 'kr-pohang-yeongildae' || landmark.id === 'sydney-opera' || landmark.id === 'ny-liberty';
     waterMesh.visible = false;
     groundMesh.material.color.setHex(
       isOceanArena ? 0x0c4a6e : gType === 'desert' ? 0xd97706 : gType === 'garden' ? 0x15803d : gType === 'mountain' ? 0x166534 : 0x334155
@@ -2582,7 +2883,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     buildLandmarkModel(landmark.id);
     landmarkGroup.scale.setScalar(currentLandmarkMeters / 10);
     tryLoadGlbLandmark(landmark.id, seq);
-    if (landmark.id === 'seoul-tower' || landmark.id.startsWith('kr-')) {
+    if (landmark.id === 'seoul-tower' || landmark.id.startsWith('kr-') || OVERSEAS_DIORAMA_IDS.has(landmark.id)) {
       clearGroup(buildingsGroup);
       clearGroup(roadsGroup);
       clearGroup(parksGroup);
@@ -2649,7 +2950,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     if (seoulTraffic) {
       seoulTraffic.updateVehicles(animTime);
     }
-    if (currentLandmarkId === 'seoul-tower' || currentLandmarkId.startsWith('kr-')) {
+    if (currentLandmarkId === 'seoul-tower' || currentLandmarkId.startsWith('kr-') || OVERSEAS_DIORAMA_IDS.has(currentLandmarkId)) {
       if (currentLandmarkId === 'seoul-tower') {
         seoulBackdrop.tick(dt);
         updateSeoulChunkStreaming(false);

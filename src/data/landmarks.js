@@ -868,5 +868,53 @@ export const TOURIST_LANDMARKS = [
     lon: 129.3835,
     ground: 'harbor',
     desc: '🎡 포항 영일만 — 바다 위에 우뚝 선 영일대 해상누각과 환호공원 하늘을 수놓는 은빛 스페이스워크 곡선 트랙을 만나보세요!'
+  },
+  {
+    id: 'kr-busan-nampodong',
+    countryId: 'kr',
+    city: '부산 원도심',
+    country: '대한민국',
+    name: '용두산 부산타워 · 북항대교 · 부산역',
+    emoji: '🗼',
+    lat: 35.1045,
+    lon: 129.0415,
+    ground: 'harbor',
+    desc: '🗼 부산 원도심 — 용두산공원 부산타워와 자갈치·영도대교, 부산 KTX역과 북항 오페라하우스·거대한 다이아몬드 북항대교까지 한눈에 펼쳐져요!'
+  },
+  {
+    id: 'kr-yeosu-expo',
+    countryId: 'kr',
+    city: '여수',
+    country: '대한민국',
+    name: '여수 해상케이블카 · 빅오 · 돌산대교',
+    emoji: '🚡',
+    lat: 34.7425,
+    lon: 127.746,
+    ground: 'harbor',
+    desc: '🚡 여수 밤바다 — 거북선대교 위를 가로지르는 여수 해상케이블카와 빅오(Big-O) 해상무대, 하멜등대·돌산대교·이순신광장을 생생하게 탐험해 보세요!'
+  },
+  {
+    id: 'kr-chuncheon-lake',
+    countryId: 'kr',
+    city: '춘천',
+    country: '대한민국',
+    name: '소양강 스카이워크 · 춘천대교 · 의암호',
+    emoji: '🌉',
+    lat: 37.8905,
+    lon: 127.723,
+    ground: 'city',
+    desc: '🌉 호반의 도시 춘천 — 푸른 소양강과 의암호 위로 뻗은 유리 바닥 스카이워크와 둥근 원형 아치 춘천대교, 소양2교가 어우러져 있어요!'
+  },
+  {
+    id: 'kr-andong-wolyeong',
+    countryId: 'kr',
+    city: '안동',
+    country: '대한민국',
+    name: '안동 월영교 · 월영정 · 안동댐',
+    emoji: '🏮',
+    lat: 36.5775,
+    lon: 128.761,
+    ground: 'garden',
+    desc: '🏮 한국 정신문화의 수도 안동 — 낙동강 물줄기를 건너는 387m 국내 최장 목책교 월영교와 중앙 정자 월영정, 안동댐·민속촌의 고즈넉한 풍경을 담았어요!'
   }
 ];

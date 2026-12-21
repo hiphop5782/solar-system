@@ -78,10 +78,12 @@
    - 잠수 중에는 `animate()`가 `controls.update()`를 건너뜁니다(카메라를 `ocean.js`가 직접 움직임). 나갈 때 장면 전체를 메모리에서 해제합니다. 공유 링크는 `m=o&id=<장소>&v=x_y_z_yaw_pitch` 입니다.
    - 깜깜한 심해(잠수정)는 사용자가 원하는 느낌이 아니라서 뺐습니다. 지형은 실제 측량 자료가 아니라 장소 특징을 흉내 낸 것입니다.
 
-9. **`🏙️ 서울·대한민국 3D 도시 시뮬레이션`** (`src/city.js` & `tools/seoul/`)
+9. **`🏙️ 서울·대한민국·세계 3D 도시 시뮬레이션`** (`src/city.js` & `tools/seoul/`)
    - N서울타워(`37.55117, 126.98823`, 기준 표고 `37.0m`, 한강 수면 `-26.0m`)를 원점으로 1 unit = 1m 실측 스케일로 구축한 3D 도시 메타버스입니다.
-   - 현재 남산·도심·용산·여의도·홍대·성수·반포·강남·COEX·잠실·상암·서초·광진, 강서 마곡·김포공항, 송파·강동, 은평·북한산, 서남권(목동·고척·구로/가산·보라매·현충원·사당·서울대/관악산), 동북권(성북·청량리·고려대·중랑·미아·노원)에 이어 **남동권(개포·양재·수서역 SRT·문정·가든파이브)** 및 **북부 최외곽(북한산 백운대/성문·도봉·서울아레나·노원 수락산)**까지 **서울 25개 자치구 전역 56개 스트리밍 청크**(`city-*.glb`, `namsan-*.glb`, `seoul-tower.glb`) + **한강 31개 교량 전용 GLB** + **산악 GPU 인스턴싱 실사 수목** + **전국 6대 거점 도시**(`kr-*.glb`) + **이순신/세종대왕 동상 GLB**가 구현되어 있습니다. 한국형 19종 PBR 건축 재질(다단 포디움·셋백 고층 타워, 한옥/빌라 경사 지붕, 런타임 거칠기/범프/지붕 질감/3단계 야간 발광맵)이 적용되어 있습니다.
-   - **Claude × Gemini 협업 키트**: 새 서울 구역(성북·강북·노원·도봉·중랑·구로·관악 등)이나 랜드마크 정밀화 작업 시 [tools/seoul/SEOUL_COLLAB.md](tools/seoul/SEOUL_COLLAB.md), [tools/seoul/seoul_coords.json](tools/seoul/seoul_coords.json), [tools/seoul/seoul_arch_lib.py](tools/seoul/seoul_arch_lib.py), [tools/seoul/fix_all_buried_roads.py](tools/seoul/fix_all_buried_roads.py) 를 반드시 기준으로 사용하세요. (`.github/workflows/deploy.yml`은 `index.html`, `styles.css`, `favicon.svg`, `CNAME`, `src/`만 배포하므로 `tools/`는 라이브 배포 용량에 포함되지 않습니다.)
+   - **서울 전역 56개 스트리밍 청크**: 남산·도심·용산·여의도·홍대·성수·반포·강남·COEX(아셈타워·스타필드·K-POP 광장)·잠실·상암·서초(예술의전당 음악분수)·광진·강서 마곡(서울식물원 온실)·송파·은평·관악·동북권·창동 서울아레나 등 25개 자치구 전역(`city-*.glb`, `namsan-*.glb`, `seoul-tower.glb`) + **한강 31개 교량 및 8개 한강 선착장 전용 GLB** + **이랜드크루즈·한강버스 5개 수상 항로 애니메이션(12척)** + **반포대교 동적 무지개분수** + **산악 GPU 인스턴싱 실사 수목** + **이순신/세종대왕 동상 GLB**가 구현되어 있습니다.
+   - **대한민국 전국 18개 거점 도시**(`kr-*.glb`): 부산 해운대·남포동 원도심, 여수 엑스포·오동도, 춘천 소양강·의암호, 안동 월영교·안동댐, 인천 송도, 수원 화성, 경주 대릉원·첨성대, 제주 성산일출봉, 대전 엑스포, 전주 한옥마을, 대구 83타워, 강릉 경포호, 광주 ACC, 울산 태화강 십리대숲, 세종 이응다리·호수공원, 포항 영일대·스페이스워크가 SRTM 30m 지형·193×193 Marching Squares 수면·Draco 압축 GLB로 구축되었습니다.
+   - **해외 9대 랜드마크 OSM·SRTM 3D 디오라마**(`paris-eiffel`, `london-bigben`+`런던아이`, `tokyo-tower`, `sydney-opera`+`하버브리지`, `ny-liberty`, `rome-colosseum`, `agra-tajmahal`, `giza-pyramid` 3대 피라미드+대스핑크스, `rio-christ` 코르코바두산): 기존 오프라인 랜드마크 조형물을 2.1km×2.1km 실측 OSM·SRTM30m 지형/수면/도심 디오라마 위에 실측 결합해 런타임 Overpass 지연 없이 즉시 로드됩니다. 한국형 19종 PBR 건축 재질 및 3단계 야간 발광맵·구역별 필터 탭·TV 리모컨 메뉴(`src/tv-remote.js`)를 지원합니다.
+   - **Claude × Gemini 협업 키트**: 새 구역 또는 랜드마크 정밀화 작업 시 [tools/seoul/SEOUL_COLLAB.md](tools/seoul/SEOUL_COLLAB.md), [tools/seoul/seoul_coords.json](tools/seoul/seoul_coords.json), [tools/seoul/seoul_arch_lib.py](tools/seoul/seoul_arch_lib.py), [tools/seoul/build_kr_stage2.py](tools/seoul/build_kr_stage2.py) 를 기준으로 사용하세요. (`.github/workflows/deploy.yml`은 `index.html`, `styles.css`, `favicon.svg`, `CNAME`, `src/`만 배포하므로 `tools/`는 라이브 배포 용량에 포함되지 않습니다.)
 
 10. **서울 바탕 지형** (도시 모드 `seoul-tower`, 클로드 담당)
    - 실제 고도(30m)와 OSM 물·숲·큰길로 서울 분지 42×34km(북한산~관악산, 김포공항~하남)를 한 장으로 깔아, 청크(GLB) 밖에도 산·한강·시가지가 이어지게 합니다.

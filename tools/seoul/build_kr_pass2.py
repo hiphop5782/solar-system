@@ -285,7 +285,13 @@ def build_phase3_city(key, glb_name, x_min, x_max, y_min, y_max, base_elev_overr
                 vc = (0.04, 0.16, 0.28, 1.0)
             elif is_coastal and avg_z < 2.4:
                 vc = (0.78 + n, 0.70 + n, 0.54 + n, 1.0)
-            elif any(_pt_in_poly(cx_f, cy_f, p) for p in park_polys):
+            elif any(_pt_in_poly(cx_f, cy_f, p) for p in park_polys) or (
+                key == "kr_ulsan_taehwagang"
+                and -920.0 <= cx_f <= 240.0
+                and -70.0 <= cy_f <= 460.0
+                and not in_sea_or_water(cx_f, cy_f)
+                and avg_z < 20.0
+            ):
                 vc = (0.14 + n, 0.40 + n, 0.16 + n, 1.0)
             elif avg_z > 22.0:
                 vc = (0.15 + n, 0.35 + n, 0.16 + n, 1.0)
@@ -462,11 +468,15 @@ def build_phase3_city(key, glb_name, x_min, x_max, y_min, y_max, base_elev_overr
             for idx in range(len(pts_arc) - 1):
                 bm_add_strut(bm_hero, pts_arc[idx], pts_arc[idx + 1], radius=0.9, mat_idx=2)
                 bm_add_strut(bm_hero, (pts_arc[idx][0], pts_arc[idx][1], water_z + 5.8), pts_arc[idx], radius=0.28, mat_idx=7)
-        for bx_grid in range(-880, 120, 42):
-            for by_grid in range(-70, 220, 42):
-                px, py = float(bx_grid + (by_grid % 19)), float(by_grid + (bx_grid % 17))
-                if in_chunk(px, py) and not in_sea_or_water(px, py) and any(_pt_in_poly(px, py, p) for p in park_polys):
-                    add_tree(px, py, sc=1.45)
+        # Dense lush bamboo forest across Taehwagang National Garden & Northern Sipri Peninsula (-890..220, -60..450)
+        bldg_pts_flat = [pt for pts_cell in bldg_centroids.values() for pt in pts_cell]
+        for bx_grid in range(-890, 220, 28):
+            for by_grid in range(-60, 450, 28):
+                px, py = float(bx_grid + ((by_grid * 7) % 15) - 7), float(by_grid + ((bx_grid * 5) % 15) - 7)
+                in_peninsula = (-900.0 <= px <= 220.0 and -60.0 <= py <= 450.0 and sample_elev(px, py) < 16.0)
+                if in_chunk(px, py) and not in_sea_or_water(px, py) and (in_peninsula or any(_pt_in_poly(px, py, p) for p in park_polys)):
+                    if not any((ox - px) ** 2 + (oy - py) ** 2 < 225.0 for ox, oy in bldg_pts_flat):
+                        add_tree(px, py, sc=1.55)
 
     elif key == "kr_sejong_lake":
         # 1. Ieung Circle Bridge (Geumgang Pedestrian Bridge, radius 232m centered at (745, -507))
@@ -636,6 +646,7 @@ def build_phase3_city(key, glb_name, x_min, x_max, y_min, y_max, base_elev_overr
 
 
 if __name__ == "__main__":
+    only = set(sys.argv[sys.argv.index("--only") + 1].split(",")) if "--only" in sys.argv else None
     specs = [
         ("kr_ulsan_taehwagang", "kr-ulsan-taehwagang.glb", -1060.0, 1060.0, -1060.0, 1060.0, None),
         ("kr_sejong_lake", "kr-sejong-lake.glb", -1140.0, 1140.0, -960.0, 1780.0, None),
@@ -644,4 +655,5 @@ if __name__ == "__main__":
         ("kr_busan_dalmaji", "kr-busan-dalmaji.glb", 1060.0, 3180.0, -1060.0, 1060.0, 5.0),
     ]
     for args in specs:
-        build_phase3_city(*args)
+        if only is None or args[0] in only:
+            build_phase3_city(*args)
