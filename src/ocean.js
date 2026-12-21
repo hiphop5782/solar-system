@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=174';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=174';
-import * as DECOR from './ocean-decor.js?v=174';
-import { createOceanAudio } from './ocean-audio.js?v=174';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=174';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=174';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=174';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=175';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, loadCreatureModels, patchOceanMaterial } from './ocean-models.js?v=175';
+import * as DECOR from './ocean-decor.js?v=175';
+import { createOceanAudio } from './ocean-audio.js?v=175';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=175';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=175';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=175';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -1208,8 +1208,8 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       <button type="button" class="ocean-fact-close" aria-label="정보 카드 닫기" title="닫기">✕</button>
       ${isNew ? '<span class="ocean-fact-new">✨ 새 친구 발견!</span>' : ''}
       <div class="ocean-fact-head"><span class="ocean-fact-emoji">${d.emoji}</span><div><strong>${esc(d.name)}</strong><em>${esc(f.sci)}</em></div></div>
-      ${st ? `<span class="ocean-fact-status" style="--c:${st[1]}">⚠️ ${st[0]} (${f.status})</span>` : ''}
-      <div class="ocean-fact-size">${sizeSvg(f.len, d.emoji)}<span>🧍 다이버 1.75m · ${d.emoji} ${esc(f.size)}</span></div>
+      ${st ? `<span class="ocean-fact-status" style="--c:${st[1]}">⚠️ 멸종 위험: ${st[0]}</span>` : ''}
+      <div class="ocean-fact-size"><b>📏 사람과 크기 비교</b>${sizeSvg(f.len, d.emoji)}<span>🧍 사람 1.75m · ${d.emoji} ${esc(f.size)}</span></div>
       <dl class="ocean-fact-rows">${rows.map(([i, k, v]) => `<div><dt>${i} ${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
       <p class="ocean-fact-fun"><b>💡 알고 있었나요?</b> ${esc(f.fact)}</p>`;
     el.fact.querySelector('.ocean-fact-close').addEventListener('click', (e) => {

@@ -1864,6 +1864,13 @@ body.ocean-diving .ocean-icon.ocean-fs-unsupported {
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.06);
 }
+.ocean-fact-size b {
+  display: block;
+  margin-bottom: 4px;
+  color: #9fd6ea;
+  font-size: 12px;
+  text-align: center;
+}
 .ocean-fact-size span {
   display: block;
   color: #bfe6f5;
