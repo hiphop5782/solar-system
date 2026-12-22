@@ -1,0 +1,362 @@
+// 우주 순회 모드 (클로드): TV 에 틀어 두고 멍하니 보는 태양계 여행
+// 태양 → 행성들을 천천히 돌아보며 이름·이야기를 보여 주고, 사이사이에 일식·혜성·탐사선 같은 우주 이벤트를 틀어 줌
+// 실제로 곧 일어나는 일식·월식·유성우가 있으면 그 이벤트를 먼저 보여 주고 날짜를 알려 줌
+import * as THREE from 'three';
+
+// 실제 천문 현상 (세계시 기준 날짜, 하루쯤 차이 날 수 있음)
+const REAL_EVENTS = [
+  ['2027-02-06', 'solar-eclipse', '🌞 금환일식', '달이 태양 가운데를 가려 반지처럼 빛나는 일식이 일어나요'],
+  ['2027-08-02', 'solar-eclipse', '🌑 개기일식', '스페인 남부·북아프리카·이집트에서 낮이 몇 분 동안 밤처럼 어두워져요'],
+  ['2028-01-12', 'lunar-eclipse', '🌗 부분월식', '달의 일부가 지구 그림자에 들어가요'],
+  ['2028-01-26', 'solar-eclipse', '🌞 금환일식', '달이 태양 가운데를 가려 반지처럼 빛나는 일식이 일어나요'],
+  ['2028-07-06', 'lunar-eclipse', '🌗 부분월식', '달의 일부가 지구 그림자에 들어가요'],
+  ['2028-07-22', 'solar-eclipse', '🌑 개기일식', '호주와 뉴질랜드에서 낮이 몇 분 동안 밤처럼 어두워져요'],
+  ['2028-12-31', 'lunar-eclipse', '🌕 개기월식', '달이 지구 그림자에 완전히 들어가 붉게 변해요'],
+  ['2029-06-26', 'lunar-eclipse', '🌕 개기월식', '달이 지구 그림자에 완전히 들어가 붉게 변해요'],
+  ['2029-12-20', 'lunar-eclipse', '🌕 개기월식', '달이 지구 그림자에 완전히 들어가 붉게 변해요']
+];
+// 해마다 돌아오는 유성우 (가장 많이 떨어지는 날 무렵)
+const SHOWERS = [
+  ['01-03', '사분의자리 유성우'],
+  ['04-22', '거문고자리 유성우'],
+  ['05-06', '물병자리 에타 유성우'],
+  ['08-12', '페르세우스자리 유성우'],
+  ['10-21', '오리온자리 유성우'],
+  ['11-17', '사자자리 유성우'],
+  ['12-14', '쌍둥이자리 유성우'],
+  ['12-22', '작은곰자리 유성우']
+];
+const SHOWER_NOTE = '별똥별은 혜성이 흘리고 간 먼지가 지구 공기에 부딪혀 타면서 빛나는 거예요';
+
+const PLANETS = ['sun', 'mercury', 'venus', 'earth', 'moon', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'];
+const EVENTS = ['solar-eclipse', 'comet', 'alignment', 'lunar-eclipse', 'voyager-1', 'moon-probe', 'mars-probe'];
+// 이벤트 길이(초)와 지구에서 보는 시간
+const EVENT_TIME = {
+  'solar-eclipse': { dur: 34, ground: 12, playAt: 15, playSpeed: 0.05, followBody: 'earth' },
+  'lunar-eclipse': { dur: 34, ground: 12, playAt: 15, playSpeed: 0.05, followBody: 'earth' },
+  alignment: { dur: 26, ground: 0, playAt: 10 },
+  comet: { dur: 60, ground: 0, progress: true, speed: 0.12, follow: 24 },
+  'moon-probe': { dur: 70, ground: 0, progress: true, follow: 6, linger: 14 },
+  'mars-probe': { dur: 75, ground: 0, progress: true, follow: 9, linger: 14 },
+  'voyager-1': { dur: 70, ground: 0, progress: true, follow: 9, linger: 8 }
+};
+const PLANET_TIME = 24;
+const FLY_TIME = 5;
+const DAY = 86400000;
+
+function dayDiff(a, b) {
+  const ua = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
+  const ub = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
+  return Math.round((ub - ua) / DAY);
+}
+function whenText(d) {
+  if (d === 0) return '오늘';
+  if (d === 1) return '내일';
+  if (d === -1) return '어제';
+  return d > 0 ? `${d}일 뒤` : `${-d}일 전`;
+}
+function dateText(dt) {
+  return `${dt.getMonth() + 1}월 ${dt.getDate()}일`;
+}
+
+// 오늘 기준으로 가까운 실제 우주 소식들 (지난 1일 ~ 앞으로 days 일)
+export function upcomingSkyEvents(now = new Date(), days = 60) {
+  const out = [];
+  for (const [iso, ev, title, desc] of REAL_EVENTS) {
+    const [y, m, d] = iso.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    const diff = dayDiff(now, dt);
+    if (diff >= -1 && diff <= days) out.push({ diff, date: dt, event: ev, title, desc });
+  }
+  for (const [md, name] of SHOWERS) {
+    const [m, d] = md.split('-').map(Number);
+    for (const y of [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1]) {
+      const dt = new Date(y, m - 1, d);
+      const diff = dayDiff(now, dt);
+      if (diff >= -1 && diff <= days) out.push({ diff, date: dt, event: 'comet', title: `☄️ ${name}`, desc: SHOWER_NOTE });
+    }
+  }
+  return out.sort((a, b) => a.diff - b.diff);
+}
+
+export function createSpaceTour({ camera, controls, state, bodyEntries, eventsController, prepare, resetOverviewCamera }) {
+  const root = document.createElement('div');
+  root.id = 'space-tour';
+  root.className = 'space-tour';
+  root.innerHTML = `
+    <div class="space-tour-title"><strong></strong><span></span></div>
+    <div class="space-tour-card"><p></p></div>
+    <div class="space-tour-news"></div>
+    <button type="button" class="space-tour-exit">✕ 순회 끝내기</button>`;
+  document.body.appendChild(root);
+  const titleEl = root.querySelector('.space-tour-title');
+  const cardEl = root.querySelector('.space-tour-card');
+  const newsEl = root.querySelector('.space-tour-news');
+  root.querySelector('.space-tour-exit').addEventListener('click', () => stop());
+
+  let active = false;
+  let steps = [];
+  let idx = -1;
+  let step = null;
+  let t = 0;
+  let loopNo = 0;
+  let eventPick = 0;
+  let saved = null;
+  let cardTimer = null;
+  const fromPos = new THREE.Vector3();
+  const focus = new THREE.Vector3();
+  // 버튼 안내 문구(재생 버튼·화면 돌리기)는 순회 모드에선 뺌
+  const cleanDesc = (s) => s.replace(/\s*\([^)]*(화면|자유)[^)]*\)|\s*재생 버튼을 누르면[^.!]*[.!]?|\s*"[^"]*"을 눌러보세요!?/g, '').trim();
+  const fromTarget = new THREE.Vector3();
+  const tmp = new THREE.Vector3();
+  const tmp2 = new THREE.Vector3();
+
+  function setTitle(main, sub) {
+    titleEl.classList.remove('show');
+    clearTimeout(titleEl._t);
+    titleEl._t = setTimeout(() => {
+      titleEl.querySelector('strong').textContent = main;
+      titleEl.querySelector('span').textContent = sub || '';
+      titleEl.classList.add('show');
+      titleEl._t = setTimeout(() => titleEl.classList.remove('show'), 6500);
+    }, 400);
+  }
+  function setCard(lines) {
+    clearTimeout(cardTimer);
+    cardEl.classList.remove('show');
+    let k = 0;
+    const next = () => {
+      if (!active || k >= lines.length) return;
+      cardEl.querySelector('p').textContent = lines[k++];
+      cardEl.classList.add('show');
+      cardTimer = setTimeout(() => {
+        cardEl.classList.remove('show');
+        cardTimer = setTimeout(next, 900);
+      }, 9000);
+    };
+    cardTimer = setTimeout(next, 2600);
+  }
+  function renderNews() {
+    const list = upcomingSkyEvents(new Date(), 60).slice(0, 2);
+    newsEl.innerHTML = '';
+    if (!list.length) return;
+    const h = document.createElement('b');
+    h.textContent = '🔭 실제 우주 소식';
+    newsEl.appendChild(h);
+    for (const e of list) {
+      const row = document.createElement('div');
+      row.textContent = `${e.title} · ${dateText(e.date)} (${whenText(e.diff)})`;
+      newsEl.appendChild(row);
+    }
+  }
+
+  function buildLoop() {
+    const list = [{ kind: 'overview' }];
+    // 가까운 실제 현상이 있으면 그 이벤트부터 (오늘~10일 뒤)
+    const soon = upcomingSkyEvents(new Date(), 10)[0];
+    if (soon) list.push({ kind: 'event', event: soon.event, real: soon });
+    PLANETS.forEach((id, i) => {
+      if (bodyEntries.get(id)) list.push({ kind: 'planet', id });
+      if (i % 2 === 1 && i < PLANETS.length - 1) {
+        let ev = EVENTS[eventPick++ % EVENTS.length];
+        if (soon && ev === soon.event) ev = EVENTS[eventPick++ % EVENTS.length];
+        list.push({ kind: 'event', event: ev });
+      }
+    });
+    return list;
+  }
+
+  function bodyPos(id, out) {
+    return bodyEntries.get(id).mesh.getWorldPosition(out);
+  }
+  const scaleV = new THREE.Vector3();
+  function bodyRadius(id) {
+    return bodyEntries.get(id).mesh.getWorldScale(scaleV).x;
+  }
+  // 행성 주위를 도는 카메라 자리 (해 쪽에서 비스듬히: 낮과 밤 경계가 보이게)
+  function orbitPose(id, time, outPos, outTarget) {
+    bodyPos(id, outTarget);
+    const r = bodyRadius(id);
+    const e = bodyEntries.get(id);
+    const ringed = e.data.hasRings;
+    const dist = r * (id === 'sun' ? 3.6 : ringed ? 6.2 : 4.3) + 0.6;
+    const sunAng = id === 'sun' ? 0 : Math.atan2(-outTarget.z, -outTarget.x);
+    const ang = sunAng + 0.85 + time * 0.035;
+    const el = ringed ? 0.36 : 0.2;
+    outPos.set(Math.cos(ang) * Math.cos(el) * dist, Math.sin(el) * dist, Math.sin(ang) * Math.cos(el) * dist).add(outTarget);
+  }
+  const ease = (x) => x * x * (3 - 2 * x);
+  // 지구에서 해·달 쪽을 볼 때 수성·금성이 겹쳐 검은 원처럼 보이지 않게 비켜 둠
+  function clearSkyForEclipse() {
+    const earth = bodyPos('earth', new THREE.Vector3());
+    const toSun = earth.clone().negate().normalize();
+    for (const id of ['mercury', 'venus']) {
+      const e = bodyEntries.get(id);
+      if (!e) continue;
+      for (let i = 0; i < 4; i++) {
+        const dir = bodyPos(id, new THREE.Vector3()).sub(earth).normalize();
+        if (dir.dot(toSun) < Math.cos(THREE.MathUtils.degToRad(45))) break;
+        e.angle += Math.PI / 2;
+        const dist = e.data.kidDistance;
+        const ecc = e.data.eccentricity || 0;
+        e.orbitGroup.position.set((Math.cos(e.angle) - ecc) * dist, 0, Math.sin(e.angle) * dist * Math.sqrt(1 - ecc * ecc));
+        e.orbitGroup.updateMatrixWorld(true);
+      }
+    }
+  }
+
+  function beginStep() {
+    idx++;
+    if (idx >= steps.length) {
+      loopNo++;
+      steps = buildLoop();
+      idx = 0;
+    }
+    step = steps[idx];
+    t = 0;
+    fromPos.copy(camera.position);
+    fromTarget.copy(controls.target);
+    if (step.kind === 'overview') {
+      state.isPlaying = true;
+      state.speedMultiplier = 0.25;
+      setTitle('🌌 우리 태양계 여행', loopNo ? '한 바퀴 더 돌아볼까요?' : '태양과 8개 행성을 하나씩 만나러 가요');
+      setCard(['태양 둘레를 8개 행성이 저마다 다른 빠르기로 돌고 있어요.']);
+      step.dur = 16;
+    } else if (step.kind === 'planet') {
+      state.isPlaying = true;
+      state.speedMultiplier = 0.04;
+      const d = bodyEntries.get(step.id).data;
+      setTitle(`${d.emoji} ${d.name}`, d.nickname || '');
+      setCard([d.desc, d.fact].filter(Boolean));
+      step.dur = PLANET_TIME;
+    } else {
+      const cfg = EVENT_TIME[step.event];
+      step.dur = cfg.dur;
+      step.cfg = cfg;
+      eventsController.startEvent(step.event);
+      if (step.event.endsWith('eclipse')) clearSkyForEclipse();
+      if (!cfg.ground) eventsController.setEarthViewpoint(false);
+      if (cfg.speed) state.speedMultiplier = cfg.speed;
+      const title = document.getElementById('event-title')?.textContent || '';
+      const desc = document.getElementById('event-desc')?.textContent || '';
+      if (step.real) {
+        const r = step.real;
+        setTitle(`${r.title}`, `${dateText(r.date)} (${whenText(r.diff)}) 실제로 일어나요`);
+        setCard([r.desc, desc].filter(Boolean));
+      } else {
+        setTitle(title, '우주에서 일어나는 일');
+        setCard([cleanDesc(desc)].filter(Boolean));
+        step.lastDesc = desc;
+      }
+    }
+  }
+
+  function endStep() {
+    if (step && step.kind === 'event') {
+      eventsController.exitEvent();
+      fromPos.copy(camera.position);
+      fromTarget.copy(controls.target);
+    }
+  }
+
+  function update(dt) {
+    if (!active || !step) return;
+    // 다른 화면(바다·도시·지구본)으로 넘어가면 순회는 조용히 끝냄
+    if (state.oceanMode || state.cityMode || state.earthGlobeMode || state.earthSkyMode) return stop(true);
+    t += dt;
+    if (step.kind === 'overview') {
+      // 태양계 전체를 높이서 천천히 빙 돌기
+      const a = 0.6 + t * 0.03;
+      tmp.set(Math.sin(a) * 140, 70, Math.cos(a) * 140);
+      const k = ease(Math.min(1, t / FLY_TIME));
+      camera.position.lerpVectors(fromPos, tmp, k);
+      controls.target.lerpVectors(fromTarget, tmp2.set(0, 0, 0), k);
+    } else if (step.kind === 'planet') {
+      orbitPose(step.id, t, tmp, tmp2);
+      const k = ease(Math.min(1, t / FLY_TIME));
+      camera.position.lerpVectors(fromPos, tmp, k);
+      controls.target.lerpVectors(fromTarget, tmp2, k);
+    } else {
+      const cfg = step.cfg;
+      if (cfg.playAt && t >= cfg.playAt && !step.played) {
+        step.played = true;
+        state.isPlaying = true; // 멈춘 장면도 천천히 움직이게
+        if (cfg.playSpeed) state.speedMultiplier = cfg.playSpeed;
+      }
+      if (cfg.ground && !step.lifted && t >= cfg.ground) {
+        step.lifted = true;
+        eventsController.setEarthViewpoint(false); // 땅에서 본 다음 우주에서 보기
+      }
+      if (!cfg.ground || step.lifted) {
+        // 이벤트 카메라 둘레를 아주 천천히 돌기 (움직이는 것은 따라가기)
+        tmp.copy(camera.position).sub(controls.target).applyAxisAngle(THREE.Object3D.DEFAULT_UP, dt * 0.03);
+        if (cfg.followBody) {
+          bodyPos(cfg.followBody, focus);
+          if (step.lastFocus) controls.target.add(tmp2.copy(focus).sub(step.lastFocus)); // 지구가 움직인 만큼 같이 이동
+          step.lastFocus = (step.lastFocus || new THREE.Vector3()).copy(focus);
+        } else if (cfg.follow && eventsController.getFocus?.(focus)) {
+          tmp.setLength(THREE.MathUtils.lerp(tmp.length(), cfg.follow, 1 - Math.exp(-dt * 0.8)));
+          controls.target.lerp(focus, 1 - Math.exp(-dt * 2.5));
+        }
+        camera.position.copy(controls.target).add(tmp);
+      }
+      // 이벤트 설명이 단계별로 바뀌면 자막도 바꿈
+      const live = document.getElementById('event-desc')?.textContent || '';
+      if (!step.real && live && live !== step.lastDesc && t > 3) {
+        step.lastDesc = live;
+        clearTimeout(cardTimer);
+        cardEl.querySelector('p').textContent = cleanDesc(live);
+        cardEl.classList.add('show');
+      }
+      if (cfg.progress && t > 8) {
+        const w = parseFloat(document.getElementById('event-progress-bar')?.style.width || '0');
+        if (w >= 99.5) {
+          if (!step.doneAt) step.doneAt = t;
+          if (t - step.doneAt > (cfg.linger || 5)) step.dur = t; // 도착한 뒤 조금 더 보여 주기
+        }
+      }
+      if (!eventsController.isActive()) step.dur = t; // 이벤트가 스스로 끝났을 때
+    }
+    if (t >= step.dur) {
+      endStep();
+      beginStep();
+    }
+  }
+
+  function start() {
+    if (active) return;
+    prepare?.();
+    active = true;
+    saved = { isPlaying: state.isPlaying, speed: state.speedMultiplier, realTime: state.realTimeMode, stars: state.showConstellations };
+    if (state.showConstellations) document.getElementById('btn-toggle-constellations')?.click(); // 별자리 선이 행성 위로 지나가지 않게
+    state.realTimeMode = false;
+    if (state.scaleMode !== 'kid') document.getElementById('btn-scale-kid')?.click();
+    document.body.classList.add('space-show');
+    renderNews();
+    steps = buildLoop();
+    idx = -1;
+    loopNo = 0;
+    beginStep();
+    window.dispatchEvent(new CustomEvent('solar:state-change'));
+  }
+
+  function stop(quiet = false) {
+    if (!active) return;
+    active = false;
+    if (step && step.kind === 'event') eventsController.exitEvent();
+    step = null;
+    clearTimeout(cardTimer);
+    clearTimeout(titleEl._t);
+    titleEl.classList.remove('show');
+    cardEl.classList.remove('show');
+    document.body.classList.remove('space-show');
+    state.isPlaying = saved.isPlaying;
+    state.speedMultiplier = saved.speed;
+    state.realTimeMode = saved.realTime;
+    if (saved.stars && !state.showConstellations) document.getElementById('btn-toggle-constellations')?.click();
+    if (!quiet) resetOverviewCamera();
+    window.dispatchEvent(new CustomEvent('solar:state-change'));
+  }
+
+  return { start, stop, update, isActive: () => active, toggle: () => (active ? stop() : start()) };
+}
