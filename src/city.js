@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=250';
-import { createSeoulBackdrop } from './seoul-terrain.js?v=250';
-import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=250';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=251';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=251';
+import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=251';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -458,6 +458,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   const buildingPbrMapCache = new Map();
   const glbSharedTexCache = new Map();
   let mountainTreeAssets = null;
+  let spotHighlight = null;
+  const _hlProj = new THREE.Vector3();
   const envShaderUniforms = {
     uCityTime: { value: 0 },
     uCityNight: { value: 0 },
@@ -2997,9 +2999,208 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     seoulBackdrop = createSeoulBackdrop();
     root.add(seoulBackdrop.group);
 
+    ensureSpotHighlight();
+
     controls.addEventListener('start', () => {
       activeGlide = null;
     });
+  }
+
+  function ensureSpotHighlight() {
+    if (spotHighlight || !root) return;
+    const grp = new THREE.Group();
+    grp.name = 'LandmarkTourSpotHighlight';
+    grp.visible = false;
+    grp.userData.noCollision = true;
+
+    const discTex = createRadialGlowTexture('rgba(253, 224, 71, 0.42)', 'rgba(245, 158, 11, 0.12)');
+    discTex.userData.sharedTex = true;
+    const discGeo = new THREE.PlaneGeometry(2.6, 2.6);
+    discGeo.rotateX(-Math.PI / 2);
+    const discMat = new THREE.MeshBasicMaterial({
+      map: discTex,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      depthTest: false,
+      side: THREE.DoubleSide
+    });
+    const discMesh = new THREE.Mesh(discGeo, discMat);
+    discMesh.renderOrder = 22;
+
+    const innerRingGeo = new THREE.RingGeometry(0.86, 1.0, 48);
+    innerRingGeo.rotateX(-Math.PI / 2);
+    const innerRingMat = new THREE.MeshBasicMaterial({
+      color: 0xfde047,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      depthTest: false,
+      side: THREE.DoubleSide
+    });
+    const innerRingMesh = new THREE.Mesh(innerRingGeo, innerRingMat);
+    innerRingMesh.renderOrder = 23;
+
+    const pulseRingGeo = new THREE.RingGeometry(0.90, 1.0, 48);
+    pulseRingGeo.rotateX(-Math.PI / 2);
+    const pulseRingMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      depthTest: false,
+      side: THREE.DoubleSide
+    });
+    const pulseRingMesh = new THREE.Mesh(pulseRingGeo, pulseRingMat);
+    pulseRingMesh.renderOrder = 23;
+
+    const zoneGroup = new THREE.Group();
+    zoneGroup.add(discMesh, innerRingMesh, pulseRingMesh);
+
+    const beamGeo = new THREE.CylinderGeometry(0.055, 0.014, 1.0, 12);
+    beamGeo.translate(0, 0.5, 0);
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xfde047,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      depthTest: true
+    });
+    const beamMesh = new THREE.Mesh(beamGeo, beamMat);
+    beamMesh.renderOrder = 21;
+
+    const headGeo = new THREE.ConeGeometry(0.68, 1.15, 4);
+    headGeo.rotateY(Math.PI / 4);
+    headGeo.rotateX(Math.PI);
+    headGeo.translate(0, 0.575, 0);
+    const shaftGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.85, 4);
+    shaftGeo.rotateY(Math.PI / 4);
+    shaftGeo.translate(0, 1.575, 0);
+    const arrowGeo = mergeGeometriesSimple([headGeo, shaftGeo]);
+
+    const arrowMat = new THREE.MeshBasicMaterial({
+      color: 0xfbbf24,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      depthTest: true
+    });
+    const arrowOutlineMat = new THREE.MeshBasicMaterial({
+      color: 0x0f172a,
+      side: THREE.BackSide,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      depthTest: true
+    });
+
+    const arrowMesh = new THREE.Mesh(arrowGeo, arrowMat);
+    arrowMesh.renderOrder = 25;
+    const arrowOutline = new THREE.Mesh(arrowGeo, arrowOutlineMat);
+    arrowOutline.scale.set(1.16, 1.08, 1.16);
+    arrowOutline.position.y = -0.05;
+    arrowOutline.renderOrder = 24;
+
+    const arrowPivot = new THREE.Group();
+    arrowPivot.add(arrowOutline, arrowMesh);
+
+    for (const m of [discMat, innerRingMat, pulseRingMat, beamMat, arrowMat, arrowOutlineMat]) {
+      m.userData.sharedMat = true;
+    }
+
+    grp.add(zoneGroup, beamMesh, arrowPivot);
+    root.add(grp);
+
+    spotHighlight = {
+      group: grp,
+      zoneGroup,
+      discMat,
+      innerRingMat,
+      pulseRingMesh,
+      pulseRingMat,
+      beamMesh,
+      beamMat,
+      arrowPivot,
+      arrowMat,
+      arrowOutlineMat,
+      phase: 0
+    };
+  }
+
+  function updateTourHighlight(targetVec, alpha, dt = 0) {
+    ensureSpotHighlight();
+    if (!spotHighlight) return;
+    const a = THREE.MathUtils.clamp(alpha || 0, 0, 1);
+    if (!active || !targetVec || a <= 0.005) {
+      spotHighlight.group.visible = false;
+      return;
+    }
+
+    spotHighlight.group.visible = true;
+    spotHighlight.phase += Math.max(0, dt || 0);
+    const t = spotHighlight.phase;
+
+    const tx = targetVec.x;
+    const ty = targetVec.y;
+    const tz = targetVec.z;
+    const camDist = Math.max(12, camera.position.distanceTo(targetVec));
+    const unit = THREE.MathUtils.clamp(camDist * 0.038, 1.5, 28.0);
+    const ringR = THREE.MathUtils.clamp(camDist * 0.105, 6.0, 38.0);
+
+    // Zone disc & expanding pulse ring around target focal plane
+    spotHighlight.zoneGroup.position.set(tx, ty, tz);
+    spotHighlight.zoneGroup.scale.setScalar(ringR);
+    spotHighlight.discMat.opacity = 0.22 * a;
+    spotHighlight.innerRingMat.opacity = 0.56 * a;
+
+    const pulseCycle = (t * 0.55) % 1.0;
+    const pulseScale = 0.95 + pulseCycle * 0.95;
+    spotHighlight.pulseRingMesh.scale.setScalar(pulseScale);
+    spotHighlight.pulseRingMat.opacity = Math.sin(Math.PI * Math.min(1, pulseCycle * 1.15)) * (1.0 - pulseCycle) * 0.65 * a;
+
+    // Anchor floating chevron cleanly above roof/statue top while staying inside viewport top edge
+    const rawTop = getSurfaceHeightAt(tx, tz, 4);
+    const roofTop = rawTop > -40 ? Math.max(ty, rawTop) : ty;
+    const minTipY = ty + unit * 0.45;
+    let tipY = roofTop + unit * 0.75;
+
+    camera.updateMatrixWorld();
+    const topCheckOffset = unit * 2.25;
+    let wasClamped = false;
+    _hlProj.set(tx, tipY + topCheckOffset, tz).project(camera);
+    if (_hlProj.y > 0.56 && tipY > minTipY) {
+      let lo = minTipY;
+      let hi = tipY;
+      for (let i = 0; i < 7; i++) {
+        const mid = (lo + hi) * 0.5;
+        if (_hlProj.set(tx, mid + topCheckOffset, tz).project(camera).y > 0.56) {
+          hi = mid;
+        } else {
+          lo = mid;
+        }
+      }
+      tipY = lo;
+      wasClamped = rawTop > -40 && tipY < rawTop + unit * 0.25;
+    }
+
+    const bob = Math.sin(t * 3.1) * unit * 0.16;
+    const finalTipY = tipY + bob;
+    spotHighlight.arrowPivot.position.set(tx, finalTipY, tz);
+    spotHighlight.arrowPivot.scale.setScalar(unit);
+    spotHighlight.arrowPivot.rotation.y = t * 1.15;
+
+    // Slight brightening at night while avoiding eye-searing neon glare
+    spotHighlight.arrowMat.depthTest = !wasClamped;
+    spotHighlight.arrowOutlineMat.depthTest = !wasClamped;
+    spotHighlight.beamMat.depthTest = !wasClamped;
+    spotHighlight.arrowMat.color.setHex(nightBlend > 0.45 ? 0xfde047 : 0xfbbf24);
+    spotHighlight.arrowMat.opacity = 0.92 * a;
+    spotHighlight.arrowOutlineMat.opacity = 0.78 * a;
+
+    const beamH = Math.max(0.4, finalTipY - ty);
+    spotHighlight.beamMesh.position.set(tx, ty, tz);
+    spotHighlight.beamMesh.scale.set(unit, beamH, unit);
+    spotHighlight.beamMat.opacity = 0.30 * a;
   }
 
   function disposeMaterialAndTextures(mat) {
@@ -3860,7 +4061,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=250`,
+      `./src/assets/models/${id}.glb?v=251`,
       (gltf) => {
         if (!active || seq !== loadSeq) {
           disposeObjTree(gltf.scene);
@@ -3917,7 +4118,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             updateSeoulChunkStreaming(true);
             populateMountainForest(model, 2800);
           }, 120);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=250', (bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=251', (bGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(bGltf.scene);
               return;
@@ -3937,7 +4138,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           });
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=250', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=251', (wGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(wGltf.scene);
               return;
@@ -3978,7 +4179,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=250`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=251`, (cGltf) => {
               if (!active || seq !== loadSeq) {
                 disposeObjTree(cGltf.scene);
                 return;
@@ -4132,7 +4333,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=250`,
+        `./src/assets/models/${chunk.id}.glb?v=251`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) {
@@ -4366,6 +4567,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     }
     glbSharedTexCache.clear();
     keysHeld.clear();
+    if (spotHighlight) spotHighlight.group.visible = false;
     scene.fog = null;
     if (activeAbort) activeAbort.abort();
     if (root) root.visible = false;
@@ -4543,6 +4745,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     sampleFlightClearance,
     sampleClearanceY,
     syncCameraVisuals,
+    updateTourHighlight,
     getActiveSpotId: () => activeSpotId,
     setActiveSpotId: (id) => {
       activeSpotId = id || null;
