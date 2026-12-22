@@ -3,18 +3,18 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=219';
-import { CONSTELLATIONS } from './data/constellations.js?v=219';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=219';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=219';
-import { createSpaceEventsController } from './events.js?v=219';
-import { createCityDioramaController } from './city.js?v=219';
-import { createOceanController } from './ocean.js?v=219';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=219';
-import { DIVE_SITES } from './data/ocean.js?v=219';
-import { createPlanetLook, createRockGeometry, createSky } from './planet-look.js?v=219';
-import { createSpaceTour } from './space-tour.js?v=219';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=219';
+import { CELESTIAL_BODIES } from './data/planets.js?v=220';
+import { CONSTELLATIONS } from './data/constellations.js?v=220';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=220';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=220';
+import { createSpaceEventsController } from './events.js?v=220';
+import { createCityDioramaController } from './city.js?v=220';
+import { createOceanController } from './ocean.js?v=220';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=220';
+import { DIVE_SITES } from './data/ocean.js?v=220';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=220';
+import { createSpaceTour } from './space-tour.js?v=220';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=220';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -221,6 +221,8 @@ function getTextureForBody(id) {
       return createIceGiantTexture('#68d8e6', '#8be8f0', '#58c6d6', 91);
     case 'neptune':
       return createIceGiantTexture('#2d58d8', '#4176f5', '#2144b5', 99);
+    case 'pluto':
+      return createPlutoTexture();
     case 'io':
       return createCraterTexture('#e8c547', '#b86b24', '#fff099', 201);
     case 'europa':

@@ -255,6 +255,33 @@ export const CELESTIAL_BODIES = [
     moonsText: '16개',
     fact: '해왕성에서 1년이 지나려면 지구에서 165년이 지나야 해요!'
   },
+  {
+    // 왜소행성: 8개 행성 정렬 같은 '행성' 계산에서는 빠짐 (dwarf)
+    id: 'pluto',
+    name: '명왕성',
+    emoji: '🤍',
+    type: 'planet',
+    dwarf: true,
+    color: '#cdb69a',
+    nickname: '행성에서 빠진 비운의 별',
+    kidRadius: 0.55,
+    kidDistance: 112,
+    realRadius: REAL_EARTH_RADIUS * 0.186,
+    realDistance: REAL_AU * 39.48,
+    orbitSpeed: 0.11,
+    rotationSpeed: -0.6, // 거꾸로 자전
+    tiltDeg: 122.5,
+    inclinationDeg: 17.16,
+    eccentricity: 0.2488,
+    ascendingNodeDeg: 110.3,
+    perihelionDeg: 113.8,
+    desc: '1930년에 발견돼 76년 동안 태양계의 아홉 번째 행성이었어요. 2006년에 비슷한 크기의 얼음 천체들이 더 발견되면서 행성에서 빠지고 왜소행성이 되었답니다.',
+    sizeText: '우리 달보다도 작아요',
+    orbitText: '약 248년',
+    tempText: '영하 230도 정도 🥶',
+    moonsText: '5개 (카론이 가장 커요)',
+    fact: '2015년 뉴호라이즌스 탐사선이 찍은 사진에 커다란 하트 모양 얼음 평원이 있었어요!'
+  },
 
   // --- 화성의 위성 (라벨 비표시) ---
   {

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { COUNTRIES, getCountrySkyHint } from './data/countries.js?v=27';
 import { createHorizonGroundTexture } from './textures.js?v=27';
-import { createCometTails } from './planet-look.js?v=219';
+import { createCometTails } from './planet-look.js?v=220';
+import { buildVoyagerModel, buildMarsOrbiterModel } from './probe-models.js?v=220';
 
 function createCometGlowTexture() {
   const canvas = document.createElement('canvas');
@@ -69,60 +70,6 @@ function buildProbeMesh() {
   group.add(flame);
 
   return { group, flame };
-}
-
-function buildVoyagerMesh() {
-  const group = new THREE.Group();
-
-  const dishMat = new THREE.MeshStandardMaterial({
-    color: 0xf8fafc,
-    roughness: 0.35,
-    metalness: 0.2,
-    side: THREE.DoubleSide
-  });
-  const busMat = new THREE.MeshStandardMaterial({
-    color: 0x334155,
-    metalness: 0.6,
-    roughness: 0.4
-  });
-  const goldMat = new THREE.MeshStandardMaterial({
-    color: 0xfbbf24,
-    metalness: 0.9,
-    roughness: 0.2,
-    emissive: 0x78350f,
-    emissiveIntensity: 0.35
-  });
-
-  // High-gain parabolic dish antenna (pointing back toward Earth/Sun)
-  const dish = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.2, 24, 1, true), dishMat);
-  dish.rotation.x = -Math.PI / 2;
-  dish.position.z = -0.1;
-  group.add(dish);
-
-  // Octagonal bus body
-  const bus = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.18, 8), busMat);
-  bus.rotation.x = Math.PI / 2;
-  bus.position.z = 0.08;
-  group.add(bus);
-
-  // Golden Record plaque on the side
-  const record = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 20), goldMat);
-  record.rotation.z = Math.PI / 2;
-  record.position.set(0.23, 0, 0.08);
-  group.add(record);
-
-  // Long magnetometer boom
-  const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.35, 8), busMat);
-  boom.rotation.z = Math.PI / 2;
-  boom.position.set(-0.7, 0, 0.08);
-  group.add(boom);
-
-  // RTG power boom
-  const rtgBoom = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.65, 8), busMat);
-  rtgBoom.position.set(0, -0.35, 0.08);
-  group.add(rtgBoom);
-
-  return group;
 }
 
 export function createSpaceEventsController({
@@ -217,8 +164,11 @@ export function createSpaceEventsController({
   const COMET_A = 44;
   const COMET_E = 0.68;
   const COMET_B = COMET_A * Math.sqrt(1 - COMET_E * COMET_E);
-  const COMET_START_ANGLE = -1.15;
-  const COMET_END_ANGLE = 1.35;
+  // 해왕성 궤도 근처(태양에서 약 70) 깊은 우주에서 희미하게 나타나 해를 돌고 다시 멀리 사라짐
+  const COMET_START_ANGLE = -2.5;
+  const COMET_END_ANGLE = 2.5;
+  // 멀리서는 빛점이었다가 가까워질수록 밝아지고 꼬리가 자람 (태양 거리 기준 0~1)
+  const cometFade = (r) => 1 - THREE.MathUtils.smoothstep(r, 42, 66);
   let cometAngle = COMET_START_ANGLE;
   let cometActive = false;
 
@@ -303,8 +253,18 @@ export function createSpaceEventsController({
   const { group: probeGroup, flame: probeFlame } = buildProbeMesh();
   probeGroup.visible = false;
   scene.add(probeGroup);
+  // 화성 탐사선은 실제 화성정찰위성 모양으로 따로 (달 탐사선은 원래 모양 그대로)
+  const moonProbeParts = new THREE.Group();
+  moonProbeParts.add(...probeGroup.children);
+  probeGroup.add(moonProbeParts);
+  const marsOrbiter = buildMarsOrbiterModel();
+  probeGroup.add(marsOrbiter.group);
+  function setProbeKind(isMars) {
+    moonProbeParts.visible = !isMars;
+    marsOrbiter.group.visible = isMars;
+  }
 
-  const voyagerGroup = buildVoyagerMesh();
+  const voyagerGroup = buildVoyagerModel();
   voyagerGroup.visible = false;
   scene.add(voyagerGroup);
 
@@ -906,7 +866,7 @@ export function createSpaceEventsController({
       state.speedMultiplier = Math.max(state.speedMultiplier, 0.35);
       cometAngle = COMET_START_ANGLE; // approaching perihelion near Sun
       cometActive = true;
-      cometOrbitLine.visible = true;
+      cometOrbitLine.visible = state.showOrbits; // 궤도선을 꺼 둔 순회 모드에선 혜성 궤도도 숨김
       cometGroup.visible = true;
       updateComet(0);
       const cometWorld = new THREE.Vector3();
@@ -926,7 +886,7 @@ export function createSpaceEventsController({
       state.isPlaying = false;
       state.speedMultiplier = 0.15;
       for (const entry of bodyEntries.values()) {
-        if (entry.data.type === 'planet') {
+        if (entry.data.type === 'planet' && !entry.data.dwarf) { // 명왕성(왜소행성)은 8개 행성 정렬에서 빼기
           alignBodyToWorldX(entry, 0);
         }
       }
@@ -946,6 +906,7 @@ export function createSpaceEventsController({
       missionOrbitAngle = 0;
       flownPoints.length = 0;
       hasPrevEarthForProbe = false;
+      setProbeKind(eventType === 'mars-probe');
       probeGroup.visible = false;
       trailLine.visible = false;
       flownLine.visible = false;
@@ -1079,7 +1040,10 @@ export function createSpaceEventsController({
     if (!cometActive || !cometGroup.visible) return;
     if (state.isPlaying) {
       const kepler = 1 / Math.max(0.3, 1 - COMET_E * Math.cos(cometAngle));
-      cometAngle += dt * 0.25 * state.speedMultiplier * kepler;
+      // 먼 구간(어둡고 느린 곳)은 조금 빨리 감아서 기다림이 길지 않게
+      const rNow = Math.hypot((Math.cos(cometAngle) - COMET_E) * COMET_A, Math.sin(cometAngle) * COMET_B);
+      const farBoost = 1 + 2 * THREE.MathUtils.clamp((rNow - 30) / 40, 0, 1);
+      cometAngle += dt * 0.25 * state.speedMultiplier * kepler * farBoost;
     }
 
     const progress = THREE.MathUtils.clamp(
@@ -1118,8 +1082,13 @@ export function createSpaceEventsController({
     cometGroup.lookAt(awayTarget);
 
     // Tail grows longer closer to Sun
-    const tailScale = THREE.MathUtils.clamp(22 / distToSun, 0.45, 2.2);
-    cometTails.set(tailScale, THREE.MathUtils.clamp(16 / distToSun, 0.45, 1.0), dt);
+    const fade = cometFade(worldPos.length());
+    const tailScale = THREE.MathUtils.clamp(22 / distToSun, 0.45, 2.2) * (0.15 + 0.85 * fade);
+    cometTails.set(tailScale, THREE.MathUtils.clamp(16 / distToSun, 0.45, 1.0) * fade, dt);
+    comaSprite.material.opacity = 0.25 + 0.75 * fade;
+    const comaS = 2.8 * (0.35 + 0.65 * fade);
+    comaSprite.scale.set(comaS, comaS, 1);
+    nucleus.scale.setScalar(0.55 + 0.45 * fade);
 
     if (activeEvent === 'comet') {
       if (earthViewpoint) {
@@ -1308,6 +1277,8 @@ export function createSpaceEventsController({
       probeGroup.lookAt(nextPos);
       probeFlame.visible = true;
       probeFlame.scale.z = 0.8 + Math.random() * 0.4;
+      marsOrbiter.flame.visible = true;
+      marsOrbiter.flame.scale.z = 0.8 + Math.random() * 0.4;
 
       flownPoints.push(pos.clone());
       if (flownPoints.length > 1) {
@@ -1345,6 +1316,7 @@ export function createSpaceEventsController({
       probeGroup.position.copy(pos);
       probeGroup.lookAt(targetPos);
       probeFlame.visible = false;
+      marsOrbiter.flame.visible = false;
       descEl.textContent = isMoon
         ? '🎉 달 랑데부 성공! 계속 공전하는 달 주위를 탐사선이 함께 돌고 있어요!'
         : '🎉 화성 랑데부 성공! 계속 공전하는 화성 주위를 탐사선이 함께 돌며 탐사하고 있어요!';
