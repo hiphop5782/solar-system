@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { COUNTRIES, getCountrySkyHint } from './data/countries.js?v=27';
 import { createHorizonGroundTexture } from './textures.js?v=27';
+import { createCometTails } from './planet-look.js?v=206';
 
 function createCometGlowTexture() {
   const canvas = document.createElement('canvas');
@@ -264,19 +265,9 @@ export function createSpaceEventsController({
   cometGroup.add(comaSprite);
 
   // Comet tail (points along +Z in local space; oriented away from Sun each frame)
-  const tailGeo = new THREE.ConeGeometry(0.9, 10, 20, 1, true);
-  tailGeo.translate(0, 5, 0);
-  tailGeo.rotateX(Math.PI / 2);
-  const tailMat = new THREE.MeshBasicMaterial({
-    color: 0x7dd3fc,
-    transparent: true,
-    opacity: 0.42,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false
-  });
-  const cometTail = new THREE.Mesh(tailGeo, tailMat);
-  cometGroup.add(cometTail);
+  // 이온 꼬리 + 먼지 꼬리, 끝과 가장자리가 부드럽게 사라짐 (planet-look.js)
+  const cometTails = createCometTails();
+  cometGroup.add(cometTails.group);
 
   // --- 2. Shooting Stars / Meteors (별똥별) ---
   const meteors = [];
@@ -1128,8 +1119,7 @@ export function createSpaceEventsController({
 
     // Tail grows longer closer to Sun
     const tailScale = THREE.MathUtils.clamp(22 / distToSun, 0.45, 2.2);
-    cometTail.scale.set(1, 1, tailScale);
-    tailMat.opacity = THREE.MathUtils.clamp(12 / distToSun, 0.2, 0.65);
+    cometTails.set(tailScale, THREE.MathUtils.clamp(16 / distToSun, 0.45, 1.0), dt);
 
     if (activeEvent === 'comet') {
       if (earthViewpoint) {

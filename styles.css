@@ -2386,3 +2386,187 @@ body.space-show .space-tour {
 .space-tour-exit:focus-visible {
   opacity: 1;
 }
+
+/* 명소 순회 모드 (TV·전시용 세계·한국 3D 명소 자동 투어) */
+.landmark-tour {
+  display: none;
+}
+body.landmark-show > :not(#canvas-container):not(#landmark-tour):not(.tv-menu) {
+  display: none !important;
+}
+body.landmark-show #canvas-container > div {
+  display: none !important;
+}
+body.landmark-show:not(.landmark-cursor) {
+  cursor: none;
+}
+body.landmark-show .landmark-tour {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  color: #fff;
+}
+.landmark-tour-fade {
+  position: absolute;
+  inset: 0;
+  background: #040814;
+  opacity: 0;
+  transition: opacity 0.65s ease;
+  pointer-events: none;
+}
+.landmark-tour-fade.on {
+  opacity: 1;
+}
+.landmark-tour-status {
+  position: absolute;
+  left: 2.2vw;
+  top: 2.6vh;
+  padding: 9px 15px;
+  border-radius: 14px;
+  background: rgba(8, 15, 34, 0.56);
+  border: 1px solid rgba(148, 184, 255, 0.22);
+  backdrop-filter: blur(8px);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+}
+.landmark-tour-status .lt-badge {
+  display: block;
+  font-size: clamp(13px, 1.3vw, 17px);
+  color: #93c5fd;
+}
+.landmark-tour-status .lt-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: clamp(12px, 1.15vw, 15px);
+  color: #e2e8f0;
+}
+.landmark-tour-controls {
+  position: absolute;
+  right: 2.2vw;
+  top: 2.6vh;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: min(560px, 60vw);
+  pointer-events: auto;
+  opacity: 0.45;
+  transition: opacity 0.3s ease;
+}
+body.landmark-cursor .landmark-tour-controls,
+.landmark-tour-controls:hover,
+.landmark-tour-controls:focus-within {
+  opacity: 1;
+}
+.lt-groups,
+.lt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.lt-btn {
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(10, 18, 42, 0.68);
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: background 0.2s, border-color 0.2s, transform 0.15s;
+}
+.lt-btn:hover,
+.lt-btn:focus-visible {
+  background: rgba(30, 58, 138, 0.78);
+  border-color: rgba(147, 197, 253, 0.75);
+}
+.lt-btn.active {
+  background: rgba(56, 189, 248, 0.34);
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+.lt-btn.lt-exit {
+  border-color: rgba(248, 113, 113, 0.55);
+  background: rgba(127, 29, 29, 0.52);
+  color: #fecaca;
+}
+.lt-btn.lt-exit:hover,
+.lt-btn.lt-exit:focus-visible {
+  background: rgba(185, 28, 28, 0.85);
+}
+.landmark-tour-title {
+  position: absolute;
+  left: 50%;
+  top: 13%;
+  transform: translate(-50%, 10px);
+  text-align: center;
+  text-shadow: 0 3px 20px rgba(0, 0, 18, 0.9);
+  opacity: 0;
+  transition: opacity 1.1s ease, transform 1.1s ease;
+}
+.landmark-tour-title.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.landmark-tour-title strong {
+  display: block;
+  font-size: clamp(26px, 4.6vw, 54px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.landmark-tour-title span {
+  display: block;
+  margin-top: 6px;
+  font-size: clamp(14px, 1.8vw, 20px);
+  color: #fde68a;
+}
+.landmark-tour-card {
+  position: absolute;
+  left: 50%;
+  bottom: 5.5%;
+  width: min(780px, 88vw);
+  transform: translate(-50%, 8px);
+  padding: 14px 22px;
+  border-radius: 18px;
+  background: rgba(8, 15, 36, 0.66);
+  border: 1px solid rgba(160, 198, 255, 0.24);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  transition: opacity 0.95s ease, transform 0.95s ease;
+  text-align: center;
+}
+.landmark-tour-card.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.landmark-tour-card p {
+  margin: 0;
+  font-size: clamp(15px, 1.8vw, 22px);
+  line-height: 1.5;
+  color: #f8fafc;
+}
+.landmark-tour-card .lt-spot-pill {
+  display: inline-block;
+  margin-top: 7px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.2);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  font-size: clamp(12px, 1.3vw, 15px);
+  color: #bae6fd;
+}
+@media (max-width: 720px) {
+  .landmark-tour-controls {
+    max-width: 92vw;
+    top: auto;
+    bottom: 18%;
+    right: 4vw;
+  }
+  .landmark-tour-title strong {
+    white-space: normal;
+  }
+}
