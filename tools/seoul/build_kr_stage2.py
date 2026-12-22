@@ -7,6 +7,7 @@ import bpy
 import bmesh
 import numpy as np
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 SCRATCH = r"C:\Users\PC\.gemini\antigravity\brain\a5a376d1-2ff8-409f-91a1-22400ccad6d5\scratch"
 TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -328,6 +329,12 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
 
     def sample_elev(x, y):
         val = sample_raw_elev(x, y) - base_elev
+        if key == "kr_andong_wolyeong":
+            # Smooth out 30m SRTM bluff bleed at Wolyeonggyo east lakeside trail so promenade meets bridge evenly
+            d2 = (x - 160.0) ** 2 + (y + 170.0) ** 2
+            if d2 < 90.0 * 90.0:
+                w_b = math.exp(-d2 / (2.0 * 28.0 * 28.0))
+                val = val * (1.0 - 0.85 * w_b) + 10.8 * (0.85 * w_b)
         return max(0.0, val) if is_coastal else val
 
     coast_lines, outer_polys, inner_polys, river_segs, park_polys = [], [], [], [], []
@@ -472,10 +479,67 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
     ter_obj.data.materials.append(mat_terrain)
     bpy.context.collection.objects.link(ter_obj)
 
+    bm_ter_bvh = bmesh.new()
+    bm_ter_bvh.from_mesh(ter_mesh)
+    ter_bvh = BVHTree.FromBMesh(bm_ter_bvh)
+    bm_ter_bvh.free()
+
+    def ter_z_max(x, y):
+        zs = []
+        for dx, dy in ((0.0, 0.0), (1.8, 0.0), (-1.8, 0.0), (0.0, 1.8), (0.0, -1.8)):
+            loc, _, _, _ = ter_bvh.ray_cast(Vector((x + dx, y + dy, 2500.0)), Vector((0.0, 0.0, -1.0)), 5000.0)
+            if loc is not None:
+                zs.append(loc.z)
+        return max(zs) if zs else None
+
     def safe_z(x, y):
         if in_water(x, y):
             return water_z + 0.4
         return max(water_z + 0.6, sample_elev(x, y))
+
+    WOLYEONGGYO_OSM_SKIP = {76992426, 76992419, 76992429} if key == "kr_andong_wolyeong" else set()
+    bridge_abut_map = {}
+    approach_pts = []
+
+    def _compute_abut_z(ax, ay):
+        tz = ter_z_max(ax, ay)
+        tz_base = tz if tz is not None else safe_z(ax, ay)
+        raw_base = max(water_z + 0.65, sample_elev(ax, ay))
+        z_r = max(tz_base + 0.58, raw_base + 0.80)
+        z_t = max(tz_base + 0.48, raw_base + 0.70)
+        return z_r, z_t
+
+    for el in osm.get("elements", []):
+        if el.get("type") != "way" or el.get("id") in WOLYEONGGYO_OSM_SKIP:
+            continue
+        t = el.get("tags", {})
+        if "highway" not in t or t.get("tunnel") == "yes" or not el.get("geometry"):
+            continue
+        if t.get("bridge") not in ("yes", "movable", "viaduct"):
+            continue
+        pts2d = [latlon_to_xy(g["lat"], g["lon"]) for g in el["geometry"]]
+        for seg in clip_polyline_to_rect(pts2d, x_min, x_max, y_min, y_max):
+            if len(seg) < 2:
+                continue
+            for ax, ay in (seg[0], seg[-1]):
+                z_r, z_t = _compute_abut_z(ax, ay)
+                bridge_abut_map[(round(ax, 2), round(ay, 2))] = (z_r, z_t)
+                approach_pts.append((ax, ay, z_r, z_t))
+
+    if key == "kr_andong_wolyeong":
+        for wx_w, wy_w in ((-182.3, -25.9), (161.1, -171.2)):
+            z_r, z_t = _compute_abut_z(wx_w, wy_w)
+            bridge_abut_map[(round(wx_w, 2), round(wy_w, 2))] = (z_r, z_t)
+            approach_pts.append((wx_w, wy_w, z_r, z_t))
+
+    def abutment_z_fn(x, y, is_road_type):
+        key_pt = (round(x, 2), round(y, 2))
+        if key_pt in bridge_abut_map:
+            return bridge_abut_map[key_pt][0 if is_road_type else 1]
+        for ax, ay, zr, zt in approach_pts:
+            if math.hypot(x - ax, y - ay) <= 2.2:
+                return zr if is_road_type else zt
+        return None
 
     def add_ribbon(bm, pts_xyz, half_w):
         if len(pts_xyz) < 2:
@@ -516,7 +580,7 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
         add_natural_city_tree(bm_trunks, bm_leaves, bm_add_cyl, bm_add_sphere, x, y, safe_z(x, y), sc=sc, seed=rng_seed)
 
     for el in osm.get("elements", []):
-        if el.get("type") != "way":
+        if el.get("type") != "way" or el.get("id") in WOLYEONGGYO_OSM_SKIP:
             continue
         t = el.get("tags", {})
         if not el.get("geometry"):
@@ -528,6 +592,7 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
                 t, pts2d, x_min, x_max, y_min, y_max,
                 safe_z, sample_elev, water_z, add_ribbon,
                 bm_roads, bm_trails, bm_bridges, bridge_min_clearance=7.5,
+                abutment_z_fn=abutment_z_fn, approach_pts=approach_pts,
             )
 
         if t.get("railway") in ("rail", "light_rail", "monorail", "tram"):
@@ -829,34 +894,130 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
                     prev_a = cur_a
 
     elif key == "kr_andong_wolyeong":
-        # 1. Wolyeonggyo 387m Wooden Moon Bridge ((-182.3, -25.9) -> (161.1, -171.2)) + Central Wolyeongjeong Gazebo!
+        # 1. Wolyeonggyo 387m Wooden Moon Bridge following real curve ((-182.3,-25.9) -> (-78.5,-46.9) -> mid (-10.6,-98.6) -> (66.6,-152.1) -> (161.1,-171.2))
         w0, w1 = Vector((-182.3, -25.9)), Vector((161.1, -171.2))
-        w_dir = (w1 - w0).normalized()
-        w_norm = Vector((-w_dir.y, w_dir.x))
-        w_len = (w1 - w0).length
-        w_ang = math.atan2(w_dir.y, w_dir.x)
-        n_segs = 18
-        for k in range(n_segs):
-            u0 = k / n_segs
-            u1 = (k + 1) / n_segs
-            um = 0.5 * (u0 + u1)
-            pm = w0.lerp(w1, um)
-            # Gentle traditional moon arch rise over center pavilion!
-            deck_z = water_z + 4.5 + 3.8 * math.sin(math.pi * um)
-            bm_add_oriented_box(bm_hero, pm.x, pm.y, deck_z - 0.8, deck_z, w_ang, (w_len / n_segs) * 0.54, 4.2, 10)
-            # Glowing warm balustrade railings on both sides + vertical wooden piers
-            for sd in (-1, 1):
-                rx, ry = pm.x + sd * w_norm.x * 3.8, pm.y + sd * w_norm.y * 3.8
-                bm_add_oriented_box(bm_hero, rx, ry, deck_z, deck_z + 1.15, w_ang, (w_len / n_segs) * 0.54, 0.25, 10)
-                if k % 2 == 0:
-                    bm_add_strut(bm_hero, (rx, ry, water_z - 3.0), (rx, ry, deck_z), radius=0.55, mat_idx=0)
-                    bm_add_cyl(bm_hero, rx, ry, deck_z + 1.15, 0.25, 0.25, 1.4, segs=6, mat_idx=5)
+        _, z0_abut = _compute_abut_z(w0.x, w0.y)
+        _, z1_abut = _compute_abut_z(w1.x, w1.y)
+        ctrl = [w0, Vector((-78.5, -46.9)), Vector((-10.6, -98.6)), Vector((66.6, -152.1)), w1]
+        pts_padded = [ctrl[0] + (ctrl[0] - ctrl[1])] + ctrl + [ctrl[-1] + (ctrl[-1] - ctrl[-2])]
+
+        def _catmull(p0, p1, p2, p3, t):
+            t2, t3 = t * t, t * t * t
+            return 0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
+
+        n_spans = len(ctrl) - 1
+        sub_per_span = 12
+        spine = []
+        for s_idx in range(n_spans):
+            for k in range(sub_per_span + (1 if s_idx == n_spans - 1 else 0)):
+                t = k / sub_per_span
+                u = (s_idx + t) / n_spans
+                p = _catmull(pts_padded[s_idx], pts_padded[s_idx + 1], pts_padded[s_idx + 2], pts_padded[s_idx + 3], t)
+                arch_z = z0_abut * (1.0 - u) + z1_abut * u + 1.85 * math.sin(math.pi * u)
+                if 0.10 < u < 0.90:
+                    arch_z = max(arch_z, water_z + 7.5)
+                spine.append((p, arch_z, u))
+
+        # Extrude smooth continuous wooden bridge deck & continuous left/right railings (zero stepped seams)
+        prev_deck_ring = None
+        prev_rail_rings = [None, None]
+        n_st = len(spine)
+        for i, (p, dz, u) in enumerate(spine):
+            nxt = spine[min(n_st - 1, i + 1)][0]
+            prv = spine[max(0, i - 1)][0]
+            tang = (nxt - prv)
+            if tang.length < 1e-4:
+                tang = (w1 - w0)
+            tang.normalize()
+            norm = Vector((-tang.y, tang.x))
+            half_dw = 3.9
+            ring = [
+                bm_hero.verts.new((p.x + norm.x * half_dw, p.y + norm.y * half_dw, dz - 0.65)),
+                bm_hero.verts.new((p.x - norm.x * half_dw, p.y - norm.y * half_dw, dz - 0.65)),
+                bm_hero.verts.new((p.x - norm.x * half_dw, p.y - norm.y * half_dw, dz)),
+                bm_hero.verts.new((p.x + norm.x * half_dw, p.y + norm.y * half_dw, dz)),
+            ]
+            if prev_deck_ring is not None:
+                for q in range(4):
+                    qn = (q + 1) % 4
+                    try:
+                        f = bm_hero.faces.new((prev_deck_ring[q], ring[q], ring[qn], prev_deck_ring[qn]))
+                        f.material_index = 10
+                    except ValueError:
+                        pass
+            else:
+                try:
+                    bm_hero.faces.new(list(reversed(ring))).material_index = 10
+                except ValueError:
+                    pass
+            if i == n_st - 1:
+                try:
+                    bm_hero.faces.new(ring).material_index = 10
+                except ValueError:
+                    pass
+            prev_deck_ring = ring
+
+            for s_idx, sd in enumerate((-1.0, 1.0)):
+                rc = p + norm * (sd * 3.65)
+                rw = 0.22
+                rring = [
+                    bm_hero.verts.new((rc.x + norm.x * rw, rc.y + norm.y * rw, dz)),
+                    bm_hero.verts.new((rc.x - norm.x * rw, rc.y - norm.y * rw, dz)),
+                    bm_hero.verts.new((rc.x - norm.x * rw, rc.y - norm.y * rw, dz + 1.15)),
+                    bm_hero.verts.new((rc.x + norm.x * rw, rc.y + norm.y * rw, dz + 1.15)),
+                ]
+                if prev_rail_rings[s_idx] is not None:
+                    for q in range(4):
+                        qn = (q + 1) % 4
+                        try:
+                            f = bm_hero.faces.new((prev_rail_rings[s_idx][q], rring[q], rring[qn], prev_rail_rings[s_idx][qn]))
+                            f.material_index = 10
+                        except ValueError:
+                            pass
+                prev_rail_rings[s_idx] = rring
+
+            if i % 3 == 0:
+                for sd in (-1.0, 1.0):
+                    rx, ry = p.x + sd * norm.x * 3.55, p.y + sd * norm.y * 3.55
+                    bm_add_strut(bm_hero, (rx, ry, water_z - 3.0), (rx, ry, dz), radius=0.52, mat_idx=0)
+                    bm_add_cyl(bm_hero, rx, ry, dz + 1.15, 0.24, 0.24, 1.35, segs=6, mat_idx=5)
+
+        # Stone masonry abutments under West w0 & East w1 landing thresholds so bridge locks visibly into bank
+        for ep, ep_dir, ez in ((w0, (ctrl[1] - ctrl[0]).normalized(), z0_abut), (w1, (ctrl[-1] - ctrl[-2]).normalized(), z1_abut)):
+            ep_ang = math.atan2(ep_dir.y, ep_dir.x)
+            bm_add_oriented_box(bm_hero, ep.x, ep.y, water_z - 3.0, ez - 0.15, ep_ang, 4.2, 4.6, 0)
+            bm_add_oriented_box(bm_hero, ep.x, ep.y, ez - 0.25, ez + 0.02, ep_ang, 2.8, 4.1, 10)
+
+        # Two scenic cedar lakeside viewing wing decks matching OSM spurs (76992419 & 76992429)
+        for bx, by, ax, ay, wing_u in ((-78.5, -46.9, -74.0, -31.5, 0.25), (66.6, -152.1, 58.0, -168.7, 0.75)):
+            wz = z0_abut * (1.0 - wing_u) + z1_abut * wing_u + 1.85 * math.sin(math.pi * wing_u)
+            wz = max(wz, water_z + 7.5)
+            w_d = Vector((ax - bx, ay - by))
+            wa = math.atan2(w_d.y, w_d.x)
+            mx_w, my_w = 0.5 * (bx + ax), 0.5 * (by + ay)
+            bm_add_oriented_box(bm_hero, mx_w, my_w, wz - 0.65, wz, wa, 0.55 * w_d.length, 3.2, 10)
+            bm_add_cyl(bm_hero, ax, ay, water_z - 3.0, 0.9, 0.85, (wz - (water_z - 3.0)), segs=10, mat_idx=0)
+            bm_add_cyl(bm_hero, ax, ay, wz - 0.65, 5.2, 5.2, 0.65, segs=12, mat_idx=10)
 
         # Iconic Wolyeongjeong Central Octagonal Pavilion standing mid-bridge
-        mid_w = w0.lerp(w1, 0.5)
-        mid_z = water_z + 8.3
-        bm_add_oriented_box(bm_hero, mid_w.x, mid_w.y, mid_z - 1.5, mid_z + 0.3, w_ang, 12.0, 12.0, 10)
+        mid_w = Vector((-10.6, -98.6))
+        mid_z = max(z0_abut * 0.5 + z1_abut * 0.5 + 1.85, water_z + 7.5)
+        w_ang = math.atan2(w1.y - w0.y, w1.x - w0.x)
+        bm_add_oriented_box(bm_hero, mid_w.x, mid_w.y, mid_z - 1.4, mid_z + 0.3, w_ang, 12.0, 12.0, 10)
+        bm_add_cyl(bm_hero, mid_w.x, mid_w.y, water_z - 3.0, 5.0, 4.6, mid_z - (water_z - 3.0) - 1.2, segs=12, mat_idx=0)
         add_ornate_joseon_gate(bm_gate, mid_w.x, mid_w.y, mid_z + 0.3, w=15.0, d=15.0, h_base=1.8, yaw=w_ang, is_dongdaemun=False, vertical_plaque=False, wing_walls=False)
+
+        # Concrete bridge abutment piers for InletBr & UpstreamBr so road bridges rest solidly into riverbanks
+        for bx0, by0, bx1, by1 in ((-365.9, -212.8, -329.9, -146.1), (215.7, 444.9, 400.1, 273.3)):
+            zr0, _ = _compute_abut_z(bx0, by0)
+            zr1, _ = _compute_abut_z(bx1, by1)
+            for px_a, py_a, pz_a in ((bx0, by0, zr0), (bx1, by1, zr1)):
+                _bm_box(bm_hero, px_a, py_a, water_z - 3.0, 10.5, 10.5, max(2.0, pz_a - (water_z - 3.0) - 0.15), 0)
+            for frac in (0.33, 0.67):
+                mx_p = bx0 * (1.0 - frac) + bx1 * frac
+                my_p = by0 * (1.0 - frac) + by1 * frac
+                mz_p = max(water_z + 7.4, zr0 * (1.0 - frac) + zr1 * frac)
+                bm_add_cyl(bm_hero, mx_p, my_p, water_z - 3.0, 1.8, 1.5, max(2.0, mz_p - (water_z - 3.0) - 0.15), segs=10, mat_idx=0)
 
         # 2. Andong Rockfill Dam & Concrete Spillway Gates ((1095.0, 584.7))
         dx_m, dy_m = 1095.0, 584.7

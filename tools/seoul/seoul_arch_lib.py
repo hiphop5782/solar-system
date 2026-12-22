@@ -827,11 +827,17 @@ def drape_osm_highways(
     bm_trails,
     bm_bridges,
     bridge_min_clearance=6.5,
+    abutment_z_fn=None,
+    approach_pts=None,
 ):
     """Clips, finely resamples, drapes above lateral wheel slopes, and bridges OSM roads without discontinuities."""
     if "highway" not in tags or tags.get("tunnel") == "yes" or str(tags.get("layer", "0")).startswith("-"):
         return
     hw = tags["highway"]
+    is_road_type = hw in ALL_ROAD_WIDTHS
+    is_trail_type = hw in TRAIL_HIGHWAY_TYPES
+    if not (is_road_type or is_trail_type):
+        return
     is_br = tags.get("bridge") in ("yes", "movable", "viaduct")
     segs = clip_polyline_to_rect(pts2d, x_min, x_max, y_min, y_max)
 
@@ -841,38 +847,100 @@ def drape_osm_highways(
         z_r = safe_z_fn(x - nx_d * half_w * 0.65, y - ny_d * half_w * 0.65)
         return max(z_c, z_l, z_r) + offset
 
+    def _abut_end_z(x, y, nx_d, ny_d, half_w, offset):
+        if abutment_z_fn is not None:
+            az = abutment_z_fn(x, y, is_road_type)
+            if az is not None:
+                return az
+        base = max(safe_z_fn(x, y), sample_elev_fn(x, y))
+        if is_road_type:
+            return max(_safe_wheel_z(x, y, nx_d, ny_d, half_w, offset), base + offset)
+        return base + offset
+
+    def _blend_approach_end(pts_xyz):
+        if not approach_pts or len(pts_xyz) < 2:
+            return pts_xyz
+        endpoints = [(pts_xyz[0][0], pts_xyz[0][1]), (pts_xyz[-1][0], pts_xyz[-1][1])]
+        matched = []
+        for is_end, (ex, ey) in enumerate(endpoints):
+            best = None
+            for ax, ay, az_r, az_t in approach_pts:
+                d = math.hypot(ex - ax, ey - ay)
+                if d <= 2.2:
+                    az = az_r if is_road_type else az_t
+                    if best is None or d < best[0]:
+                        best = (d, ax, ay, az)
+            if best is not None:
+                matched.append((is_end, best[1], best[2], best[3]))
+        if not matched:
+            return pts_xyz
+        out = [list(p) for p in pts_xyz]
+        n_s = len(out)
+        # Measure cumulative arc length from the matched end(s) for a smooth 32m ramp
+        for is_end, ax, ay, az in matched:
+            ramp_len = 32.0
+            dist = 0.0
+            indices = range(n_s) if is_end == 0 else range(n_s - 1, -1, -1)
+            prev_x, prev_y = None, None
+            for idx in indices:
+                x, y, z = out[idx]
+                if prev_x is not None:
+                    dist += math.hypot(x - prev_x, y - prev_y)
+                prev_x, prev_y = x, y
+                if dist > ramp_len:
+                    break
+                if idx == (0 if is_end == 0 else n_s - 1):
+                    out[idx][2] = az
+                else:
+                    t = max(0.0, 1.0 - dist / ramp_len)
+                    w = t * t * (3.0 - 2.0 * t)
+                    out[idx][2] = z * (1.0 - w) + az * w
+        return [tuple(p) for p in out]
+
     for seg in segs:
         if len(seg) < 2:
             continue
         seg_r = resample_polyline_2d(seg, 8.5)
-        if hw in ALL_ROAD_WIDTHS:
+        n_s = len(seg_r)
+        if is_br:
+            half_w = ALL_ROAD_WIDTHS[hw] if is_road_type else 1.65
+            offset = 0.36 if is_road_type else 0.30
+            dx0, dy0 = seg_r[1][0] - seg_r[0][0], seg_r[1][1] - seg_r[0][1]
+            ln0 = math.hypot(dx0, dy0) or 1.0
+            dx1, dy1 = seg_r[-1][0] - seg_r[-2][0], seg_r[-1][1] - seg_r[-2][1]
+            ln1 = math.hypot(dx1, dy1) or 1.0
+            z0 = _abut_end_z(seg_r[0][0], seg_r[0][1], -dy0 / ln0, dx0 / ln0, half_w, offset)
+            z1 = _abut_end_z(seg_r[-1][0], seg_r[-1][1], -dy1 / ln1, dx1 / ln1, half_w, offset)
+            arch = 0.0
+            for idx in range(1, n_s - 1):
+                u = idx / (n_s - 1)
+                x, y = seg_r[idx]
+                z_lin = z0 * (1.0 - u) + z1 * u
+                req = max(water_z + bridge_min_clearance, sample_elev_fn(x, y) + 1.35)
+                if req > z_lin:
+                    arch = max(arch, min(14.0, (req - z_lin) / max(0.32, math.sin(math.pi * u))))
+            br_pts = []
+            for idx, (x, y) in enumerate(seg_r):
+                u = idx / max(1, n_s - 1)
+                deck_z = z0 * (1.0 - u) + z1 * u + arch * math.sin(math.pi * u)
+                if 0 < idx < n_s - 1:
+                    deck_z = max(deck_z, sample_elev_fn(x, y) + 1.15)
+                br_pts.append((x, y, deck_z))
+            add_ribbon_fn(bm_bridges, br_pts, half_w)
+        elif is_road_type:
             half_w = ALL_ROAD_WIDTHS[hw]
-            if is_br:
-                n_s = len(seg_r)
-                br_pts = []
-                for idx, (x, y) in enumerate(seg_r):
-                    deck_z = max(water_z + bridge_min_clearance, sample_elev_fn(x, y) + 1.4)
-                    # Gently ramp first and last abutment segments down toward surrounding road grade
-                    if n_s >= 3 and (idx == 0 or idx == n_s - 1):
-                        land_z = safe_z_fn(x, y) + 0.42
-                        deck_z = deck_z * 0.55 + land_z * 0.45
-                    br_pts.append((x, y, deck_z))
-                add_ribbon_fn(bm_bridges, br_pts, half_w)
-            else:
-                rd_pts = []
-                n_s = len(seg_r)
-                for idx, (x, y) in enumerate(seg_r):
-                    dx = (seg_r[idx + 1][0] - x) if idx < n_s - 1 else (x - seg_r[idx - 1][0])
-                    dy = (seg_r[idx + 1][1] - y) if idx < n_s - 1 else (y - seg_r[idx - 1][1])
-                    ln = math.hypot(dx, dy) or 1.0
-                    nx_d, ny_d = -dy / ln, dx / ln
-                    rd_pts.append((x, y, _safe_wheel_z(x, y, nx_d, ny_d, half_w, 0.36)))
-                add_ribbon_fn(bm_roads, rd_pts, half_w)
-        elif hw in TRAIL_HIGHWAY_TYPES:
-            tr_pts = []
-            for x, y in seg_r:
-                tz = (max(water_z + bridge_min_clearance - 0.8, sample_elev_fn(x, y) + 0.9) if is_br else safe_z_fn(x, y) + 0.28)
-                tr_pts.append((x, y, tz))
+            rd_pts = []
+            for idx, (x, y) in enumerate(seg_r):
+                dx = (seg_r[idx + 1][0] - x) if idx < n_s - 1 else (x - seg_r[idx - 1][0])
+                dy = (seg_r[idx + 1][1] - y) if idx < n_s - 1 else (y - seg_r[idx - 1][1])
+                ln = math.hypot(dx, dy) or 1.0
+                nx_d, ny_d = -dy / ln, dx / ln
+                rd_pts.append((x, y, _safe_wheel_z(x, y, nx_d, ny_d, half_w, 0.36)))
+            rd_pts = _blend_approach_end(rd_pts)
+            add_ribbon_fn(bm_roads, rd_pts, half_w)
+        else:
+            tr_pts = [(x, y, safe_z_fn(x, y) + 0.28) for x, y in seg_r]
+            tr_pts = _blend_approach_end(tr_pts)
             add_ribbon_fn(bm_trails, tr_pts, 1.45)
 
 
