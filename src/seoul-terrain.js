@@ -4,8 +4,8 @@
 // 조명·안개·톤매핑은 청크와 같은 MeshStandardMaterial 을 그대로 써서 경계에서 밝기가 튀지 않게 함.
 // 청크 가장자리 450m 안쪽은 높이와 땅색을 청크 땅에 맞춰 서서히 이어 붙임(이음새 다듬기).
 import * as THREE from 'three';
-import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=249';
-import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=249';
+import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=250';
+import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=250';
 
 const BASE = './src/assets/terrain/';
 const VERTEX_STEP = 3; // 높이 격자 3칸(90m)마다 꼭짓점
@@ -29,7 +29,10 @@ function bitmapPixels(bmp) {
   c.height = bmp.height;
   const ctx = c.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(bmp, 0, 0);
-  return ctx.getImageData(0, 0, bmp.width, bmp.height).data;
+  const data = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
+  c.width = 0;
+  c.height = 0;
+  return data;
 }
 
 const smooth = (a, b, x) => {
@@ -227,44 +230,6 @@ function patchShader(shader, uniforms) {
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += sGlow;');
 }
 
-// ---------- 청크 텍스처 함께 쓰기 ----------
-// 서울 청크 GLB 마다 CityBuilding*_Tex 같은 똑같은 그림이 통째로 들어 있어서, 청크 25개가 뜨면 같은 그림이 25벌(수백 MB)이 됨.
-// 처음 본 그림을 대표로 두고, 뒤에 오는 청크의 같은 그림(이름·크기·설정이 같은 것)은 대표로 바꾸고 버림.
-// 캔버스로 만든 그림(city.js 가 이미 캐시함)·덧씌운 모델(Ov*) 재질은 건드리지 않음.
-const sharedTex = new Map();
-const TEX_SLOTS = ['map', 'emissiveMap', 'roughnessMap', 'metalnessMap', 'normalMap', 'bumpMap', 'aoMap', 'alphaMap', 'specularMap'];
-function texKey(t, matName, slot) {
-  const im = t.image;
-  if (!im || !(typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap) && !(typeof HTMLImageElement !== 'undefined' && im instanceof HTMLImageElement)) return null;
-  const who = t.name ? `n:${t.name}` : matName ? `m:${matName}:${slot}` : null;
-  if (!who) return null;
-  return [who, im.width, im.height, t.flipY ? 1 : 0, t.colorSpace, t.wrapS, t.wrapT, t.repeat.x, t.repeat.y, t.offset.x, t.offset.y, t.channel].join('|');
-}
-function shareChunkTextures(model) {
-  model.traverse((o) => {
-    if (!o.isMesh || !o.material) return;
-    const mats = Array.isArray(o.material) ? o.material : [o.material];
-    for (const m of mats) {
-      if (!m || /^Ov/.test(m.name || '')) continue;
-      for (const slot of TEX_SLOTS) {
-        const t = m[slot];
-        if (!t || !t.isTexture) continue;
-        const key = texKey(t, m.name, slot);
-        if (!key) continue;
-        const canon = sharedTex.get(key);
-        if (!canon) {
-          sharedTex.set(key, t);
-          continue;
-        }
-        if (canon === t) continue;
-        m[slot] = canon;
-        m.needsUpdate = true;
-        t.dispose();
-      }
-    }
-  });
-}
-
 export function createSeoulBackdrop() {
   const group = new THREE.Group();
   group.name = 'SeoulBackdropTerrain';
@@ -307,6 +272,7 @@ export function createSeoulBackdrop() {
   let proxyMat = null;
   let meta = null;
   let loading = null;
+  let loadGen = 0;
   let dem = null; // Float32Array 해발(m), nx*ny
   let grid = null; // { gx, gy, step, baseY, seamData, seamTex }
   let seamTimer = 0;
@@ -321,12 +287,18 @@ export function createSeoulBackdrop() {
     return (dem[k] * (1 - tx) + dem[k + 1] * tx) * (1 - ty) + (dem[k + nx] * (1 - tx) + dem[k + nx + 1] * tx) * ty;
   }
 
-  async function load() {
+  async function load(gen) {
     meta = await (await fetch(`${BASE}seoul-terrain.json?v=1`)).json();
+    if (gen !== loadGen) return;
     const [hBmp, cBmp] = await Promise.all([
       loadBitmap(`${BASE}seoul-height.png?v=1`),
       loadBitmap(`${BASE}seoul-cover.png?v=1`)
     ]);
+    if (gen !== loadGen) {
+      hBmp.close?.();
+      cBmp.close?.();
+      return;
+    }
     const [nx, ny] = meta.heightSize;
     const px = bitmapPixels(hBmp);
     const [cw, ch] = meta.coverSize;
@@ -676,20 +648,65 @@ export function createSeoulBackdrop() {
       group.position.copy(refModel.position);
       group.scale.copy(refModel.scale);
       group.visible = true;
-      if (!loading) loading = load().catch((err) => console.warn('[seoul-terrain]', err));
+      if (!loading) {
+        const gen = loadGen;
+        loading = load(gen).catch((err) => console.warn('[seoul-terrain]', err));
+      }
     },
     hide() {
       group.visible = false;
       rects.clear();
       seamSamples.clear();
       pendingModels.clear();
+      lotteTowers.clear();
       syncRects();
       scheduleSeam();
     },
+    dispose() {
+      loadGen++;
+      clearTimeout(seamTimer);
+      seamTimer = 0;
+      group.visible = false;
+      rects.clear();
+      seamSamples.clear();
+      pendingModels.clear();
+      lotteTowers.clear();
+      syncRects();
+      if (mesh) {
+        group.remove(mesh);
+        mesh.geometry?.dispose();
+        mesh = null;
+      }
+      if (proxyBldgs) {
+        group.remove(proxyBldgs);
+        proxyBldgs.geometry?.dispose();
+        proxyBldgs.dispose();
+        proxyBldgs = null;
+      }
+      if (proxyMat) {
+        proxyMat.dispose();
+        proxyMat = null;
+      }
+      if (uniforms.uHeight.value) {
+        uniforms.uHeight.value.dispose();
+        uniforms.uHeight.value = null;
+      }
+      if (uniforms.uCover.value) {
+        uniforms.uCover.value.image?.close?.();
+        uniforms.uCover.value.dispose();
+        uniforms.uCover.value = null;
+      }
+      if (uniforms.uSeam.value) {
+        uniforms.uSeam.value.dispose();
+        uniforms.uSeam.value = null;
+      }
+      dem = null;
+      grid = null;
+      meta = null;
+      loading = null;
+    },
     // 청크의 지형(이름에 Terrain) 직사각형을 받아 그 자리는 숨기고, 가장자리는 이어 붙임
     addChunk(id, model) {
-      // 청크마다 같은 건물 그림이 GLB 안에 따로 들어 있어서 하나만 남기고 같이 씀 (메모리·GPU 업로드 절약)
-      shareChunkTextures(model);
       // N서울타워(본 모델)·광화문 동상 덧씌우기
       applyLandmarkOverlay(id, model);
       // 잠실 청크: 옛 롯데타워만 감추고 실제 모습의 새 탑을 덧씌움 (GLB 파일은 그대로)

@@ -226,6 +226,7 @@ export function envCube() {
   ENV = new THREE.CubeTexture([side(true), side(false), flat(true), flat(false), side(false), side(false)]);
   ENV.colorSpace = THREE.SRGBColorSpace;
   ENV.needsUpdate = true;
+  ENV.userData.sharedTex = true;
   return ENV;
 }
 

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { LITE, oceanTexture } from './ocean-textures.js?v=249';
+import { LITE, oceanTexture } from './ocean-textures.js?v=250';
 
 // 다이버 바닷속 생물 절차적 모델. 모든 모델은 -Z 방향이 앞이고 단위는 m 입니다.
 // 각 build 함수는 { group, animate(t) } 를 돌려줍니다.
@@ -540,6 +540,7 @@ const GLB_CREATURES = [
   // 물고기가 아닌 생물 (tools/ocean-creatures/build_creatures.py): 움직이는 부위가 이름 붙은 노드로 나뉘어 있음
   ...RIGGED
 ];
+const ALL_GLB_CREATURES = new Set([...GLB_CREATURES, ...WORLD2]);
 const GLB_VERSION = 6;
 const glbParts = {};
 const glbNodes = {};
@@ -554,6 +555,7 @@ function loadGlb(id) {
     glbLoader = new GLTFLoader();
     const draco = new DRACOLoader(); // 물고기 GLB 는 Draco 로 압축돼 있음
     draco.setDecoderPath('https://unpkg.com/three@0.170.0/examples/jsm/libs/draco/gltf/');
+    draco.setWorkerLimit(1);
     glbLoader.setDRACOLoader(draco);
   }
   glbJobs[id] = glbLoader
@@ -595,8 +597,14 @@ export const creatureModelsReady = () => glbDone;
 
 // 이 장소에 새로 받아야 할 모델이 있으면 받음 → 다 받았는지 알려 주는 Promise, 없으면 null
 export function loadSiteModels(ids) {
-  const need = [...new Set(ids.map((id) => MODEL_OF[id] || id))].filter((id) => WORLD2.has(id) && !glbParts[id]);
+  const need = [...new Set(ids.map((id) => MODEL_OF[id] || id))].filter((id) => ALL_GLB_CREATURES.has(id) && !glbParts[id]);
   return need.length ? Promise.all(need.map(loadGlb)) : null;
+}
+export function siteModelsReady(ids) {
+  return ids.every((id) => {
+    const m = MODEL_OF[id] || id;
+    return !ALL_GLB_CREATURES.has(m) || !!glbParts[m];
+  });
 }
 
 // 생물마다 따로 지울 수 있게 복제본을 줌 (disposeObject 가 지오메트리·재질·질감을 지움)

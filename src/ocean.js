@@ -1,16 +1,16 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=249';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, dressSkin, loadCreatureModels, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=249';
-import * as DECOR from './ocean-decor.js?v=249';
-import { createOceanAudio } from './ocean-audio.js?v=249';
-import { LITE } from './ocean-textures.js?v=249';
-import { createBehavior } from './ocean-behavior.js?v=249';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=249';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=249';
-import { fitOneLine } from './tour-ui.js?v=249';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=249';
-import { createOceanDex } from './ocean-dex.js?v=249';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=250';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=250';
+import * as DECOR from './ocean-decor.js?v=250';
+import { createOceanAudio } from './ocean-audio.js?v=250';
+import { LITE } from './ocean-textures.js?v=250';
+import { createBehavior } from './ocean-behavior.js?v=250';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=250';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=250';
+import { fitOneLine } from './tour-ui.js?v=250';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=250';
+import { createOceanDex } from './ocean-dex.js?v=250';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -317,7 +317,6 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   const canvas = controls.domElement;
   const hud = document.getElementById('ocean-hud');
   const $ = (id) => document.getElementById(id);
-  loadCreatureModels(); // Blender GLB 생물 미리 받기
   const audio = createOceanAudio();
   const SOUNDY = new Set(['dolphin', 'humpback', 'sealion', 'galapagossealion', 'parrotfish']); // 소리를 내는 생물
   const heard = [];
@@ -2131,10 +2130,10 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     scene.fog = new THREE.FogExp2(site.water.mid, site.water.fog);
     buildScene();
     const extra = loadSiteModels(site.creatures.map((c) => c.id));
-    if (extra || !creatureModelsReady()) {
-      // GLB 가 아직이면 받는 대로 생물만 다시 만듦
+    if (extra) {
+      // GLB 가 아직이면 이 바다에 사는 생물만 받는 대로 다시 만듦
       const entered = site;
-      Promise.all([loadCreatureModels(), extra]).then(() => {
+      extra.then(() => {
         if (!active || site !== entered) return;
         for (const c of creatures) {
           root.remove(c.model.group);
@@ -3036,7 +3035,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     }
     if (auto || follow) setAutoSwim(true);
     pendingFollow = follow || '';
-    if (creatureModelsReady()) followPending();
+    if (siteModelsReady(site.creatures.map((c) => c.id))) followPending();
     if (hidden) setUiHidden(true);
   }
   // 주소에 적힌 친구 따라가기. 모델을 아직 받는 중이면 다 받은 뒤에
