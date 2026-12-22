@@ -1,15 +1,16 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=238';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, dressSkin, loadCreatureModels, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=238';
-import * as DECOR from './ocean-decor.js?v=238';
-import { createOceanAudio } from './ocean-audio.js?v=238';
-import { LITE } from './ocean-textures.js?v=238';
-import { createBehavior } from './ocean-behavior.js?v=238';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=238';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=238';
-import { fitOneLine } from './tour-ui.js?v=238';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=238';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=246';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, dressSkin, loadCreatureModels, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=246';
+import * as DECOR from './ocean-decor.js?v=246';
+import { createOceanAudio } from './ocean-audio.js?v=246';
+import { LITE } from './ocean-textures.js?v=246';
+import { createBehavior } from './ocean-behavior.js?v=246';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=246';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=246';
+import { fitOneLine } from './tour-ui.js?v=246';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=246';
+import { createOceanDex } from './ocean-dex.js?v=246';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -325,6 +326,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     actions: document.querySelector('#ocean-hud .ocean-actions'),
     uiBtn: $('btn-ocean-ui'),
     resetBtn: $('btn-ocean-reset'),
+    dexBtn: $('btn-ocean-dex'),
     caption: $('ocean-caption'),
     weatherBtn: $('btn-ocean-weather'),
     tvBtn: $('btn-ocean-tv'),
@@ -372,6 +374,26 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   let hudTimer = 0;
   let pointer = null;
   let found = loadFound();
+  // 📖 전체 도감·오늘의 미션(ocean-dex.js): 도감 칸을 누르면 그 바다로 가서 그 친구를 따라감
+  const dex = createOceanDex({
+    sites: DIVE_SITES,
+    creatures: SEA_CREATURES,
+    getFound: () => found,
+    canGo: () => active && !showMode,
+    onGo: (siteId, creatureId) => {
+      if (!active || showMode) return;
+      if (site.id !== siteId) {
+        const wasAuto = autoSwim;
+        if (!enter(siteId)) return;
+        if (wasAuto) setAutoSwim(true);
+        notifyChange();
+      }
+      const c = creatureId && creatures.find((x) => x.id === creatureId);
+      if (c) followCreature(c);
+      else if (!creatureId) el.find.click();
+    }
+  });
+  dex.onChange = () => active && renderBook();
   let bubbles = null;
   // ✨ 특별한 순간(용암 분출·고래 사냥 등): 바다마다 가끔 일어남
   let stage = null;
@@ -1418,6 +1440,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     if (watch) endWatch();
     watchedAt.clear();
     renderBook();
+    dex.refresh();
     if (!el.sites.hidden) setSitePicker(true);
     showInfo('🔄 도감을 처음부터!', '만난 친구 기록을 모두 지웠어요. 바다 친구들을 다시 찾아봐요!');
     notifyChange();
@@ -1569,9 +1592,29 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
           followCreature(creatures[i]);
         });
         return b;
-      })
+      }),
+      dexStripBtn()
     );
   }
+  // 한 줄 도감 끝 칸: 전체 도감 진행과 오늘의 미션 (누르면 전체 도감)
+  function dexStripBtn() {
+    const s = dex.summary();
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ocean-dex-strip';
+    b.textContent = `📖 ${s.found}/${s.total} · ⭐ ${s.done}/${s.missions}`;
+    b.title = '전체 도감과 오늘의 미션 보기';
+    b.setAttribute('aria-label', b.title);
+    b.addEventListener('click', () => {
+      b.blur();
+      dex.open();
+    });
+    return b;
+  }
+  el.dexBtn?.addEventListener('click', () => {
+    el.dexBtn.blur();
+    if (active) dex.open();
+  });
 
   function updateHud(dt) {
     hudTimer -= dt;
@@ -2120,12 +2163,14 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     stationSeen = false;
     setWeather(weather, true);
     renderEventButtons();
+    dex.enterSite(site.id);
     updateCamera(0);
     updateEnvironment();
     return true;
   }
 
   function exit() {
+    dex.close(true);
     if (!active) return;
     if (!switching) setShowMode(false);
     active = false;
@@ -2671,18 +2716,23 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       behavior.sense(c, frameDt);
       c.model.animate((c.model.school ? time : c.clock) + c.seed);
 
-      if (!found.has(c.id)) {
+      if (!found.has(c.id) || !dex.metToday(c.id)) {
         tmp.copy(g.position).project(camera);
         const onScreen = tmp.z < 1 && Math.abs(tmp.x) < 0.9 && Math.abs(tmp.y) < 0.9;
         c.seen = onScreen && g.position.distanceTo(pos) < c.data.see ? c.seen + frameDt : 0;
-        if (c.seen > 0.6) {
+        if (c.seen > 0.6 && !found.has(c.id)) {
           found.add(c.id);
           saveFound();
+          dex.newFound(c.id);
           renderBook();
           // 다른 친구를 따라가며 카드를 보여 주는 중이면 카드는 그대로 두고 발견 소식만 알림
           if (watch && watch.c !== c && factId === watch.c.id) showInfo(`${c.data.emoji} 새 친구 발견! ${c.data.name}`, c.data.desc);
           else showCreature(c.id, true);
           if (autoSwim && watch?.c === c) watch.left = Math.max(watch.left, 4);
+        } else if (c.seen > 0.6) {
+          // 도감에 이미 있는 친구: 오늘의 미션(친구 만나기)에만 셈
+          c.seen = 0;
+          dex.meet(c.id);
         }
       }
     }
@@ -2781,6 +2831,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       pos.y = top;
       vel.y = Math.min(0, vel.y);
     }
+    if (pos.y > 0) dex.surfaced();
     if (pos.y > 0 && !surfacedOnce) {
       surfacedOnce = true;
       showInfo('🌤️ 물 밖으로 고개를 쏙!', '물소리가 또렷하게 들려요. 하늘과 둘레를 둘러보고, 위로 버튼을 놓으면 다시 물속으로 내려가요.');
@@ -2796,6 +2847,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     updateEvents(dt);
     checkStation();
     updateHud(dt);
+    dex.tick(dt, { watching: Boolean(watch), weather, nearBottom: pos.y - floorY(pos.x, pos.z) < 2.6 });
     updateAudio(dt, speedK);
   }
 
@@ -2856,8 +2908,9 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     if (isNew) {
       found.add(best.id);
       saveFound();
+      dex.newFound(best.id);
       renderBook();
-    }
+    } else dex.meet(best.id);
     showCreature(best.id, isNew);
   }
 
@@ -2866,6 +2919,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   const moveCode = (e) => e.code || { 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown' }[e.keyCode] || '';
   window.addEventListener('keydown', (e) => {
     const code = moveCode(e);
+    if (dex.isOpen()) return;
     if (!active || e.ctrlKey || e.metaKey || e.altKey || !MOVE_KEYS.includes(code)) return;
     if (e.target?.closest?.('input, textarea, select')) return;
     // 버튼에 초점이 있을 때 스페이스는 버튼을 누르는 키로 남겨 둠
@@ -2900,7 +2954,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   window.addEventListener(
     'keydown',
     (e) => {
-      if (!active || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!active || e.ctrlKey || e.metaKey || e.altKey || dex.isOpen()) return;
       if (e.target?.closest?.('input, textarea, select')) return;
       const k = remoteKey(e);
       if (!k) return;

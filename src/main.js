@@ -3,18 +3,18 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=238';
-import { CONSTELLATIONS } from './data/constellations.js?v=238';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=238';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=238';
-import { createSpaceEventsController } from './events.js?v=238';
-import { createCityDioramaController } from './city.js?v=238';
-import { createOceanController } from './ocean.js?v=238';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=238';
-import { DIVE_SITES } from './data/ocean.js?v=238';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=238';
-import { createSpaceTour } from './space-tour.js?v=238';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=238';
+import { CELESTIAL_BODIES } from './data/planets.js?v=246';
+import { CONSTELLATIONS } from './data/constellations.js?v=246';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=246';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=246';
+import { createSpaceEventsController } from './events.js?v=246';
+import { createCityDioramaController } from './city.js?v=246';
+import { createOceanController } from './ocean.js?v=246';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=246';
+import { DIVE_SITES } from './data/ocean.js?v=246';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=246';
+import { createSpaceTour } from './space-tour.js?v=246';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=246';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -4684,6 +4684,7 @@ function tvMainMenu() {
     if (showing) items.push({ label: '⏹️ 바다 순회 끝내기', run: () => clickById('btn-ocean-tv') });
     else items.push({ label: '📺 바다 순회 모드', sub: '친구를 모두 만나면 다음 바다로 넘어가요', run: () => tvEnterOcean(oceanController.getShareState().id, true) });
     items.push({ label: '🌊 바다·강 골라서 구경', sub: '고른 곳에서 자동으로 헤엄쳐요', run: tvSeaMenu });
+    items.push({ label: '📖 도감·오늘의 미션', sub: '만난 친구와 오늘의 미션, 도장판을 봐요', run: () => clickById('btn-ocean-dex') });
     if (!showing) items.push({ label: isOn('btn-ocean-auto') ? '⏸️ 자동 헤엄 멈추기' : '🏊 여기서 자동 헤엄', run: () => clickById('btn-ocean-auto') });
     const wx = document.getElementById('btn-ocean-weather');
     items.push({ label: `${wx?.textContent || '☀️'} 날씨 바꾸기`, sub: wx?.title || '', run: () => (clickById('btn-ocean-weather'), 'stay') });
