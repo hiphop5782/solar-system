@@ -425,7 +425,7 @@ def add_extruded_building(bm_bldg, bldg_uv, bm_rooftop, pts_base, cx, cy, cz, h,
     else:
         bot = [bm_bldg.verts.new((p[0], p[1], cz - 2.0)) for p in pts_base]
         top = [bm_bldg.verts.new((p[0], p[1], cz + h)) for p in pts_base]
-        use_pitched = (wall_mat_i == 11) or (wall_mat_i in (5, 17) and h <= 11.5 and n_pts <= 8 and (seed_h % 3 != 0))
+        use_pitched = (wall_mat_i == 11) or (wall_mat_i in (5, 10, 13, 17) and h <= 14.5 and n_pts <= 8 and (seed_h % 2 == 0))
         if not use_pitched:
             f_top = bm_bldg.faces.new(top)
             f_top.material_index = effective_roof
@@ -443,15 +443,15 @@ def add_extruded_building(bm_bldg, bldg_uv, bm_rooftop, pts_base, cx, cy, cz, h,
             for loop, uv in zip(fw.loops, [(u0, 0.0), (u1, 0.0), (u1, v1), (u0, v1)]):
                 loop[bldg_uv].uv = uv
         if use_pitched:
-            ridge_h = min(3.4, max(1.6, avg_rad * 0.28))
-            _add_pitched_roof(bm_bldg, bldg_uv, top, pts_base, cx, cy, cz + h, ridge_h, 12 if wall_mat_i == 11 else effective_roof)
+            ridge_h = min(3.8, max(1.6, avg_rad * 0.30))
+            _add_pitched_roof(bm_bldg, bldg_uv, top, pts_base, cx, cy, cz + h, ridge_h, 12 if wall_mat_i in (11, 5) else effective_roof)
         pts_crown_src = pts_base
 
     # Stepped Architectural Crown, Rooftop Mechanical Penthouse, Parapet & Spires
     if h >= 34.0 and wall_mat_i != 11:
-        crown_scale = 0.68 if (seed_h % 2 == 0) else 0.76
+        crown_scale = 0.66 if (seed_h % 2 == 0) else 0.76
         cr_pts = [(cx + (p[0] - cx) * crown_scale, cy + (p[1] - cy) * crown_scale) for p in pts_crown_src]
-        cr_h = min(10.5, h * 0.14)
+        cr_h = min(11.5, h * 0.14)
         cb = [bm_bldg.verts.new((p[0], p[1], cz + h - 0.2)) for p in cr_pts]
         ct = [bm_bldg.verts.new((p[0], p[1], cz + h + cr_h)) for p in cr_pts]
         ft = bm_bldg.faces.new(ct)
@@ -467,11 +467,28 @@ def add_extruded_building(bm_bldg, bldg_uv, bm_rooftop, pts_base, cx, cy, cz, h,
         _bm_box(bm_rooftop, cx, cy, cz + h + cr_h, 4.4, 4.4, 2.8, 0)
         if h >= 68.0:
             _bm_box(bm_rooftop, cx, cy, cz + h + cr_h + 2.8, 0.65, 0.65, min(14.0, h * 0.12), 0)
-    elif h >= 13.0 and wall_mat_i != 11:
-        _bm_box(bm_rooftop, cx - 1.5, cy, cz + h, 3.2, 2.8, 2.4, 0)
-        _bm_box(bm_rooftop, cx + 2.0, cy + 0.7, cz + h, 1.9, 1.8, 1.5, 0)
+    elif h >= 12.0 and wall_mat_i != 11 and avg_rad >= 5.0:
+        if seed_h % 4 == 0:
+            # Stepped penthouse mezzanine cap for richer mid-rise skyline silhouette
+            ph_scale = 0.56
+            ph_pts = [(cx + (p[0] - cx) * ph_scale, cy + (p[1] - cy) * ph_scale) for p in pts_crown_src]
+            ph_h = min(3.8, h * 0.16)
+            pb = [bm_bldg.verts.new((p[0], p[1], cz + h - 0.15)) for p in ph_pts]
+            pt = [bm_bldg.verts.new((p[0], p[1], cz + h + ph_h)) for p in ph_pts]
+            fp_ph = bm_bldg.faces.new(pt)
+            fp_ph.material_index = roof_mat_i
+            for loop in fp_ph.loops:
+                loop[bldg_uv].uv = (0.04, 0.04)
+            for k in range(n_pts):
+                nk = (k + 1) % n_pts
+                fc = bm_bldg.faces.new((pb[k], pb[nk], pt[nk], pt[k]))
+                fc.material_index = wall_mat_i
+                for loop, uv in zip(fc.loops, [(0.0, 0.0), (0.5, 0.0), (0.5, 0.25), (0.0, 0.25)]):
+                    loop[bldg_uv].uv = uv
+        _bm_box(bm_rooftop, cx - 1.4, cy, cz + h, 3.0, 2.6, 2.2, 0)
+        _bm_box(bm_rooftop, cx + 1.9, cy + 0.7, cz + h, 1.8, 1.7, 1.4, 0)
         if seed_h % 3 == 0:
-            _bm_box(bm_rooftop, cx, cy - 2.1, cz + h, 2.2, 1.2, 1.4, 0)
+            _bm_box(bm_rooftop, cx, cy - 2.0, cz + h, 2.2, 1.3, 1.3, 0)
 
 
 def create_vehicle_palette():
@@ -772,3 +789,191 @@ def add_station_platform(bm_rail, pts_xy, z_ground, add_canopy=False, mat_conc=3
                     _bm_box(bm_rail, cx_p, cy_mid, z_ground + 5.6, cw, cl, 0.35, mat_canopy)
                     for py in range(int(y0_c + 18), int(y1_c - 12), 28):
                         _bm_box(bm_rail, cx_p, float(py), z_ground + 1.15, 0.55, 0.55, 4.5, mat_canopy)
+
+
+ALL_ROAD_WIDTHS = {
+    "motorway": 8.2,
+    "motorway_link": 5.2,
+    "trunk": 7.6,
+    "trunk_link": 5.0,
+    "primary": 6.6,
+    "primary_link": 4.6,
+    "secondary": 5.2,
+    "secondary_link": 4.0,
+    "tertiary": 3.8,
+    "tertiary_link": 3.2,
+    "residential": 2.8,
+    "living_street": 2.6,
+    "unclassified": 2.6,
+    "service": 2.2,
+    "road": 3.0,
+}
+
+TRAIL_HIGHWAY_TYPES = {"footway", "pedestrian", "path", "steps", "cycleway", "track"}
+
+
+def drape_osm_highways(
+    tags,
+    pts2d,
+    x_min,
+    x_max,
+    y_min,
+    y_max,
+    safe_z_fn,
+    sample_elev_fn,
+    water_z,
+    add_ribbon_fn,
+    bm_roads,
+    bm_trails,
+    bm_bridges,
+    bridge_min_clearance=6.5,
+    abutment_z_fn=None,
+    approach_pts=None,
+):
+    """Clips, finely resamples, drapes above lateral wheel slopes, and bridges OSM roads without discontinuities."""
+    if "highway" not in tags or tags.get("tunnel") == "yes" or str(tags.get("layer", "0")).startswith("-"):
+        return
+    hw = tags["highway"]
+    is_road_type = hw in ALL_ROAD_WIDTHS
+    is_trail_type = hw in TRAIL_HIGHWAY_TYPES
+    if not (is_road_type or is_trail_type):
+        return
+    is_br = tags.get("bridge") in ("yes", "movable", "viaduct")
+    segs = clip_polyline_to_rect(pts2d, x_min, x_max, y_min, y_max)
+
+    def _safe_wheel_z(x, y, nx_d, ny_d, half_w, offset):
+        z_c = safe_z_fn(x, y)
+        z_l = safe_z_fn(x + nx_d * half_w * 0.65, y + ny_d * half_w * 0.65)
+        z_r = safe_z_fn(x - nx_d * half_w * 0.65, y - ny_d * half_w * 0.65)
+        return max(z_c, z_l, z_r) + offset
+
+    def _abut_end_z(x, y, nx_d, ny_d, half_w, offset):
+        if abutment_z_fn is not None:
+            az = abutment_z_fn(x, y, is_road_type)
+            if az is not None:
+                return az
+        base = max(safe_z_fn(x, y), sample_elev_fn(x, y))
+        if is_road_type:
+            return max(_safe_wheel_z(x, y, nx_d, ny_d, half_w, offset), base + offset)
+        return base + offset
+
+    def _blend_approach_end(pts_xyz):
+        if not approach_pts or len(pts_xyz) < 2:
+            return pts_xyz
+        endpoints = [(pts_xyz[0][0], pts_xyz[0][1]), (pts_xyz[-1][0], pts_xyz[-1][1])]
+        matched = []
+        for is_end, (ex, ey) in enumerate(endpoints):
+            best = None
+            for ax, ay, az_r, az_t in approach_pts:
+                d = math.hypot(ex - ax, ey - ay)
+                if d <= 2.2:
+                    az = az_r if is_road_type else az_t
+                    if best is None or d < best[0]:
+                        best = (d, ax, ay, az)
+            if best is not None:
+                matched.append((is_end, best[1], best[2], best[3]))
+        if not matched:
+            return pts_xyz
+        out = [list(p) for p in pts_xyz]
+        n_s = len(out)
+        # Measure cumulative arc length from the matched end(s) for a smooth 32m ramp
+        for is_end, ax, ay, az in matched:
+            ramp_len = 32.0
+            dist = 0.0
+            indices = range(n_s) if is_end == 0 else range(n_s - 1, -1, -1)
+            prev_x, prev_y = None, None
+            for idx in indices:
+                x, y, z = out[idx]
+                if prev_x is not None:
+                    dist += math.hypot(x - prev_x, y - prev_y)
+                prev_x, prev_y = x, y
+                if dist > ramp_len:
+                    break
+                if idx == (0 if is_end == 0 else n_s - 1):
+                    out[idx][2] = az
+                else:
+                    t = max(0.0, 1.0 - dist / ramp_len)
+                    w = t * t * (3.0 - 2.0 * t)
+                    out[idx][2] = z * (1.0 - w) + az * w
+        return [tuple(p) for p in out]
+
+    for seg in segs:
+        if len(seg) < 2:
+            continue
+        seg_r = resample_polyline_2d(seg, 8.5)
+        n_s = len(seg_r)
+        if is_br:
+            half_w = ALL_ROAD_WIDTHS[hw] if is_road_type else 1.65
+            offset = 0.36 if is_road_type else 0.30
+            dx0, dy0 = seg_r[1][0] - seg_r[0][0], seg_r[1][1] - seg_r[0][1]
+            ln0 = math.hypot(dx0, dy0) or 1.0
+            dx1, dy1 = seg_r[-1][0] - seg_r[-2][0], seg_r[-1][1] - seg_r[-2][1]
+            ln1 = math.hypot(dx1, dy1) or 1.0
+            z0 = _abut_end_z(seg_r[0][0], seg_r[0][1], -dy0 / ln0, dx0 / ln0, half_w, offset)
+            z1 = _abut_end_z(seg_r[-1][0], seg_r[-1][1], -dy1 / ln1, dx1 / ln1, half_w, offset)
+            arch = 0.0
+            for idx in range(1, n_s - 1):
+                u = idx / (n_s - 1)
+                x, y = seg_r[idx]
+                z_lin = z0 * (1.0 - u) + z1 * u
+                req = max(water_z + bridge_min_clearance, sample_elev_fn(x, y) + 1.35)
+                if req > z_lin:
+                    arch = max(arch, min(14.0, (req - z_lin) / max(0.32, math.sin(math.pi * u))))
+            br_pts = []
+            for idx, (x, y) in enumerate(seg_r):
+                u = idx / max(1, n_s - 1)
+                deck_z = z0 * (1.0 - u) + z1 * u + arch * math.sin(math.pi * u)
+                if 0 < idx < n_s - 1:
+                    deck_z = max(deck_z, sample_elev_fn(x, y) + 1.15)
+                br_pts.append((x, y, deck_z))
+            add_ribbon_fn(bm_bridges, br_pts, half_w)
+        elif is_road_type:
+            half_w = ALL_ROAD_WIDTHS[hw]
+            rd_pts = []
+            for idx, (x, y) in enumerate(seg_r):
+                dx = (seg_r[idx + 1][0] - x) if idx < n_s - 1 else (x - seg_r[idx - 1][0])
+                dy = (seg_r[idx + 1][1] - y) if idx < n_s - 1 else (y - seg_r[idx - 1][1])
+                ln = math.hypot(dx, dy) or 1.0
+                nx_d, ny_d = -dy / ln, dx / ln
+                rd_pts.append((x, y, _safe_wheel_z(x, y, nx_d, ny_d, half_w, 0.36)))
+            rd_pts = _blend_approach_end(rd_pts)
+            add_ribbon_fn(bm_roads, rd_pts, half_w)
+        else:
+            tr_pts = [(x, y, safe_z_fn(x, y) + 0.28) for x, y in seg_r]
+            tr_pts = _blend_approach_end(tr_pts)
+            add_ribbon_fn(bm_trails, tr_pts, 1.45)
+
+
+def compute_shoreline_terrain_color(w, avg_z, max_z, water_z, is_coastal, is_park, n):
+    """Returns blended linear vertex color smoothly feathering shore sand/pebbles/moss into shallow water."""
+    if max_z < water_z + 0.02 and w >= 0.42:
+        return (0.04, 0.16, 0.28, 1.0)
+    if w >= 0.18:
+        # Organic wet shore sand / pebble silt bank transition
+        bank_t = max(0.0, min(1.0, (w - 0.18) / 0.26))
+        wet_sand = (0.48 + n if is_coastal else 0.34 + n, 0.43 + n if is_coastal else 0.33 + n, 0.34 + n if is_coastal else 0.27 + n)
+        shallow_bed = (0.08 + n, 0.22 + n, 0.27 + n)
+        r = wet_sand[0] * (1.0 - bank_t) + shallow_bed[0] * bank_t
+        g = wet_sand[1] * (1.0 - bank_t) + shallow_bed[1] * bank_t
+        b = wet_sand[2] * (1.0 - bank_t) + shallow_bed[2] * bank_t
+        return (max(0.02, r), max(0.04, g), max(0.06, b), 1.0)
+    if is_coastal and avg_z < 2.2:
+        return (0.76 + n, 0.69 + n, 0.54 + n, 1.0)
+    if is_park:
+        return (0.14 + n, 0.42 + n, 0.17 + n, 1.0)
+    if avg_z > 20.0:
+        return (0.14 + n, 0.36 + n, 0.16 + n, 1.0)
+    return (0.21 + n, 0.23 + n, 0.26 + n, 1.0)
+
+
+def add_natural_city_tree(bm_trunks, bm_leaves, bm_add_cyl_fn, bm_add_sphere_fn, x, y, z0, sc=1.0, seed=0):
+    """Adds a sculpted urban street/park tree with leaning bark trunk and 3 smooth undulating crown lobes."""
+    h = (4.2 + (seed % 5) * 0.72) * sc
+    ang = (seed * 1.618) % (2.0 * math.pi)
+    lean = 0.28 * sc
+    lx, ly = math.cos(ang) * lean, math.sin(ang) * lean
+    bm_add_cyl_fn(bm_trunks, x, y, z0 - 0.3, 0.34 * sc, 0.22 * sc, h * 0.52, segs=6, mat_idx=0)
+    # 3 smooth overlapping organic foliage clusters
+    bm_add_sphere_fn(bm_leaves, x + lx * 0.8, y + ly * 0.8, z0 + h * 0.74, 2.35 * sc, 2.25 * sc, 1.85 * sc, u_segs=8, v_segs=6, mat_idx=0, smooth=True)
+    bm_add_sphere_fn(bm_leaves, x - lx * 1.2 + 0.55 * sc, y - ly * 1.2, z0 + h * 0.64, 1.95 * sc, 1.85 * sc, 1.55 * sc, u_segs=7, v_segs=5, mat_idx=0, smooth=True)
+    bm_add_sphere_fn(bm_leaves, x, y + 0.25 * sc, z0 + h * 0.92, 1.65 * sc, 1.60 * sc, 1.45 * sc, u_segs=7, v_segs=5, mat_idx=0, smooth=True)

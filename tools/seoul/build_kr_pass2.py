@@ -23,6 +23,9 @@ from seoul_arch_lib import (
     add_railway_track,
     clip_polyline_to_rect,
     resample_polyline_2d,
+    drape_osm_highways,
+    compute_shoreline_terrain_color,
+    add_natural_city_tree,
     _bm_box,
     _pt_in_poly,
 )
@@ -281,22 +284,15 @@ def build_phase3_city(key, glb_name, x_min, x_max, y_min, y_max, base_elev_overr
             cx_f = 0.25 * (v00.co.x + v10.co.x + v11.co.x + v01.co.x)
             cy_f = 0.25 * (v00.co.y + v10.co.y + v11.co.y + v01.co.y)
             n = 0.015 * math.sin(i * 1.7 + j * 2.3)
-            if has_water_mesh and max_z < water_z + 0.02:
-                vc = (0.04, 0.16, 0.28, 1.0)
-            elif is_coastal and avg_z < 2.4:
-                vc = (0.78 + n, 0.70 + n, 0.54 + n, 1.0)
-            elif any(_pt_in_poly(cx_f, cy_f, p) for p in park_polys) or (
+            is_park = any(_pt_in_poly(cx_f, cy_f, p) for p in park_polys) or (
                 key == "kr_ulsan_taehwagang"
                 and -920.0 <= cx_f <= 240.0
                 and -70.0 <= cy_f <= 460.0
                 and not in_sea_or_water(cx_f, cy_f)
                 and avg_z < 20.0
-            ):
-                vc = (0.14 + n, 0.40 + n, 0.16 + n, 1.0)
-            elif avg_z > 22.0:
-                vc = (0.15 + n, 0.35 + n, 0.16 + n, 1.0)
-            else:
-                vc = (0.21 + n, 0.23 + n, 0.25 + n, 1.0)
+            )
+            w_f = sample_wf(cx_f, cy_f) if has_water_mesh else 0.0
+            vc = compute_shoreline_terrain_color(w_f, avg_z, max_z, water_z, is_coastal, is_park, n)
             for loop in f.loops:
                 loop[col_layer] = vc
     ter_mesh = bpy.data.meshes.new(key + "_TerrainMesh")
@@ -347,13 +343,7 @@ def build_phase3_city(key, glb_name, x_min, x_max, y_min, y_max, base_elev_overr
     def add_tree(x, y, sc=1.0):
         nonlocal rng_seed
         rng_seed += 1
-        tz = safe_z(x, y)
-        h = (3.8 + (rng_seed % 5) * 0.7) * sc
-        bm_add_cyl(bm_trunks, x, y, tz, 0.35 * sc, 0.22 * sc, h * 0.45, segs=6, mat_idx=0)
-        bm_add_sphere(bm_leaves, x, y, tz + h * 0.72, 2.2 * sc, 2.2 * sc, 2.6 * sc, u_segs=7, v_segs=5, mat_idx=0)
-
-    ROAD_W = {"motorway": 8.0, "trunk": 7.5, "primary": 6.5, "secondary": 5.0, "tertiary": 3.8, "residential": 2.8, "unclassified": 2.6, "service": 2.2}
-    TRAIL_T = {"footway", "pedestrian", "path", "steps", "cycleway", "track"}
+        add_natural_city_tree(bm_trunks, bm_leaves, bm_add_cyl, bm_add_sphere, x, y, safe_z(x, y), sc=sc, seed=rng_seed)
 
     for el in osm.get("elements", []):
         if el.get("type") != "way":
@@ -364,25 +354,11 @@ def build_phase3_city(key, glb_name, x_min, x_max, y_min, y_max, base_elev_overr
         pts2d = [latlon_to_xy(g["lat"], g["lon"]) for g in el["geometry"]]
 
         if "highway" in t:
-            if t.get("tunnel") == "yes" or str(t.get("layer", "0")).startswith("-"):
-                continue
-            hw = t["highway"]
-            segs = clip_polyline_to_rect(pts2d, x_min, x_max, y_min, y_max)
-            is_br = t.get("bridge") == "yes"
-            for seg in segs:
-                if len(seg) < 2:
-                    continue
-                seg_r = resample_polyline_2d(seg, 18.0)
-                if hw in ROAD_W:
-                    if is_br:
-                        br_pts = [(x, y, max(water_z + 5.8, sample_elev(x, y) + 1.2)) for x, y in seg_r]
-                        add_ribbon(bm_bridges, br_pts, ROAD_W[hw])
-                    else:
-                        rd_pts = [(x, y, safe_z(x, y) + 0.12) for x, y in seg_r]
-                        add_ribbon(bm_roads, rd_pts, ROAD_W[hw])
-                elif hw in TRAIL_T:
-                    tr_pts = [(x, y, (max(water_z + 5.6, sample_elev(x, y) + 0.8) if is_br else safe_z(x, y) + 0.08)) for x, y in seg_r]
-                    add_ribbon(bm_trails, tr_pts, 1.45)
+            drape_osm_highways(
+                t, pts2d, x_min, x_max, y_min, y_max,
+                safe_z, sample_elev, water_z, add_ribbon,
+                bm_roads, bm_trails, bm_bridges, bridge_min_clearance=5.8,
+            )
 
         if t.get("railway") in ("rail", "light_rail", "monorail", "tram"):
             if t.get("tunnel") == "yes":

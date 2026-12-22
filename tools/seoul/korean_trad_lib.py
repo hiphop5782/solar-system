@@ -1041,6 +1041,8 @@ def _add_organic_foliage_cloud(bm, uv_layer, cx, cy, cz, rx, ry, rz, mat_idx=0, 
         f = bm.faces.new((rt[iu], rt[ni], v_top))
         f.material_index = mat_idx
         faces.append(f)
+    for f in faces:
+        f.smooth = True
     _uv_faces(faces, uv_layer, 0.25)
 
 

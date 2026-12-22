@@ -187,30 +187,35 @@ const FRAG_SURFACE = /* glsl */ `
     vec4 seam = texture2D(uSeam, suv);
     col = mix(col, seam.rgb, seam.a * 0.85 * (1.0 - water));
 
-    // 물: 물결 법선 애니메이션 + 한강 본류/지천 색 구분 + 주간 반사힌트
+    // 물: 다층 흐름 물결 + 여울/본류 수심 색 분화 + 자연스러운 강변 이음새
     {
-      float wT = uTime * 0.38;
-      float wA = sin(bx * 0.0075 + by * 0.0020 - wT);
-      float wB = sin(bx * 0.0038 - by * 0.0068 - wT * 0.65 + 1.8);
-      float wC = sin((bx + by) * 0.0054 - wT * 0.92 + 3.1);
+      float wT = uTime * 0.44;
+      float wA = sin(bx * 0.0085 + by * 0.0022 - wT * 1.15);
+      float wB = sin(bx * 0.0042 - by * 0.0074 - wT * 0.72 + 1.8);
+      float wC = sin((bx - by * 0.6) * 0.011 - wT * 1.35 + 3.1);
+      float wDetail = 1.0 - smoothstep(1800.0, 7500.0, dist);
       sNormalW = normalize(mix(sNormalW, normalize(vec3(
-        -(wA * 0.0075 + wB * 0.0038 + wC * 0.0054) * 1.3 * water,
+        -(wA * 0.0085 + wB * 0.0042 + wC * 0.011 * wDetail) * 1.45 * water,
         1.0,
-        -(wA * 0.0020 - wB * 0.0068 + wC * 0.0054) * 1.1 * water
-      )), water * 0.86));
+        -(wA * 0.0022 - wB * 0.0074 - wC * 0.0066 * wDetail) * 1.25 * water
+      )), water * 0.88));
     }
-    float mainRiver = smoothstep(0.50, 0.75, cover.g);
-    vec3 wDayCol = mix(vec3(0.065, 0.285, 0.405), vec3(0.038, 0.218, 0.468), mainRiver);
+    float bankZone = smoothstep(0.24, 0.48, cover.g) * (1.0 - smoothstep(0.48, 0.72, cover.g));
+    col = mix(col, pow(vec3(0.28, 0.30, 0.25), vec3(2.2)), bankZone * 0.55);
+    float mainRiver = smoothstep(0.50, 0.78, cover.g);
+    float wFlowStreak = noise(vec2(bx * 0.018 - uTime * 0.14, by * 0.032 + uTime * 0.04));
+    vec3 wDayCol = mix(vec3(0.055, 0.245, 0.320), vec3(0.032, 0.195, 0.415), mainRiver);
+    wDayCol += vec3(0.018, 0.042, 0.048) * smoothstep(0.55, 0.85, wFlowStreak) * (1.0 - uNight);
     col = mix(col, wDayCol, water);
-    sGlow = vec3(0.0027, 0.028, 0.067) * 0.55 * uNight * water
-          + vec3(0.003, 0.010, 0.022) * (1.0 - uNight) * water;
+    sGlow = vec3(0.0022, 0.022, 0.052) * 0.48 * uNight * water
+          + vec3(0.002, 0.008, 0.018) * (1.0 - uNight) * water;
 
-    // 밤: 시가지 불빛 점점이, 큰길은 주황 띠 (청크 가까이는 줄임)
+    // 밤: 은은한 시가지 창 불빛 점점이, 큰길은 눈부시지 않은 따뜻한 가로등 나트륨 톤
     if (uNight > 0.5) {
       float urbanAmt = (1.0 - forest) * (1.0 - water) * (1.0 - park * 0.8) * (1.0 - seam.a);
-      float lights = step(0.86, hash(floor(vec2(bx, by) / 14.0))) * (0.6 + 0.4 * hash(floor(vec2(bx, by) / 14.0) + 7.0));
-      lights = mix(0.16, lights, detail);
-      sGlow += vec3(0.85, 0.58, 0.28) * lights * urbanAmt * 0.28 + vec3(0.85, 0.44, 0.16) * road * (1.0 - seam.a) * 0.24;
+      float lights = step(0.87, hash(floor(vec2(bx, by) / 14.0))) * (0.55 + 0.45 * hash(floor(vec2(bx, by) / 14.0) + 7.0));
+      lights = mix(0.10, lights, detail);
+      sGlow += vec3(0.76, 0.52, 0.26) * lights * urbanAmt * 0.12 + vec3(0.74, 0.46, 0.20) * road * (1.0 - seam.a) * 0.055;
     }
 
     sAlbedo = col;
@@ -265,7 +270,7 @@ export function createSeoulBackdrop() {
     polygonOffsetUnits: 4
   });
   material.onBeforeCompile = (shader) => patchShader(shader, uniforms);
-  material.customProgramCacheKey = () => 'seoul-backdrop-v4';
+  material.customProgramCacheKey = () => 'seoul-backdrop-v5';
 
   let mesh = null;
   let meta = null;
