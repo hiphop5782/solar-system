@@ -2,13 +2,13 @@
 // - 한 도시에서 오래 머물며 각 명소를 정면 비행 + 다각도 전환(각도 컷)으로 하나씩 소개
 // - 다국어 리소스(tour-i18n.js) 분리로 추후 국제화(?lang=en 등) 확장 지원
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=248';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=249';
 import {
   detectTourLocale,
   getTourStrings,
   getCityTitleMeta,
   getSpotCaption
-} from './data/tour-i18n.js?v=248';
+} from './data/tour-i18n.js?v=249';
 
 const DEFAULT_LOCALE = detectTourLocale();
 const STR = getTourStrings(DEFAULT_LOCALE);
@@ -129,17 +129,17 @@ const SEOUL_SPOTS_TRAD = [
   'dongdaemun'
 ];
 
-const TURN_SEC = 2.0;
-const ANGLE1_SEC = 6.5;
-const CUT_HALF_SEC = 0.16;
-const ANGLE2_SEC = 7.0;
-const LONG_ASCEND_SEC = 2.6;
-const LONG_DESCEND_SEC = 6.2;
-const FADE_OUT_SEC = 1.4;
+const TURN_SEC = 0.85;
+const ANGLE1_SEC = 3.2;
+const CUT_HALF_SEC = 0.10;
+const ANGLE2_SEC = 3.5;
+const LONG_ASCEND_SEC = 1.3;
+const LONG_DESCEND_SEC = 2.8;
+const FADE_OUT_SEC = 0.55;
 
 const ease = (x) => {
   const c = Math.max(0, Math.min(1, x));
-  return c * c * c * (c * (c * 6 - 15) + 10);
+  return c * c * (3 - 2 * c);
 };
 
 export function createLandmarkTour({
@@ -172,6 +172,7 @@ export function createLandmarkTour({
         <button type="button" class="lt-btn lt-prev" title="${str.ui.prevCityTitle}">◀</button>
         <button type="button" class="lt-btn lt-pause" title="${str.ui.pauseTitle}">⏸</button>
         <button type="button" class="lt-btn lt-next" title="${str.ui.nextCityTitle}">▶</button>
+        <button type="button" class="lt-btn lt-speed" title="${str.ui.speedTitle}">⚡ 1x</button>
         <button type="button" class="lt-btn lt-time" title="${str.ui.timeTitle}">🌙</button>
         <button type="button" class="lt-btn lt-exit" title="${str.ui.exitTitle}">${str.ui.exitLabel}</button>
       </div>
@@ -186,6 +187,7 @@ export function createLandmarkTour({
   const statusSubEl = root.querySelector('.lt-sub');
   const groupsEl = root.querySelector('.lt-groups');
   const pauseBtn = root.querySelector('.lt-pause');
+  const speedBtn = root.querySelector('.lt-speed');
   const timeBtn = root.querySelector('.lt-time');
   const titleEl = root.querySelector('.landmark-tour-title');
   const cardEl = root.querySelector('.landmark-tour-card');
@@ -194,6 +196,7 @@ export function createLandmarkTour({
 
   let active = false;
   let paused = false;
+  let tourSpeedScale = 1;
   let group = 'all';
   let playlist = [];
   let lmIdx = 0;
@@ -350,6 +353,7 @@ export function createLandmarkTour({
     const banner = lm ? getCityTitleMeta(lm, locale) : { title: '' };
     statusSubEl.textContent = lm ? `${banner.title} · ${tod.text}` : '';
     if (pauseBtn) pauseBtn.textContent = paused ? '▶' : '⏸';
+    if (speedBtn) speedBtn.textContent = `⚡ ${tourSpeedScale}x`;
     if (timeBtn) timeBtn.textContent = tod.btnIcon;
 
     const spot = subSpots[subIdx];
@@ -403,7 +407,7 @@ export function createLandmarkTour({
         if (!active) return;
         titleEl.classList.remove('show');
       }, 6000);
-    }, 350);
+    }, 60);
   }
 
   // O(1) sightline occlusion check between camera candidate and landmark focus point
@@ -605,8 +609,8 @@ export function createLandmarkTour({
     const turnToTgt = computeForwardLookTarget(pts, 0, lookAheadDist, targetPlan.tgt);
 
     const dur = isCloseTemple
-      ? THREE.MathUtils.clamp(Math.max(8.5, dist / 28), 8.5, 14.5)
-      : THREE.MathUtils.clamp(Math.max(8.5, dist / 95), 8.5, 19.5);
+      ? THREE.MathUtils.clamp(Math.max(3.2, dist / 55), 3.2, 7.2)
+      : THREE.MathUtils.clamp(Math.max(3.4, dist / 210), 3.4, 9.2);
 
     return {
       pts,
@@ -686,7 +690,7 @@ export function createLandmarkTour({
     if (!manualTimeOverride && (NIGHT_SCENIC_IDS.has(lm.id) || landmarkStartedNight) && subSpots.length >= 2) {
       const progress = subSpots.length <= 1 ? 0 : subIdx / (subSpots.length - 1);
       const targetBlend = landmarkStartedNight ? 1 - progress : progress;
-      const dur = snapCamera ? 0 : (flightData?.dur || LONG_ASCEND_SEC + LONG_DESCEND_SEC) + TURN_SEC + 3.0;
+      const dur = snapCamera ? 0 : ((flightData?.dur || LONG_ASCEND_SEC + LONG_DESCEND_SEC) + TURN_SEC + 1.5) / tourSpeedScale;
       cityController.setNightBlend?.(targetBlend, dur);
     }
 
@@ -780,8 +784,9 @@ export function createLandmarkTour({
 
   function update(dt) {
     if (!active || !playlist.length) return;
-    const sDt = Math.min(dt, 0.06);
-    uiToggle.update(sDt);
+    const rawDt = Math.min(dt, 0.15);
+    const sDt = rawDt * tourSpeedScale;
+    uiToggle.update(rawDt);
     if (state.oceanMode || !state.cityMode || !state.earthGlobeMode) {
       stop(true);
       return;
@@ -790,8 +795,7 @@ export function createLandmarkTour({
     const lm = playlist[lmIdx];
     if (phase === 'loading') {
       phaseT += dt;
-      const minWait = lm?.id === 'seoul-tower' ? 1.35 : 0.6;
-      const ready = (cityController.isLoaded?.() && phaseT >= minWait) || phaseT >= 4.2;
+      const ready = (cityController.isLoaded?.() && phaseT >= 0.05) || phaseT >= 2.2;
       if (ready) {
         phase = 'touring';
         phaseT = 0;
@@ -1039,6 +1043,11 @@ export function createLandmarkTour({
   pauseBtn.addEventListener('click', (e) => {
     e.currentTarget.blur();
     paused = !paused;
+    updateStatusUi();
+  });
+  speedBtn?.addEventListener('click', (e) => {
+    e.currentTarget.blur();
+    tourSpeedScale = tourSpeedScale === 1 ? 2 : tourSpeedScale === 2 ? 3 : 1;
     updateStatusUi();
   });
   timeBtn.addEventListener('click', (e) => {

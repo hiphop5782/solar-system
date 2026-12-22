@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=248';
-import { createSeoulBackdrop } from './seoul-terrain.js?v=248';
-import { applyLandmarkOverlay } from './landmark-overlays.js?v=248';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=249';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=249';
+import { applyLandmarkOverlay } from './landmark-overlays.js?v=249';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -1127,26 +1127,31 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       const pa = ex.geometry.getAttribute('position');
       if (!pa) continue;
       relMat.copy(modelInv).multiply(ex.matrixWorld);
+      const rm = relMat.elements;
+      const r0 = rm[0], r2 = rm[2], r4 = rm[4], r6 = rm[6], r8 = rm[8], r10 = rm[10], r12 = rm[12], r14 = rm[14];
+      const pArr = pa.array;
+      const pStride = pa.itemSize || 3;
       const idx = ex.geometry.getIndex();
-      const triCount = idx ? Math.floor(idx.count / 3) : Math.floor(pa.count / 3);
+      const idxArr = idx ? idx.array : null;
+      const triCount = idxArr ? Math.floor(idxArr.length / 3) : Math.floor(pa.count / 3);
       for (let t = 0; t < triCount; t++) {
-        const i0 = idx ? idx.getX(t * 3) : t * 3;
-        const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
-        const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
-        pv0.fromBufferAttribute(pa, i0).applyMatrix4(relMat);
-        pv1.fromBufferAttribute(pa, i1).applyMatrix4(relMat);
-        pv2.fromBufferAttribute(pa, i2).applyMatrix4(relMat);
-        const x0 = pv0.x, z0 = pv0.z;
-        const x1 = pv1.x, z1 = pv1.z;
-        const x2 = pv2.x, z2 = pv2.z;
+        const i0 = (idxArr ? idxArr[t * 3] : t * 3) * pStride;
+        const i1 = (idxArr ? idxArr[t * 3 + 1] : t * 3 + 1) * pStride;
+        const i2 = (idxArr ? idxArr[t * 3 + 2] : t * 3 + 2) * pStride;
+        const x0 = r0 * pArr[i0] + r4 * pArr[i0 + 1] + r8 * pArr[i0 + 2] + r12;
+        const z0 = r2 * pArr[i0] + r6 * pArr[i0 + 1] + r10 * pArr[i0 + 2] + r14;
+        const x1 = r0 * pArr[i1] + r4 * pArr[i1 + 1] + r8 * pArr[i1 + 2] + r12;
+        const z1 = r2 * pArr[i1] + r6 * pArr[i1 + 1] + r10 * pArr[i1 + 2] + r14;
+        const x2 = r0 * pArr[i2] + r4 * pArr[i2 + 1] + r8 * pArr[i2 + 2] + r12;
+        const z2 = r2 * pArr[i2] + r6 * pArr[i2 + 1] + r10 * pArr[i2 + 2] + r14;
         markCell((x0 + x1 + x2) / 3, (z0 + z1 + z2) / 3, 1);
         const maxSpan = Math.max(
           Math.hypot(x1 - x0, z1 - z0),
           Math.hypot(x2 - x1, z2 - z1),
           Math.hypot(x0 - x2, z0 - z2)
         );
-        if (maxSpan > 4.5) {
-          const subN = Math.min(28, Math.max(2, Math.ceil(maxSpan / CELL)));
+        if (maxSpan > 6.0) {
+          const subN = Math.min(5, Math.max(2, Math.ceil(maxSpan / (CELL * 2))));
           for (let ii = 0; ii <= subN; ii++) {
             for (let jj = 0; jj <= subN - ii; jj++) {
               const a = ii / subN;
@@ -1159,7 +1164,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const edges = [[x0, z0, x1, z1], [x1, z1, x2, z2], [x2, z2, x0, z0]];
         for (const [ax, az, bx, bz] of edges) {
           const elen = Math.hypot(bx - ax, bz - az);
-          const steps = Math.min(36, Math.max(1, Math.ceil(elen / 3.8)));
+          const steps = Math.min(6, Math.max(1, Math.ceil(elen / 6.0)));
           for (let s = 0; s <= steps; s++) {
             const f = s / steps;
             markCell(ax + (bx - ax) * f, az + (bz - az) * f, 1);
@@ -1242,10 +1247,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       }
     }
 
-    // Distribute trees uniformly across ALL forest triangles (no early cap starvation!)
+    // Distribute trees uniformly across ALL forest triangles without freezing load frames
     forestTris.sort((a, b) => a.sortKey - b.sortKey);
-    const targetMax = isKr ? 14000 : (isSeoul ? 10500 : Math.max(maxTrees * 3, 6000));
-    const desiredSqM = isKr ? 28.0 : (isSeoul ? 40.0 : 46.0);
+    const targetMax = isKr ? Math.min(4800, maxTrees) : (isSeoul ? Math.min(3000, maxTrees) : Math.min(2800, maxTrees));
+    const desiredSqM = isKr ? 34.0 : (isSeoul ? 44.0 : 50.0);
     const densityPerSqM = Math.min(1.0 / desiredSqM, (targetMax * 1.12) / Math.max(1.0, totalWeightedArea));
 
     for (const tri of forestTris) {
@@ -2759,6 +2764,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   const gltfLoader = new GLTFLoader();
   const dracoLoader = new DRACOLoader();
   dracoLoader.setDecoderPath('./src/assets/draco/');
+  dracoLoader.preload();
   gltfLoader.setDRACOLoader(dracoLoader);
 
   const dayFacadeTex = createFacadeTexture(false);
@@ -3774,7 +3780,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=248`,
+      `./src/assets/models/${id}.glb?v=249`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -3822,10 +3828,13 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           seoulRefModel = model;
           seoulBackdrop.attach(model);
           seoulBackdrop.addChunk(id, model);
-          populateMountainForest(model, 3600);
           seoulTraffic = buildSeoulStreetlightsAndTraffic(model);
-          updateSeoulChunkStreaming(true);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=248', (bGltf) => {
+          setTimeout(() => {
+            if (!active || seq !== loadSeq) return;
+            updateSeoulChunkStreaming(true);
+            populateMountainForest(model, 2800);
+          }, 120);
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=249', (bGltf) => {
             if (!active || seq !== loadSeq) return;
             const bModel = bGltf.scene;
             bModel.scale.copy(model.scale);
@@ -3842,7 +3851,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           });
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=248', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=249', (wGltf) => {
             if (!active || seq !== loadSeq) return;
             const wModel = wGltf.scene;
             wModel.scale.copy(model.scale);
@@ -3868,7 +3877,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             towerBeacon = model.getObjectByName('Beacon') || null;
           }
           if (id !== 'giza-pyramid') {
-            populateMountainForest(model, id.startsWith('kr-') ? 4200 : 1800);
+            setTimeout(() => {
+              if (!active || seq !== loadSeq) return;
+              populateMountainForest(model, id.startsWith('kr-') ? 4200 : 1800);
+            }, 25);
           }
         }
         applyTimeLightingToLandmark(nightBlend);
@@ -3877,7 +3889,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=248`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=249`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -4011,14 +4023,14 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const offZ = seoulRefModel.position.z || 0;
     const seq = loadSeq;
 
-    // 1. Prioritize nearby chunks within bounded circular range (max 5 concurrent loads)
-    const camAltBoost = Math.min(2000, Math.max(0, camera.position.y - 110) * 2.2);
+    // 1. Prioritize nearby chunks within bounded circular range (max 3 concurrent loads)
+    const camAltBoost = Math.min(1400, Math.max(0, camera.position.y - 120) * 1.8);
     const needed = [];
     for (const chunk of SEOUL_STREAM_CHUNKS) {
       const wx = chunk.cx * scX + offX;
       const wz = chunk.cz * scX + offZ;
       const dist = Math.min(Math.hypot(wx - tx, wz - tz), Math.hypot(wx - camera.position.x, wz - camera.position.z));
-      const effLoadR = chunk.loadR * 1.28 + camAltBoost;
+      const effLoadR = chunk.loadR * 1.15 + camAltBoost;
       const entry = seoulStreamMap.get(chunk.id);
       if (entry && entry.status === 'loaded') {
         if (dist <= effLoadR + 1000) entry.lastUsed = animTime;
@@ -4029,12 +4041,12 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     }
     needed.sort((a, b) => a.dist - b.dist);
     for (const item of needed) {
-      if (seoulInFlight >= 5) break;
+      if (seoulInFlight >= 3) break;
       const { chunk } = item;
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=248`,
+        `./src/assets/models/${chunk.id}.glb?v=249`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;
@@ -4052,7 +4064,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           landmarkGroup.add(cModel);
           invalidateObstacleCache();
           seoulBackdrop.addChunk(chunk.id, cModel);
-          populateMountainForest(cModel, 3200);
+          setTimeout(() => {
+            if (!active || seq !== loadSeq) return;
+            populateMountainForest(cModel, 1200);
+          }, 40);
           seoulStreamMap.set(chunk.id, {
             status: 'loaded',
             group: cModel,
