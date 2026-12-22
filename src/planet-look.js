@@ -86,7 +86,8 @@ void main(){
     col=mix(col,vec3(0.96,0.95,0.93),cap);
   } else if(kind==3 || kind==4){ // 목성(3) 토성(4): 띠
     float lat=p.y; float st=kind==3?9.0:6.0;
-    float y=lat+bandWarp(p,st)*(kind==3?1.0:0.6);
+    vec3 sq=vec3(p.x,p.y*st,p.z);
+    float y=lat+bandWarp(p,st)*(kind==3?1.0:0.6)+fbm(sq*4.0+vec3(fbm(sq*2.0,3)*1.5),4)*(kind==3?0.025:0.012); // 띠 가장자리 물결
     float b=sin(y*(kind==3?23.0:17.0))*0.5+0.5;
     float b2=sin(y*(kind==3?61.0:44.0)+1.3)*0.5+0.5;
     col=mix(c1,c2,smoothstep(0.25,0.75,b));
@@ -94,6 +95,13 @@ void main(){
     float pole=smoothstep(0.65,0.95,abs(lat));
     col=mix(col,col*vec3(0.78,0.8,0.86),pole);
     col*=0.94+0.1*fbm(vec3(p.x,p.y*st,p.z)*6.0+seed,4);
+    // 띠 경계의 작은 소용돌이(흰 타원)
+    { vec3 q=p*vec3(9.0,18.0,9.0)+seed; vec3 c=floor(q); float ov=0.0;
+      for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) for(int z=-1;z<=1;z++){
+        vec3 cc=c+vec3(float(x),float(y),float(z)); vec3 r=hash33(cc); if(r.z>(kind==3?0.22:0.08)) continue;
+        vec3 cp=cc+0.25+0.5*hash33(cc+5.3); float d=length((q-cp)*vec3(0.8,1.6,0.8));
+        ov=max(ov,(1.0-smoothstep(0.18,0.3,d+0.05*snoise(q*3.0)))*(0.5+0.5*r.x)); }
+      col=mix(col,mix(c1,vec3(1.0,0.97,0.92),0.6),ov*0.7*(1.0-smoothstep(0.75,0.9,abs(lat)))); }
     if(kind==3){ // 대적점
       float lon=lonOf(p);
       vec2 d=vec2((lon-0.9)*cos(-0.38)*1.0, (lat+0.38)*2.3);
@@ -278,6 +286,9 @@ export function createPlanetLook({ renderer, bodyEntries, lite }) {
 #ifdef USE_ROUGHNESSMAP
   roughnessFactor = mix(0.86, 0.46, texture2D(roughnessMap, vRoughnessMapUv).g);
 #endif`)
+        .replace('#include <opaque_fragment>', `{ float sd=dot(normalize(vWNorm), normalize(-vWPos));
+  outgoingLight += vec3(1.0,0.42,0.14)*exp(-pow((sd-0.02)*14.0,2.0))*0.022; } // 낮과 밤 경계의 노을빛
+#include <opaque_fragment>`)
         .replace('#include <emissivemap_fragment>', `#ifdef USE_EMISSIVEMAP
   float sunSide = dot(normalize(vWNorm), normalize(-vWPos));
   totalEmissiveRadiance *= texture2D(emissiveMap, vEmissiveMapUv).rgb * smoothstep(0.08, -0.2, sunSide);
@@ -481,4 +492,134 @@ export function createRockGeometry() {
   }
   g.computeVertexNormals();
   return g;
+}
+
+// 밤하늘: 은하수 띠(먼지 띠·은하 중심 밝음) + 크기·색이 다른 둥근 별. 카메라를 따라다녀서 끝이 안 보임
+export function createSky(scene, lite) {
+  const group = new THREE.Group();
+  group.renderOrder = -10;
+  // 은하면은 황도면과 약 60도 기울어 있음
+  const galN = new THREE.Vector3(0, 1, 0).applyAxisAngle(new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(60)).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.9).normalize();
+  const galC = new THREE.Vector3(1, 0, 0).projectOnPlane(galN).normalize(); // 은하 중심 쪽
+  const skyMat = new THREE.ShaderMaterial({
+    uniforms: { galN: { value: galN }, galC: { value: galC } },
+    vertexShader: 'varying vec3 vD; void main(){ vD=normalize(position); vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_Position=vec4(p.xy,p.w*0.99995,p.w); }',
+    fragmentShader: `uniform vec3 galN; uniform vec3 galC; varying vec3 vD;
+      ${NOISE}
+      void main(){ vec3 d=normalize(vD);
+        float b=dot(d,galN);
+        float core=pow(max(dot(d,galC),0.0),3.0);
+        float n=fbm(d*3.0,${lite ? 3 : 5});
+        float n2=fbm(d*9.0+4.0,${lite ? 2 : 4});
+        float width=0.16+0.08*n+0.12*core;
+        float band=exp(-pow(b/width,2.0));
+        float dust=smoothstep(0.05,0.45,n2+0.25*n)*exp(-pow((b+0.02*n)/0.05,2.0));
+        float glow=band*(0.55+0.45*n)*(1.0-dust*0.75)*(0.6+1.1*core);
+        vec3 col=mix(vec3(0.42,0.48,0.72),vec3(0.95,0.82,0.62),core*0.8+0.2*n);
+        col*=glow*0.16;
+        // 아주 옅은 성운 빛
+        col+=vec3(0.25,0.08,0.18)*smoothstep(0.45,0.9,fbm(d*1.6+9.0,3))*0.035;
+        col+=vec3(0.05,0.12,0.22)*smoothstep(0.5,0.95,fbm(d*1.3-5.0,3))*0.03;
+        gl_FragColor=vec4(col,1.0); }`,
+    side: THREE.BackSide,
+    depthWrite: false
+  });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(1000, 64, 32), skyMat);
+  sky.renderOrder = -10;
+  sky.frustumCulled = false;
+  group.add(sky);
+
+  // 별: 은하수 쪽에 더 많이, 밝은 별은 드물게
+  const N = lite ? 3500 : 9000;
+  const pos = new Float32Array(N * 3);
+  const col = new Float32Array(N * 3);
+  const size = new Float32Array(N);
+  const tw = new Float32Array(N);
+  const tints = ['#ffffff', '#fff1d6', '#cfe0ff', '#ffd9a8', '#b9ccff', '#ffe4c4'].map((c) => new THREE.Color(c));
+  const v = new THREE.Vector3();
+  let i = 0;
+  while (i < N) {
+    v.set(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1);
+    const l = v.length();
+    if (l > 1 || l < 0.01) continue;
+    v.divideScalar(l);
+    const b = Math.abs(v.dot(galN));
+    if (Math.random() > 0.35 + 0.65 * Math.exp(-(b * b) / 0.03)) continue; // 은하수 근처일수록 많이
+    pos[i * 3] = v.x * 900; pos[i * 3 + 1] = v.y * 900; pos[i * 3 + 2] = v.z * 900;
+    const m = Math.pow(Math.random(), 6); // 대부분 어두운 별
+    const c = tints[(Math.random() * tints.length) | 0];
+    const br = 0.35 + 0.65 * Math.random();
+    col[i * 3] = c.r * br; col[i * 3 + 1] = c.g * br; col[i * 3 + 2] = c.b * br;
+    size[i] = 1.2 + m * 5.5;
+    tw[i] = Math.random() * 6.28;
+    i++;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('size', new THREE.BufferAttribute(size, 1));
+  g.setAttribute('tw', new THREE.BufferAttribute(tw, 1));
+  const starU = { time: { value: 0 }, pr: { value: Math.min(window.devicePixelRatio || 1, 2) } };
+  const stars = new THREE.Points(g, new THREE.ShaderMaterial({
+    uniforms: starU,
+    vertexShader: `attribute float size; attribute float tw; uniform float time; uniform float pr; varying vec3 vC;
+      void main(){ vC=color*(0.85+0.15*sin(time*1.3+tw*7.0)); vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_Position=vec4(p.xy,p.w*0.99995,p.w); gl_PointSize=size*pr; }`,
+    fragmentShader: `varying vec3 vC; void main(){ vec2 q=gl_PointCoord-0.5; float d=length(q)*2.0; float a=exp(-d*d*4.0); if(a<0.02) discard; gl_FragColor=vec4(vC*a,1.0); }`,
+    vertexColors: true,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  }));
+  stars.renderOrder = -9;
+  stars.frustumCulled = false;
+  group.add(stars);
+  scene.add(group);
+  return {
+    update(dt, camera) {
+      starU.time.value += dt;
+      group.position.copy(camera.position);
+    }
+  };
+}
+
+// 혜성 꼬리 두 개: 곧고 푸른 이온 꼬리 + 넓고 하얀 먼지 꼬리. 가장자리·끝이 부드럽게 사라짐(+Z 쪽으로 뻗음)
+export function createCometTails() {
+  const group = new THREE.Group();
+  const u = { strength: { value: 0.5 }, time: { value: 0 } };
+  const make = (len, rNear, rFar, color, tilt, streaks) => {
+    const geo = new THREE.CylinderGeometry(rFar, rNear, len, 32, 16, true);
+    geo.translate(0, len / 2, 0);
+    geo.rotateX(Math.PI / 2);
+    const m = new THREE.ShaderMaterial({
+      uniforms: { ...u, color: { value: new THREE.Color(color) }, len: { value: len }, streaks: { value: streaks } },
+      vertexShader: `varying float vT; varying vec3 vN; varying vec3 vW; varying float vA;
+        uniform float len;
+        void main(){ vT=position.z/len; vA=atan(position.y,position.x); vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; vN=normalize(mat3(modelMatrix)*normal); gl_Position=projectionMatrix*viewMatrix*w; }`,
+      fragmentShader: `uniform vec3 color; uniform float strength; uniform float time; uniform float streaks;
+        varying float vT; varying vec3 vN; varying vec3 vW; varying float vA;
+        void main(){ vec3 V=normalize(cameraPosition-vW);
+          float edge=0.25+0.75*pow(abs(dot(normalize(vN),V)),1.2);
+          float fade=pow(1.0-clamp(vT,0.0,1.0),1.6)*smoothstep(0.0,0.06,vT);
+          float s=1.0-streaks+streaks*(0.6+0.4*sin(vA*9.0+vT*6.0-time*0.8))*(0.7+0.3*sin(vA*23.0-vT*11.0));
+          gl_FragColor=vec4(color*edge*fade*s*strength*1.6,1.0); }`,
+      side: THREE.DoubleSide,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.rotation.y = tilt;
+    mesh.raycast = () => {};
+    return mesh;
+  };
+  group.add(make(16, 0.12, 1.0, '#6fc8ff', 0, 0.7));     // 이온 꼬리
+  group.add(make(10, 0.25, 2.4, '#fff2d8', 0.22, 0.25)); // 먼지 꼬리
+  return {
+    group,
+    set(scale, strength, dt = 0) {
+      group.scale.set(1, 1, scale);
+      u.strength.value = strength;
+      u.time.value += dt;
+    }
+  };
 }

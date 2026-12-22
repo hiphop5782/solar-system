@@ -275,6 +275,9 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
       orbitPose(step.id, t, tmp, tmp2);
       const k = ease(Math.min(1, t / FLY_TIME));
       camera.position.lerpVectors(fromPos, tmp, k);
+      // 곧장 날아가면 태양 속을 지나가서 화면이 온통 주황이 됨: 태양에서 떨어진 거리를 유지하며 돌아가기
+      const rWant = THREE.MathUtils.lerp(fromPos.length(), tmp.length(), k) * 0.92;
+      if (k < 1 && camera.position.length() < rWant) camera.position.setLength(rWant);
       controls.target.lerpVectors(fromTarget, tmp2, k);
     } else {
       const cfg = step.cfg;

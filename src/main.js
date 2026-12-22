@@ -3,17 +3,17 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=204';
-import { CONSTELLATIONS } from './data/constellations.js?v=204';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=204';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=204';
-import { createSpaceEventsController } from './events.js?v=204';
-import { createCityDioramaController } from './city.js?v=204';
-import { createOceanController } from './ocean.js?v=204';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=204';
-import { DIVE_SITES } from './data/ocean.js?v=204';
-import { createPlanetLook, createRockGeometry } from './planet-look.js?v=204';
-import { createSpaceTour } from './space-tour.js?v=204';
+import { CELESTIAL_BODIES } from './data/planets.js?v=205';
+import { CONSTELLATIONS } from './data/constellations.js?v=205';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=205';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=205';
+import { createSpaceEventsController } from './events.js?v=205';
+import { createCityDioramaController } from './city.js?v=205';
+import { createOceanController } from './ocean.js?v=205';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=205';
+import { DIVE_SITES } from './data/ocean.js?v=205';
+import { createPlanetLook, createRockGeometry, createSky } from './planet-look.js?v=205';
+import { createSpaceTour } from './space-tour.js?v=205';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -159,7 +159,7 @@ function createStarfield() {
   const stars = new THREE.Points(geo, mat);
   scene.add(stars);
 }
-createStarfield();
+const skyLook = createSky(scene, TV_BROWSER); // 은하수 + 둥근 별 (예전 점 별 대신)
 
 // --- Helper: Radial Ring Geometry for Saturn ---
 function createRadialRingGeometry(innerR, outerR, segments = 96) {
@@ -5252,6 +5252,7 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   planetLook.update(dt);
+  skyLook.update(dt, camera);
   const now = state.realTimeMode ? new Date() : null;
   const utcHours = now
     ? now.getUTCHours() +
