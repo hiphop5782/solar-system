@@ -3,15 +3,15 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=188';
-import { CONSTELLATIONS } from './data/constellations.js?v=188';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=188';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=188';
-import { createSpaceEventsController } from './events.js?v=188';
-import { createCityDioramaController } from './city.js?v=188';
-import { createOceanController } from './ocean.js?v=188';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=188';
-import { DIVE_SITES } from './data/ocean.js?v=188';
+import { CELESTIAL_BODIES } from './data/planets.js?v=203';
+import { CONSTELLATIONS } from './data/constellations.js?v=203';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=203';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=203';
+import { createSpaceEventsController } from './events.js?v=203';
+import { createCityDioramaController } from './city.js?v=203';
+import { createOceanController } from './ocean.js?v=203';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=203';
+import { DIVE_SITES } from './data/ocean.js?v=203';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -3699,7 +3699,7 @@ function openDiveMenu() {
   state.diveMenu = true;
   globePanel?.classList.add('dive-menu');
   if (globeTitleEl) globeTitleEl.textContent = '🤿 바닷속 탐험';
-  if (globeDescEl) globeDescEl.textContent = '스쿠버 다이버가 되어 햇살 가득한 바닷속을 헤엄쳐 봐요! 지구본의 🤿 핀을 누르면 그 바다로 들어가요. 아래 목록을 누르면 그 바다를 찾아 줘요.';
+  if (globeDescEl) globeDescEl.textContent = '스쿠버 다이버가 되어 햇살 가득한 바닷속을 헤엄쳐 봐요! 지구본의 🤿 핀을 누르면 그 바다나 강으로 들어가요. 아래 목록을 누르면 그곳을 찾아 줘요.';
   renderDiveButtons(DIVE_SITES);
   setGlobePinLabelsVisible(false);
   setDivePinsVisible(true);
@@ -4498,7 +4498,7 @@ function tvEnterOcean(siteId, show) {
 }
 function tvSeaMenu() {
   return {
-    title: '🌊 어느 바다로 갈까요?',
+    title: '🌊 어느 바다·강으로 갈까요?',
     items: DIVE_SITES.map((site) => ({ label: `${site.emoji} ${site.name}`, run: () => tvEnterOcean(site.id, false) }))
   };
 }
@@ -4575,17 +4575,17 @@ function tvMainMenu() {
   } else if (inOcean) {
     if (showing) items.push({ label: '⏹️ 바다 순회 끝내기', run: () => clickById('btn-ocean-tv') });
     else items.push({ label: '📺 바다 순회 모드', sub: '친구를 모두 만나면 다음 바다로 넘어가요', run: () => tvEnterOcean(oceanController.getShareState().id, true) });
-    items.push({ label: '🌊 바다 골라서 구경', sub: '고른 바다에서 자동으로 헤엄쳐요', run: tvSeaMenu });
+    items.push({ label: '🌊 바다·강 골라서 구경', sub: '고른 곳에서 자동으로 헤엄쳐요', run: tvSeaMenu });
     if (!showing) items.push({ label: isOn('btn-ocean-auto') ? '⏸️ 자동 헤엄 멈추기' : '🏊 여기서 자동 헤엄', run: () => clickById('btn-ocean-auto') });
     const wx = document.getElementById('btn-ocean-weather');
     items.push({ label: `${wx?.textContent || '☀️'} 날씨 바꾸기`, sub: wx?.title || '', run: () => (clickById('btn-ocean-weather'), 'stay') });
     const sound = document.getElementById('btn-ocean-sound')?.getAttribute('aria-pressed') === 'true';
     items.push({ label: sound ? '🔇 소리 끄기' : '🔊 소리 켜기', run: () => (clickById('btn-ocean-sound'), 'stay') });
-    items.push({ label: '🌍 바다에서 나가기', run: () => goBackOneStep() });
+    items.push({ label: '🌍 물 밖으로 나가기', run: () => goBackOneStep() });
   } else {
     if (showing) items.push({ label: '⏹️ 바다 순회 끝내기', run: () => clickById('btn-ocean-tv') });
     else items.push({ label: '📺 바다 순회 모드', sub: '친구를 모두 만나면 다음 바다로 넘어가요', run: () => tvEnterOcean(DIVE_SITES[0].id, true) });
-    items.push({ label: '🌊 바다 골라서 구경', sub: '고른 바다에서 자동으로 헤엄쳐요', run: tvSeaMenu });
+    items.push({ label: '🌊 바다·강 골라서 구경', sub: '고른 곳에서 자동으로 헤엄쳐요', run: tvSeaMenu });
     const worldSights = TOURIST_LANDMARKS.filter((lm) => lm.id === 'seoul-tower' || lm.countryId !== 'kr');
     items.push({
       label: '🏛️ 세계·한국 3D 명소 구경',

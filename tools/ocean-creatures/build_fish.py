@@ -1120,6 +1120,32 @@ def build(species_id, sp):
         for e in eyes:  # 눈은 망치 양 끝으로
             for v in e.data.vertices:
                 v.co.x += math.copysign(sp['hammer'] * 0.92, v.co.x) - math.copysign(abs(v.co.x) * 0, v.co.x)
+    # 수염(잉어·메기): (자리 k, 높이 비율, 길이) 마다 양옆으로 한 쌍. trunk 는 코끼리고기처럼 아래로 굽은 코 하나
+    strands = []
+    for bk, bz, ln in sp.get('barbels', []):
+        hu, hl, w, cz = profile(sp, bk)
+        for s in (-1, 1):
+            p = Vector((s * w * 0.75, body_y(sp, bk), cz + (hu if bz > 0 else hl) * bz))
+            strands.append([p, p + Vector((s * ln * 0.45, ln * 0.3, -ln * 0.05)), p + Vector((s * ln * 0.8, 0, -ln * 0.18)), p + Vector((s * ln * 0.95, -ln * 0.45, -ln * 0.22)), sp['H'] * 0.05])
+    if sp.get('trunk'):
+        hu, hl, w, cz = profile(sp, 0.03)
+        ln = sp['trunk']
+        p = Vector((0, body_y(sp, 0.05), cz - hl * 0.2))
+        strands.append([p, p + Vector((0, ln * 0.45, -ln * 0.12)), p + Vector((0, ln * 0.75, -ln * 0.42)), p + Vector((0, ln * 0.82, -ln * 0.72)), sp['H'] * 0.3])
+    if strands:
+        bm_ = make_material(f'{species_id}_barbel', color=sp.get('barbelColor', sp.get('trunkColor', '#6a5426')), rough=0.45)
+        for *pts, r0 in strands:
+            for i in range(3):
+                a, b = pts[i], pts[i + 1]
+                d = b - a
+                bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=r0 * (1 - i * 0.22), radius2=r0 * (1 - (i + 1) * 0.22), depth=d.length * 1.04, location=(a + b) / 2,
+                                                rotation=Vector((0, 0, 1)).rotation_difference(d.normalized()).to_euler())
+                o = bpy.context.active_object
+                bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+                o.data.materials.append(bm_)
+                for f in o.data.polygons:
+                    f.use_smooth = True
+                extra.append(o)
     if sp.get('spines'):
         # 가시복: 몸 표면에서 바깥으로 뻗은 가시
         sm = make_material(f'{species_id}_spine', color=sp.get('spineColor', '#d8cba4'), rough=0.6)

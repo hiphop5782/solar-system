@@ -291,38 +291,123 @@ export function spongeGeo() {
   return mergeParts(parts);
 }
 
-// 해초: 가늘고 긴 잎 몇 장
-export function grassGeo() {
+// 해초: 가늘고 긴 잎이 저마다 다르게 휜 포기
+export function grassGeo(lite = false) {
   const parts = [];
-  for (let i = 0; i < 5; i++) {
-    const h = 0.45 + hashNoise(i, 1, 1) * 0.45;
-    const g = new THREE.PlaneGeometry(0.035, h, 1, 4);
-    g.translate(0, h / 2, 0);
-    parts.push(paintBy(g, (x, y) => (y > h * 0.75 ? '#ffffff' : '#c8c8c8'), { rot: [0, i * 1.3, (hashNoise(i, 2, 2) - 0.5) * 0.4], pos: [(hashNoise(i, 3, 3) - 0.5) * 0.12, 0, (hashNoise(i, 4, 4) - 0.5) * 0.12] }));
+  const n = lite ? 5 : 9;
+  for (let i = 0; i < n; i++) {
+    const h = 0.35 + hashNoise(i, 1, 1) * 0.55;
+    const g = blade(0.032, h, { bend: 0.15 + hashNoise(i, 5, 2) * 0.35, segs: lite ? 2 : 4, taper: 0.75 });
+    g.rotateY(i * 2.4);
+    g.translate((hashNoise(i, 3, 3) - 0.5) * 0.12, 0, (hashNoise(i, 4, 4) - 0.5) * 0.12);
+    parts.push(g);
   }
   return mergeParts(parts);
 }
 
-// 다시마: 높이 1로 만든 뒤 인스턴스에서 y 방향으로 늘림
-export function kelpGeo() {
-  const parts = [paint(new THREE.CylinderGeometry(0.02, 0.03, 1, 5, 12), '#8a7a2a', { pos: [0, 0.5, 0] })];
-  for (let i = 0; i < 26; i++) {
-    const y = 0.06 + i * 0.036;
-    const side = i % 2 ? 1 : -1;
-    const g = new THREE.PlaneGeometry(0.34, 0.055, 2, 1);
-    g.translate(0.17, 0, 0);
-    parts.push(
-      paintBy(g, (x) => (Math.abs(x) > 0.16 ? '#e7d27a' : '#c9b04a'), {
-        pos: [0, y, 0],
-        rot: [0, i * 2.1 + (side > 0 ? 0 : Math.PI), -0.55]
-      })
-    );
+// 우뭇가사리·돌가사리 같은 붉은 해조류: 납작한 줄기가 부채처럼 거듭 갈라짐
+export function redAlgaeGeo(lite = false) {
+  const parts = [];
+  const grow = (from, angle, turn, len, w, depth, key) => {
+    const g = blade(w, len, { segs: 2, bend: 0.12, taper: 0.7 });
+    g.rotateZ(angle);
+    g.rotateY(turn);
+    g.translate(from.x, from.y, from.z);
+    parts.push(g);
+    if (!depth) return;
+    const end = new THREE.Vector3(0, len * 0.92, len * 0.1).applyAxisAngle(new THREE.Vector3(0, 0, 1), angle).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn).add(from);
+    for (const sd of [-1, 1]) grow(end, angle + sd * (0.3 + hashNoise(key, depth, sd) * 0.35), turn + sd * 0.2, len * 0.78, w * 0.8, depth - 1, key * 2 + sd);
+  };
+  const n = lite ? 3 : 6;
+  for (let i = 0; i < n; i++) grow(new THREE.Vector3((hashNoise(i, 2, 1) - 0.5) * 0.08, 0, (hashNoise(i, 3, 1) - 0.5) * 0.08), (hashNoise(i, 4, 4) - 0.5) * 0.9, i * 1.1, 0.17, 0.035, lite ? 1 : 2, i + 3);
+  return mergeParts(parts);
+}
+
+// 붙은 높이 표시: 셰이더가 키를 늘릴 때 잎 모양은 그대로 두게 함 (stem 은 y 그대로 늘어남)
+function anchored(geo, y = null) {
+  const p = geo.attributes.position;
+  const a = new Float32Array(p.count);
+  for (let i = 0; i < p.count; i++) a[i] = y === null ? p.getY(i) : y;
+  geo.setAttribute('aAnchor', new THREE.BufferAttribute(a, 1));
+  return geo;
+}
+
+// 자이언트 켈프: 높이 1 로 만들고 인스턴스에서 물 깊이만큼 늘림.
+// 구불구불한 줄기마다 공기주머니가 달린 길고 주름진 잎이 어긋나게 나고, 꼭대기 잎은 수면에 누워 퍼짐
+export function kelpGeo(lite = false) {
+  const parts = [];
+  const stems = lite ? 1 : 2;
+  for (let s = 0; s < stems; s++) {
+    const at = (y) => [Math.sin(y * 6 + s * 2.6) * 0.22 * y + s * 0.4 * y, Math.cos(y * 4.7 + s * 1.7) * 0.22 * y - s * 0.28 * y];
+    const stem = new THREE.CylinderGeometry(0.006, 0.011, 1, lite ? 3 : 4, lite ? 10 : 18, true);
+    stem.translate(0, 0.5, 0);
+    const p = stem.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const [x, z] = at(p.getY(i));
+      p.setX(i, p.getX(i) + x);
+      p.setZ(i, p.getZ(i) + z);
+    }
+    parts.push(anchored(paint(stem, '#9c8a52')));
+    const n = lite ? 30 : 38;
+    for (let i = 0; i < n; i++) {
+      const y = 0.05 + ((i + s * 0.5) / n) * 0.93;
+      const [x, z] = at(y);
+      const turn = i * 2.4 + s;
+      const L = (0.46 + hashNoise(i, s, 4) * 0.34) * (0.7 + y * 0.5);
+      const g = blade(0.12, L, { segs: lite ? 3 : 4, bend: 0.5 + hashNoise(i, s, 7) * 0.4, ripple: 0.16, taper: 0.3, tip: '#ffffff', base: '#c9b98a' });
+      g.rotateX(0.95 + hashNoise(i, s, 9) * 0.35);
+      g.translate(0, 0, 0.045);
+      g.rotateY(turn);
+      g.translate(x, y, z);
+      parts.push(anchored(g, y));
+      if (!lite) {
+        const b = paint(roundIco(), '#e8d9a0', { scale: [0.014, 0.014, 0.034], pos: [0, 0, 0.032] });
+        b.rotateY(turn);
+        b.translate(x, y, z);
+        parts.push(anchored(b, y));
+      }
+    }
+    // 수면에 누운 잎
+    const top = lite ? 6 : 10;
+    for (let i = 0; i < top; i++) {
+      const [x, z] = at(0.985);
+      // 물살에 한쪽으로 쓸려 겹쳐 누움
+      const y = 0.985 - hashNoise(i, s, 13) * 0.02;
+      const g = blade(0.13, 0.6 + hashNoise(i, s, 11) * 0.9, { segs: 4, bend: 0.25, ripple: 0.22, taper: 0.35, base: '#d8c890' });
+      g.rotateX(1.25 + hashNoise(i, s, 12) * 0.35);
+      g.rotateY((hashNoise(i, s, 14) - 0.5) * 2.4 + s * 0.4);
+      g.translate(x, y, z);
+      parts.push(anchored(g, y));
+    }
   }
-  // 수면에 퍼지는 잎(캐노피)
-  for (let i = 0; i < 8; i++) {
-    const g = new THREE.PlaneGeometry(0.7, 0.04, 3, 1);
-    g.translate(0.35, 0, 0);
-    parts.push(paint(g, '#d9c25e', { pos: [0, 0.985, 0], rot: [0, i * 0.8, -0.08] }));
+  return mergeParts(parts);
+}
+
+// 감태: 굵은 자루 끝에서 톱니 모양으로 갈라진 두꺼운 잎이 우산처럼 늘어짐 (독도·제주 바위)
+export function eckloniaGeo(lite = false) {
+  const parts = [paint(new THREE.CylinderGeometry(0.014, 0.024, 0.36, 6, 3), '#a08a5a', { pos: [0, 0.17, 0] })];
+  for (let k = 0; k < 6; k++) parts.push(paint(new THREE.CylinderGeometry(0.005, 0.009, 0.12, 4), '#8a7a50', { pos: [Math.cos(k) * 0.035, 0.02, Math.sin(k) * 0.035], rot: [Math.sin(k) * 0.9, 0, -Math.cos(k) * 0.9] }));
+  const n = lite ? 7 : 11;
+  for (let i = 0; i < n; i++) {
+    const L = 0.4 + hashNoise(i, 2, 6) * 0.25;
+    const tilt = 0.2 + (i / n) * 0.7 + hashNoise(i, 9, 9) * 0.25;
+    const lobes = [blade(0.11, L, { segs: lite ? 3 : 7, bend: 0.9, ripple: 0.18, taper: 0.5 })];
+    // 가장자리 곁잎
+    for (let k = 0; k < (lite ? 2 : 4); k++) {
+      const t = 0.25 + k * 0.17;
+      for (const sd of [-1, 1]) {
+        const g = blade(0.035, L * 0.3, { segs: 2, bend: 0.2, taper: 0.7 });
+        g.rotateZ(-sd * 1.0);
+        g.translate(sd * 0.025, t * L, 0.9 * t * t * L);
+        lobes.push(g);
+      }
+    }
+    for (const g of lobes) {
+      g.rotateX(tilt);
+      g.rotateY(i * 2.4);
+      g.translate(0, 0.34, 0);
+      parts.push(g);
+    }
   }
   return mergeParts(parts);
 }
@@ -564,3 +649,181 @@ export function caulerpaGeo() {
 }
 
 export { anemoneGeo, urchinGeo };
+
+// ---------------------------------------------------------------- 남극·강
+// 빙산: 물 위는 눈처럼 하얗고, 물속은 파랗게 비치며 물결이 깎아 낸 골이 파임. y = 0 이 수면
+export function icebergGeo(seed = 1, lite = false) {
+  const g = new THREE.IcosahedronGeometry(1, lite ? 9 : 16);
+  const p = g.attributes.position;
+  const v = new THREE.Vector3();
+  const n3 = (x, y, z) => Math.sin(x * 1.7 + seed) * Math.cos(y * 1.3 - seed * 2) + Math.sin(z * 1.9 + x * 0.8 + seed * 3);
+  const cuts = Array.from({ length: 8 }, (_, i) => new THREE.Vector3(hashNoise(i, seed, 3) - 0.5, (hashNoise(i, 2, seed) - 0.3) * 0.8, hashNoise(seed, 4, i) - 0.5).normalize());
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    let r = 1 + n3(v.x * 1.4, v.y * 1.4, v.z * 1.4) * 0.12;
+    cuts.forEach((c, k) => {
+      const reach = 0.72 + hashNoise(k, seed, 9) * 0.2;
+      const d = v.dot(c);
+      if (d * r > reach) r = THREE.MathUtils.lerp(r, reach / d, 0.8);
+    });
+    // 위쪽 1/4 만 물 위. 물속은 부드러운 조개 자국(스캘럽)
+    const y = v.y * r;
+    const top = y > 0.45;
+    r += (top ? Math.abs(Math.sin(v.x * 9 + v.z * 7 + seed)) * 0.05 : (Math.sin(v.x * 13 + seed) * Math.sin(v.y * 15) * Math.sin(v.z * 13 - seed)) * 0.035);
+    p.setXYZ(i, v.x * r, (v.y * r - 0.45) * (top ? 0.75 : 0.9), v.z * r);
+  }
+  const white = new THREE.Color('#ffffff');
+  const blue = new THREE.Color('#b8e4f4');
+  const deep = new THREE.Color('#5fb4d6');
+  const c = new THREE.Color();
+  return paintBy(softNormals(g), (x, y, z) => {
+    if (y > -0.02) return white;
+    c.lerpColors(blue, deep, Math.min(1, -y * 0.9));
+    return c.clone().offsetHSL(0, 0, Math.sin(y * 26 + x * 3) * 0.025); // 눈이 쌓이던 층무늬
+  });
+}
+// 떠다니는 얼음판
+export function floeGeo() {
+  const n = 9;
+  const pts = Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    const r = 0.78 + hashNoise(i, 6, 2) * 0.34;
+    return new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r);
+  });
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: 0.2, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2, curveSegments: 1 });
+  g.rotateX(-Math.PI / 2);
+  g.translate(0, -0.17, 0);
+  return paintBy(g.index ? g.toNonIndexed() : g, (x, y) => (y > 0.02 ? '#ffffff' : '#c4e8f5'));
+}
+// 강자갈: 물에 닳아 동글납작
+export function pebbleGeo() {
+  const g = new THREE.IcosahedronGeometry(1, 2);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * (1 + 0.12 * Math.sin(p.getZ(i) * 2)), p.getY(i) * 0.5, p.getZ(i) * 0.82);
+  return paintBy(softNormals(g), (x, y) => (y < -0.1 ? '#9a9a9a' : '#ffffff'));
+}
+// 갈대: 긴 잎과 부드러운 이삭 (물가, 높이 약 2.4m)
+export function reedGeo(lite = false) {
+  const parts = [];
+  for (let i = 0; i < (lite ? 5 : 8); i++) {
+    const a = i * 2.4;
+    const h = 1.8 + hashNoise(i, 1, 1) * 0.8;
+    const x = Math.cos(a) * 0.12 * Math.sqrt(i);
+    const z = Math.sin(a) * 0.12 * Math.sqrt(i);
+    const lean = (hashNoise(i, 3, 3) - 0.5) * 0.25;
+    parts.push(paint(new THREE.CylinderGeometry(0.008, 0.014, h, 4, 3), '#c9c08a', { pos: [x, h / 2, z], rot: [lean * 0.5, 0, 0] }));
+    parts.push(paint(ball(6, 6), '#e6d3b0', { pos: [x, h + 0.12, z + lean * h * 0.5], scale: [0.035, 0.2, 0.035], rot: [lean, 0, 0.12] }));
+    for (let k = 0; k < 4; k++) {
+      const b = blade(0.035, 0.75, { segs: 4, bend: 0.7, taper: 0.8, tip: '#9cbf5a', base: '#6f9a3f' });
+      b.rotateX(0.3);
+      b.rotateY(a + k * 1.9);
+      b.translate(x, h * (0.25 + k * 0.17), z);
+      parts.push(b);
+    }
+  }
+  return mergeParts(parts);
+}
+// 파피루스: 세모난 줄기 끝에 실 같은 잎이 우산처럼 (높이 약 3.4m)
+export function papyrusGeo(lite = false) {
+  const parts = [];
+  for (let i = 0; i < 5; i++) {
+    const a = i * 2.4;
+    const h = 2.6 + hashNoise(i, 2, 5) * 1.1;
+    const x = Math.cos(a) * 0.16 * Math.sqrt(i);
+    const z = Math.sin(a) * 0.16 * Math.sqrt(i);
+    parts.push(paint(new THREE.CylinderGeometry(0.014, 0.026, h, 3, 1), '#6f9a45', { pos: [x, h / 2, z] }));
+    const n = lite ? 14 : 26;
+    for (let k = 0; k < n; k++) {
+      const b = blade(0.012, 0.42 + hashNoise(k, i, 1) * 0.12, { segs: 4, bend: 0.8, taper: 1, tip: '#b7cf6a', base: '#7fae4a' });
+      b.rotateX(0.25 + hashNoise(k, 4, i) * 0.55);
+      b.rotateY(k * 2.4);
+      b.translate(x, h, z);
+      parts.push(b);
+    }
+  }
+  return mergeParts(parts);
+}
+// 물에 잠긴 아마존 나무: 밑동이 판자처럼 넓게 퍼진 뿌리. y = 0 바닥, 높이 1 을 늘려 씀(가지는 따로)
+export function trunkGeo(lite = false) {
+  const g = new THREE.CylinderGeometry(1, 1, 1, lite ? 16 : 30, 26, true);
+  g.translate(0, 0.5, 0);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    const a = Math.atan2(p.getZ(i), p.getX(i));
+    const flare = Math.pow(Math.max(0, 1 - y / 0.24), 2.2);
+    const wing = Math.pow(Math.max(0, Math.cos(a * 2.5 + 0.4) ** 2), 3);
+    const r = 0.62 - y * 0.16 + flare * (0.35 + wing * 1.7) + Math.sin(a * 9 + y * 5) * 0.025 + Math.sin(y * 31 + a * 3) * 0.012;
+    p.setXYZ(i, Math.cos(a) * r + Math.sin(y * 4) * 0.12, y, Math.sin(a) * r);
+  }
+  g.computeVertexNormals();
+  return paintBy(g, (x, y) => (y < 0.3 ? '#a8a08a' : '#ffffff'));
+}
+// 나무 갓: 물 위로 고개를 내밀면 보이는 잎 덩어리
+export function canopyGeo() {
+  const parts = [];
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4;
+    const r = 0.75 * Math.sqrt(i / 9);
+    const s = 0.42 + hashNoise(i, 1, 8) * 0.2;
+    const g = new THREE.IcosahedronGeometry(1, 2);
+    const p = g.attributes.position;
+    for (let k = 0; k < p.count; k++) {
+      const q = 1 + Math.sin(p.getX(k) * 7 + i) * Math.sin(p.getY(k) * 6) * Math.sin(p.getZ(k) * 7) * 0.22;
+      p.setXYZ(k, p.getX(k) * q, p.getY(k) * q, p.getZ(k) * q);
+    }
+    parts.push(paintBy(softNormals(g), (x, y) => (y < -0.2 ? '#7a8a5a' : '#ffffff'), { pos: [Math.cos(a) * r, (1 - r) * 0.35 + hashNoise(i, 7, 1) * 0.15, Math.sin(a) * r], scale: [s, s * 0.55, s] }));
+  }
+  return mergeParts(parts);
+}
+// 빅토리아수련: 가장자리가 접시처럼 선 큰 잎. 아래쪽은 붉고 잎맥이 굵음. y = 0 수면
+export function lilyPadGeo() {
+  const g = new THREE.CircleGeometry(1, 40, 0, Math.PI * 2);
+  g.rotateX(-Math.PI / 2);
+  const rim = new THREE.CylinderGeometry(1.0, 0.985, 0.12, 40, 1, true);
+  rim.translate(0, 0.045, 0);
+  const parts = [paint(g, '#8fc25a', { pos: [0, 0.03, 0] }), paint(rim, '#b8664e')];
+  const under = new THREE.CircleGeometry(0.99, 40);
+  under.rotateX(Math.PI / 2);
+  parts.push(paint(under, '#a85a55', { pos: [0, -0.05, 0] }));
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    const rib = new THREE.BoxGeometry(0.93, 0.045, 0.022);
+    rib.translate(0.48, -0.068, 0);
+    rib.rotateY(a);
+    parts.push(paint(rib, '#d9a08a'));
+  }
+  for (const r of [0.35, 0.62, 0.84]) parts.push(paint(new THREE.TorusGeometry(r, 0.011, 4, 36).rotateX(Math.PI / 2), '#d9a08a', { pos: [0, -0.066, 0] }));
+  return mergeParts(parts);
+}
+// 가라앉은 나뭇잎
+export function leafGeo() {
+  const g = blade(0.09, 0.2, { segs: 5, bend: 0.25, taper: 0.1 });
+  g.rotateX(1.35);
+  return g;
+}
+
+// 가라앉은 나뭇가지: 구불구불하고 끝으로 갈수록 가늘어짐
+export function driftwoodGeo(lite = false) {
+  const parts = [];
+  const limb = (pts, r0, r1, seg) => {
+    const curve = new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q)));
+    const n = lite ? Math.ceil(seg * 0.6) : seg;
+    const g = new THREE.TubeGeometry(curve, n, 1, 7, false);
+    const p = g.attributes.position;
+    const c = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      const u = Math.floor(i / 8) / n;
+      curve.getPointAt(u, c);
+      const r = THREE.MathUtils.lerp(r0, r1, u) * (1 + 0.16 * Math.sin(u * 23 + (i % 8) * 1.8));
+      p.setXYZ(i, c.x + (p.getX(i) - c.x) * r, c.y + (p.getY(i) - c.y) * r, c.z + (p.getZ(i) - c.z) * r);
+    }
+    g.computeVertexNormals();
+    parts.push(paintBy(g, (x, y) => (y > 0.6 ? '#ffffff' : '#c8c0b4')));
+  };
+  limb([[0, 0, 0], [0.04, 0.22, 0.02], [-0.03, 0.5, 0.06], [0.05, 0.8, 0.02], [0.02, 1.08, -0.08]], 0.05, 0.012, 16);
+  limb([[0.02, 0.3, 0.03], [0.14, 0.42, 0.1], [0.2, 0.62, 0.2], [0.34, 0.74, 0.22]], 0.026, 0.006, 9);
+  limb([[-0.02, 0.55, 0.05], [-0.16, 0.68, 0.0], [-0.22, 0.86, -0.1], [-0.35, 0.93, -0.12]], 0.022, 0.005, 9);
+  limb([[0.04, 0.78, 0.02], [0.13, 0.9, -0.05], [0.16, 1.04, -0.04]], 0.014, 0.004, 6);
+  return mergeParts(parts);
+}
