@@ -3,15 +3,17 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=203';
-import { CONSTELLATIONS } from './data/constellations.js?v=203';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=203';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=203';
-import { createSpaceEventsController } from './events.js?v=203';
-import { createCityDioramaController } from './city.js?v=203';
-import { createOceanController } from './ocean.js?v=203';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=203';
-import { DIVE_SITES } from './data/ocean.js?v=203';
+import { CELESTIAL_BODIES } from './data/planets.js?v=204';
+import { CONSTELLATIONS } from './data/constellations.js?v=204';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=204';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=204';
+import { createSpaceEventsController } from './events.js?v=204';
+import { createCityDioramaController } from './city.js?v=204';
+import { createOceanController } from './ocean.js?v=204';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=204';
+import { DIVE_SITES } from './data/ocean.js?v=204';
+import { createPlanetLook, createRockGeometry } from './planet-look.js?v=204';
+import { createSpaceTour } from './space-tour.js?v=204';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -401,6 +403,8 @@ for (const data of CELESTIAL_BODIES) {
   });
 }
 
+const planetLook = createPlanetLook({ renderer, bodyEntries, lite: TV_BROWSER });
+
 // --- 3D Constellations (실제 적경/적위 좌표 + 지구 자전축 기울기 23.44도 반영) ---
 const CELESTIAL_SPHERE_RADIUS = 9500;
 const constellationGroup = new THREE.Group();
@@ -487,7 +491,7 @@ buildConstellations();
 // --- Asteroid Belt (between Mars and Jupiter) ---
 const ASTEROID_COUNT = 550;
 const asteroidData = [];
-const asteroidGeo = new THREE.DodecahedronGeometry(1, 0);
+const asteroidGeo = createRockGeometry();
 const asteroidMat = new THREE.MeshStandardMaterial({
   color: 0x8c8277,
   roughness: 0.95,
@@ -4447,6 +4451,30 @@ const eventsController = createSpaceEventsController({
   resetOverviewCamera
 });
 
+// 우주 순회 모드 (TV 에 틀어 두는 자동 태양계 여행)
+const spaceTour = createSpaceTour({
+  camera,
+  controls,
+  state,
+  bodyEntries,
+  eventsController,
+  resetOverviewCamera,
+  prepare() {
+    closeMobileMenu();
+    if (eventsController.isActive()) eventsController.exitEvent();
+    if (state.cityMode) exitCityDiorama(false);
+    if (state.oceanMode) exitOceanDive(false);
+    if (state.earthSkyMode) exitEarthSkyView();
+    if (state.earthGlobeMode) exitEarthGlobeMode();
+    state.selectedId = null;
+    updateSelectedUI(null);
+  }
+});
+document.getElementById('btn-space-tour')?.addEventListener('click', () => spaceTour.start());
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && spaceTour.isActive()) spaceTour.stop();
+});
+
 // Space events & sidebar drawer buttons
 const controlsBarEl = document.getElementById('controls-bar');
 const btnMobileMenu = document.getElementById('btn-mobile-menu');
@@ -4486,6 +4514,7 @@ const isOn = (id) => document.getElementById(id)?.classList.contains('active');
 // 어디에 있든 바다로: 지구본을 거쳐 그 바다에 들어가서 순회 모드(여러 바다 차례로) 또는 자동헤엄
 function tvEnterOcean(siteId, show) {
   closeMobileMenu();
+  if (spaceTour.isActive()) spaceTour.stop();
   if (!state.oceanMode) {
     if (state.cityMode) exitCityDiorama(false);
     if (!state.earthGlobeMode || state.inspectBodyId !== 'earth') enterEarthGlobeMode('earth');
@@ -4504,6 +4533,7 @@ function tvSeaMenu() {
 }
 function tvEnterCity(lm) {
   closeMobileMenu();
+  if (spaceTour.isActive()) spaceTour.stop();
   if (state.oceanMode) exitOceanDive(false);
   if (!state.earthGlobeMode || state.inspectBodyId !== 'earth') enterEarthGlobeMode('earth');
   enterCityDiorama(lm);
@@ -4583,6 +4613,8 @@ function tvMainMenu() {
     items.push({ label: sound ? '🔇 소리 끄기' : '🔊 소리 켜기', run: () => (clickById('btn-ocean-sound'), 'stay') });
     items.push({ label: '🌍 물 밖으로 나가기', run: () => goBackOneStep() });
   } else {
+    if (spaceTour.isActive()) items.push({ label: '⏹️ 우주 순회 끝내기', run: () => spaceTour.stop() });
+    else items.push({ label: '🌌 우주 순회 모드', sub: '행성들과 일식·혜성 같은 우주 이벤트를 저절로 보여줘요', run: () => spaceTour.start() });
     if (showing) items.push({ label: '⏹️ 바다 순회 끝내기', run: () => clickById('btn-ocean-tv') });
     else items.push({ label: '📺 바다 순회 모드', sub: '친구를 모두 만나면 다음 바다로 넘어가요', run: () => tvEnterOcean(DIVE_SITES[0].id, true) });
     items.push({ label: '🌊 바다·강 골라서 구경', sub: '고른 곳에서 자동으로 헤엄쳐요', run: tvSeaMenu });
@@ -4730,6 +4762,8 @@ function decompressStateStr(b64) {
 }
 
 function buildShareUrl() {
+  // 우주 순회 중이면 주소도 순회 모드 그대로 (새로고침·공유해도 다시 순회)
+  if (spaceTour.isActive()) return `${window.location.origin}${window.location.pathname}?tour=space${new URLSearchParams(location.search).get('lite') === '1' ? '&lite=1' : ''}`;
   const params = new URLSearchParams();
   if (state.scaleMode !== 'kid') params.set('sc', state.scaleMode === 'real' ? 'r' : state.scaleMode);
   if (state.realTimeMode) {
@@ -5143,6 +5177,7 @@ function applyShareParamsFromUrl() {
 }
 
 applyShareParamsFromUrl();
+if (new URLSearchParams(location.search).get('tour') === 'space') spaceTour.start();
 
 const clock = new THREE.Clock();
 const currentTargetPos = new THREE.Vector3();
@@ -5216,6 +5251,7 @@ function updateGlobePinVisibility() {
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
+  planetLook.update(dt);
   const now = state.realTimeMode ? new Date() : null;
   const utcHours = now
     ? now.getUTCHours() +
@@ -5278,6 +5314,7 @@ function animate() {
 
   updateAsteroids(dt);
   eventsController.update(dt);
+  spaceTour.update(dt);
 
   if (state.oceanMode) {
     syncPrevButtons();

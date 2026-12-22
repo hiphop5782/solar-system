@@ -341,7 +341,7 @@ export function installRemote({ mainMenu, onEdge } = {}) {
   // TV 로 열었으면 곧바로 TV 메뉴(전시 모드 주소로 열어 이미 구경 중이면 그대로)
   if (remote.on) {
     setTimeout(() => {
-      if (!tvMenuOpen() && !document.body.classList.contains('ocean-show')) openTvMenu();
+      if (!tvMenuOpen() && !document.body.classList.contains('ocean-show') && !document.body.classList.contains('space-show')) openTvMenu();
     }, 1500);
   }
 }

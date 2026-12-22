@@ -541,7 +541,13 @@ export function createSpaceEventsController({
       // 달을 지구 쪽으로 조금 더 가까이 두어 달의 겉보기 크기가 태양을 완전히 가리도록(개기일식) 설정
       if (moonEntry) {
         moonEntry.orbitGroup.position.set(-2.25, 0, 0);
-        moonEntry.mesh.scale.setScalar(0.75);
+        // 지구에서 본 태양 크기만큼 달을 키워서 해를 빈틈없이 가리게
+        const sunR = sunEntry ? sunEntry.mesh.scale.x : 8.5;
+        const sunD = Math.max(earthPos.length(), sunR * 1.5);
+        // 매 프레임 공전 위치가 다시 잡히므로 실제 달 궤도 거리로 계산
+        const moonE = moonEntry.data.eccentricity || 0;
+        const moonD = Math.max(2.25, Math.abs((Math.cos(moonEntry.angle) - moonE) * moonEntry.data.kidDistance));
+        moonEntry.mesh.scale.setScalar(Math.max(0.75, ((moonD * sunR) / Math.sqrt(sunD * sunD - sunR * sunR)) * 1.04));
         moonEntry.orbitGroup.updateMatrixWorld(true);
       }
       descEl.textContent =
@@ -1515,6 +1521,13 @@ export function createSpaceEventsController({
       countryId: activeCountry?.id || 'kr'
     }),
     update,
-    isActive: () => Boolean(activeEvent)
+    isActive: () => Boolean(activeEvent),
+    // 순회 모드 카메라가 따라갈 움직이는 것(혜성·탐사선·보이저)의 위치
+    getFocus(out) {
+      if (activeEvent === 'comet' && cometGroup.visible) return cometGroup.getWorldPosition(out);
+      if ((activeEvent === 'moon-probe' || activeEvent === 'mars-probe') && probeGroup.visible) return out.copy(probeGroup.position);
+      if (activeEvent === 'voyager-1' && voyagerGroup.visible) return out.copy(voyagerGroup.position);
+      return null;
+    }
   };
 }
