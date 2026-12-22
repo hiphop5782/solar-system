@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=228';
-import { createSeoulBackdrop } from './seoul-terrain.js?v=228';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=229';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=229';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -3428,7 +3428,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=228`,
+      `./src/assets/models/${id}.glb?v=229`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -3477,7 +3477,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           populateMountainForest(model, 3600);
           seoulTraffic = buildSeoulStreetlightsAndTraffic(model);
           updateSeoulChunkStreaming(true);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=228', (bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=229', (bGltf) => {
             if (!active || seq !== loadSeq) return;
             const bModel = bGltf.scene;
             bModel.scale.copy(model.scale);
@@ -3493,7 +3493,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             landmarkGroup.add(bModel);
             applyTimeLightingToLandmark(nightBlend);
           });
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=228', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=229', (wGltf) => {
             if (!active || seq !== loadSeq) return;
             const wModel = wGltf.scene;
             wModel.scale.copy(model.scale);
@@ -3527,7 +3527,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=228`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=229`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -3684,7 +3684,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=228`,
+        `./src/assets/models/${chunk.id}.glb?v=229`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;

@@ -2,7 +2,7 @@
 // - 테마별(전체·전통 유산·대한민국 도시·세계 9대 명소) 순회 지원 & 주소창(?tour=landmark&group=...&id=...) 상태 유지
 // - 각 명소 진입 시 GLB 로드 완료까지 부드러운 암전 전환 후, 주요 포인트들을 드론 궤도 비행하며 야경/설명 자막 연출
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=228';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=229';
 
 export const LANDMARK_TOUR_COLLECTIONS = [
   { id: 'all', label: '🌐 전체', fullLabel: '세계·한국 전체 명소' },
@@ -79,8 +79,10 @@ const NIGHT_SCENIC_IDS = new Set([
 const SEOUL_SPOTS_DEFAULT = ['summit', 'sejong', 'banpo-sevit', 'lotte-tower'];
 const SEOUL_SPOTS_TRAD = ['gyeongbokgung', 'gwanghwamun', 'sungnyemun', 'dongdaemun'];
 
-const SPOT_HOLD_SEC = 15;
-const FLY_TRANSITION_SEC = 6; // 같은 명소 안에서 다음 자리로 옮겨 가는 시간 (급하게 휙 가지 않게)
+const MIN_FLY_SEC = 10.0;
+const MAX_FLY_SEC = 18.0; // 장거리 명소 간 이동도 부담스럽지 않게 10~18초에 걸쳐 여유롭게 활공
+const SETTLE_HOLD_SEC = 10.0;
+const SINGLE_SPOT_SEC = 16.0;
 const FADE_OUT_SEC = 1.4;
 
 const cleanDesc = (s = '') =>
@@ -90,7 +92,11 @@ const cleanDesc = (s = '') =>
     .replace(/^[^—]{1,40}—\s*/, '') // 제목에 이미 있는 이름(“경주 불국사 —”)은 빼기
     .trim();
 
-const ease = (x) => 0.5 - 0.5 * Math.cos(Math.PI * x); // 천천히 출발해서 천천히 멈추기
+// 5차 smootherstep: 출발·도착 가속도 0으로 갑자기 튀지 않게
+const ease = (x) => {
+  const c = Math.max(0, Math.min(1, x));
+  return c * c * c * (c * (c * 6 - 15) + 10);
+};
 
 export function createLandmarkTour({
   camera,
@@ -155,6 +161,9 @@ export function createLandmarkTour({
   let landmarkStartedNight = false;
   let singleSpotFlipped = false;
   let lastStatusKey = '';
+  let curFlyDur = MIN_FLY_SEC;
+  let curHoldDur = MIN_FLY_SEC + SETTLE_HOLD_SEC;
+  let curFlyArc = 0;
 
   const fromPos = new THREE.Vector3();
   const fromTarget = new THREE.Vector3();
@@ -285,20 +294,29 @@ export function createLandmarkTour({
     const spot = subSpots[subIdx];
     if (!lm || !spot) return;
 
-    // Gradual sky & illumination progression timed cleanly with the camera glide between spots
-    if ((NIGHT_SCENIC_IDS.has(lm.id) || landmarkStartedNight) && subSpots.length >= 2) {
-      const targetBlend = targetBlendForSpot(subIdx, subSpots.length, landmarkStartedNight);
-      cityController.setNightBlend?.(targetBlend, snapCamera ? 0 : 6.4);
-    }
-
     if (snapCamera) {
+      curFlyDur = 0;
+      curHoldDur = subSpots.length <= 1 ? SINGLE_SPOT_SEC : 16.5;
+      curFlyArc = 0;
       cityController.teleportToSpot(spot);
       fromPos.copy(camera.position);
       fromTarget.copy(controls.target);
     } else {
       fromPos.copy(camera.position);
       fromTarget.copy(controls.target);
+      const distTgt = fromTarget.distanceTo(desiredTarget.set(spot.tx, spot.ty, spot.tz));
+      const distCam = fromPos.distanceTo(desiredPos.set(spot.ox, spot.oy, spot.oz));
+      const travelDist = Math.max(distTgt, distCam);
+      curFlyDur = THREE.MathUtils.clamp(MIN_FLY_SEC + Math.pow(travelDist / 900, 0.65) * 2.8, MIN_FLY_SEC, MAX_FLY_SEC);
+      curHoldDur = curFlyDur + SETTLE_HOLD_SEC;
+      curFlyArc = travelDist > 450 ? Math.min(480, (travelDist - 450) * 0.085) : 0;
       cityController.setActiveSpotId?.(spot.id);
+    }
+
+    // Gradual sky & illumination progression timed cleanly with the camera glide between spots
+    if ((NIGHT_SCENIC_IDS.has(lm.id) || landmarkStartedNight) && subSpots.length >= 2) {
+      const targetBlend = targetBlendForSpot(subIdx, subSpots.length, landmarkStartedNight);
+      cityController.setNightBlend?.(targetBlend, snapCamera ? 0 : Math.max(7.0, curFlyDur * 0.78));
     }
     updateStatusUi();
   }
@@ -369,12 +387,15 @@ export function createLandmarkTour({
     }
   }
 
-  function computeOrbitForSpot(spot, elapsed) {
+  function computeOrbitForSpot(spot, orbitElapsed) {
+    const t = Math.max(0, orbitElapsed);
+    const warm = Math.min(1, t / 3.5);
+    const spinT = t * 0.5 * warm + Math.max(0, t - 3.5) * 0.5;
     curTarget.set(spot.tx, spot.ty, spot.tz);
     baseOffset.set(spot.ox - spot.tx, spot.oy - spot.ty, spot.oz - spot.tz);
-    const sweep = (elapsed - FLY_TRANSITION_SEC * 0.4) * 0.035;
-    baseOffset.applyAxisAngle(THREE.Object3D.DEFAULT_UP, Math.max(-0.42, Math.min(0.42, sweep)));
-    const zoomFactor = 1.0 - Math.min(0.11, elapsed * 0.011);
+    const sweep = Math.min(0.26, spinT * 0.015);
+    baseOffset.applyAxisAngle(THREE.Object3D.DEFAULT_UP, sweep);
+    const zoomFactor = 1.0 - Math.min(0.06, spinT * 0.004);
     baseOffset.multiplyScalar(zoomFactor);
     desiredTarget.copy(curTarget);
     desiredPos.copy(curTarget).add(baseOffset);
@@ -382,7 +403,8 @@ export function createLandmarkTour({
 
   function update(dt) {
     if (!active || !playlist.length) return;
-    uiToggle.update(dt);
+    const sDt = Math.min(dt, 0.06);
+    uiToggle.update(sDt);
     if (state.oceanMode || !state.cityMode || !state.earthGlobeMode) {
       stop(true);
       return;
@@ -412,7 +434,7 @@ export function createLandmarkTour({
     }
 
     if (phase === 'fadingOut') {
-      phaseT += dt;
+      phaseT += sDt;
       if (phaseT >= FADE_OUT_SEC) {
         jumpToLandmark(lmIdx + 1);
       }
@@ -420,7 +442,7 @@ export function createLandmarkTour({
     }
 
     // phase === 'touring'
-    subT += dt;
+    subT += sDt;
     if (subSpots.length === 1 && !singleSpotFlipped && subT >= 2.6 && (NIGHT_SCENIC_IDS.has(lm.id) || landmarkStartedNight)) {
       singleSpotFlipped = true;
       cityController.setNightBlend?.(landmarkStartedNight ? 0 : 1, 7.0);
@@ -438,15 +460,22 @@ export function createLandmarkTour({
       return;
     }
 
-    const dur = subSpots.length === 1 ? 13.0 : SPOT_HOLD_SEC;
-    computeOrbitForSpot(spot, subT);
-    const k = subIdx === 0 && subT < 2.5 ? ease(Math.min(1, subT / 2.5)) : ease(Math.min(1, subT / FLY_TRANSITION_SEC));
-    camera.position.lerpVectors(fromPos, desiredPos, k);
-    controls.target.lerpVectors(fromTarget, desiredTarget, k);
+    if (curFlyDur <= 0) {
+      computeOrbitForSpot(spot, subT);
+      camera.position.copy(desiredPos);
+      controls.target.copy(desiredTarget);
+    } else {
+      const k = ease(Math.min(1, subT / curFlyDur));
+      const orbitElapsed = Math.max(0, subT - curFlyDur * 0.78);
+      computeOrbitForSpot(spot, orbitElapsed);
+      camera.position.lerpVectors(fromPos, desiredPos, k);
+      if (curFlyArc > 0 && k < 1) camera.position.y += Math.sin(Math.PI * k) * curFlyArc;
+      controls.target.lerpVectors(fromTarget, desiredTarget, k);
+    }
     controls.update();
     cityController.syncCameraVisuals?.();
 
-    if (subT >= dur) {
+    if (subT >= curHoldDur) {
       if (subIdx + 1 < subSpots.length) {
         enterSpot(subIdx + 1, false);
       } else {
