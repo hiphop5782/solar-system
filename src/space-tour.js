@@ -116,7 +116,9 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
     clearTimeout(titleEl._t);
     titleEl._t = setTimeout(() => {
       titleEl.querySelector('strong').textContent = main;
-      titleEl.querySelector('span').textContent = sub || '';
+      const subEl = titleEl.querySelector('span');
+      subEl.textContent = sub || '';
+      subEl.hidden = !sub; // 설명이 없으면 빈 줄도 안 남게
       titleEl.classList.add('show');
       titleEl._t = setTimeout(() => titleEl.classList.remove('show'), 6500);
     }, 400);
@@ -219,8 +221,8 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
     if (step.kind === 'overview') {
       state.isPlaying = true;
       state.speedMultiplier = 0.25;
-      setTitle('🌌 우리 태양계 여행', loopNo ? '한 바퀴 더 돌아볼까요?' : '태양과 8개 행성을 하나씩 만나러 가요');
-      setCard(['태양 둘레를 8개 행성이 저마다 다른 빠르기로 돌고 있어요.']);
+      setTitle('🌌 우리 태양계 여행');
+      setCard([]);
       step.dur = 16;
     } else if (step.kind === 'planet') {
       state.isPlaying = true;
@@ -244,7 +246,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
         setTitle(`${r.title}`, `${dateText(r.date)} (${whenText(r.diff)}) 실제로 일어나요`);
         setCard([r.desc, desc].filter(Boolean));
       } else {
-        setTitle(title, '우주에서 일어나는 일');
+        setTitle(title);
         setCard([cleanDesc(desc)].filter(Boolean));
         step.lastDesc = desc;
       }
