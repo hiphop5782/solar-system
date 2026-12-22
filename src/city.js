@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=219';
-import { createSeoulBackdrop } from './seoul-terrain.js?v=219';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=221';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=221';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -413,12 +413,13 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     }
   `;
 
-  function _attachWorldPosVertex(shader, swayMode = false) {
+  function _attachWorldPosVertex(shader, swayMode = false, passNormal = false) {
     shader.uniforms.uCityTime = envShaderUniforms.uCityTime;
     shader.uniforms.uCityNight = envShaderUniforms.uCityNight;
     shader.vertexShader = `
       uniform float uCityTime;
       varying vec3 vCityWorldPos;
+      ${passNormal ? 'varying vec3 vCityWorldNorm;' : ''}
     ` + shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
       vec4 _cWp0 = vec4(transformed, 1.0);
@@ -427,6 +428,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       #endif
       _cWp0 = modelMatrix * _cWp0;
       vCityWorldPos = _cWp0.xyz;
+      ${passNormal ? `
+        vec3 _wn0 = mat3(modelMatrix) * objectNormal;
+        vCityWorldNorm = length(_wn0) > 1e-4 ? normalize(_wn0) : vec3(0.0, 1.0, 0.0);
+      ` : ''}
       ${swayMode ? `
         #ifdef USE_INSTANCING
           float _swayMask = smoothstep(2.0, 7.2, position.y);
@@ -436,6 +441,57 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         #endif
       ` : ''}
     `);
+  }
+
+  function patchTerrainShader(mat, matName = '') {
+    if (!mat || mat.userData?.terrainPatched) return;
+    const isDesert = matName === 'DesertTerrainMat';
+    mat.userData = { ...(mat.userData || {}), terrainPatched: true };
+    mat.roughness = Math.max(mat.roughness || 0.9, 0.95);
+    mat.metalness = 0.0;
+    mat.customProgramCacheKey = () => (isDesert ? 'city-terrain-desert-v1' : 'city-terrain-v1');
+    mat.onBeforeCompile = (shader) => {
+      _attachWorldPosVertex(shader, false, true);
+      shader.fragmentShader = `
+        uniform float uCityNight;
+        varying vec3 vCityWorldPos;
+        varying vec3 vCityWorldNorm;
+        ${_CITY_NOISE_GLSL}
+      ` + shader.fragmentShader
+        .replace('#include <color_fragment>', `
+          #include <color_fragment>
+          vec2 _tw = vCityWorldPos.xz;
+          // Domain warp breaks any lingering mesh axis alignment completely
+          vec2 _twW = _tw + vec2(_cNoise2(_tw * 0.015), _cNoise2(_tw * 0.015 + 19.3)) * 22.0;
+          float _tMacro = _cFbm2(_twW * 0.018);
+          float _tMed = _cFbm2(_twW * 0.095);
+          float _tDist = length(vCityWorldPos - cameraPosition);
+          float _tNear = 1.0 - smoothstep(140.0, 900.0, _tDist);
+          float _tMicro = _cNoise2(_tw * 0.45) * _tNear;
+          ${isDesert ? `
+            float _dune = sin(_twW.x * 0.11 + _twW.y * 0.05 + _tMed * 4.2) * 0.5 + 0.5;
+            diffuseColor.rgb *= mix(0.88, 1.12, _tMacro * 0.45 + _dune * 0.35 + _tMicro * 0.20);
+          ` : `
+            float _isWater = smoothstep(0.03, 0.12, diffuseColor.b - diffuseColor.r);
+            float _isGreen = smoothstep(0.0, 0.06, diffuseColor.g - max(diffuseColor.r, diffuseColor.b) * 0.85) * (1.0 - _isWater);
+            vec3 _turfVar = mix(vec3(0.82, 0.86, 0.74), vec3(1.16, 1.12, 0.90), _tMacro * 0.62 + _tMed * 0.38);
+            float _earthVar = mix(0.90, 1.10, _tMacro * 0.45 + _tMed * 0.35 + _tMicro * 0.20);
+            diffuseColor.rgb *= mix(vec3(_earthVar), _turfVar * (0.94 + _tMicro * 0.12), _isGreen);
+
+            // Organic weathered stone/earth on steep slopes & embankments
+            float _slope = smoothstep(0.93, 0.52, abs(normalize(vCityWorldNorm).y)) * (1.0 - _isWater);
+            float _strata = _cNoise2(vec2(_twW.x * 0.05 + _twW.y * 0.04, vCityWorldPos.y * 0.32));
+            vec3 _rockCol = mix(vec3(0.24, 0.22, 0.19), vec3(0.35, 0.32, 0.28), _strata * 0.7 + _tMed * 0.3);
+            diffuseColor.rgb = mix(diffuseColor.rgb, _rockCol, _slope * 0.52);
+          `}
+        `)
+        .replace('#include <roughnessmap_fragment>', `
+          #include <roughnessmap_fragment>
+          float _rVar = _cNoise2(vCityWorldPos.xz * 0.22);
+          roughnessFactor = clamp(roughnessFactor + (_rVar - 0.5) * 0.10, 0.84, 0.99);
+        `);
+    };
+    mat.needsUpdate = true;
   }
 
   function patchFoliageShader(mat) {
@@ -1122,6 +1178,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const mn = m.name || '';
         if (mn === 'HanRiverWater' || mn === 'NeonPlazaWater' || /PondWater|Water$/i.test(mn)) {
           patchWaterShader(m);
+          continue;
+        }
+        if (/Terrain|PlazaLawn|SeoulPlazaLawn/i.test(mn) || /Terrain/i.test(obj.name || '')) {
+          patchTerrainShader(m, mn);
           continue;
         }
         if (/TreeCanop|Foliage|PineLeaf|OakLeaf/i.test(mn)) {
@@ -2945,7 +3005,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=219`,
+      `./src/assets/models/${id}.glb?v=221`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -2987,7 +3047,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           populateMountainForest(model, 3600);
           seoulTraffic = buildSeoulStreetlightsAndTraffic(model);
           updateSeoulChunkStreaming(true);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=219', (bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=221', (bGltf) => {
             if (!active || seq !== loadSeq) return;
             const bModel = bGltf.scene;
             bModel.scale.copy(model.scale);
@@ -3001,7 +3061,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             landmarkGroup.add(bModel);
             applyTimeLightingToLandmark(currentTimeMode);
           });
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=219', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=221', (wGltf) => {
             if (!active || seq !== loadSeq) return;
             const wModel = wGltf.scene;
             wModel.scale.copy(model.scale);
@@ -3033,7 +3093,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=219`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=221`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -3182,7 +3242,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=219`,
+        `./src/assets/models/${chunk.id}.glb?v=221`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;

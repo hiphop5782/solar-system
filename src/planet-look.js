@@ -623,3 +623,96 @@ export function createCometTails() {
     }
   };
 }
+
+
+// 명왕성 표면 (뉴호라이즌스 사진 기준): 연한 베이지 바탕 + 적도의 검붉은 띠(크툴루) + 하얀 하트(톰보 지역) + 작은 구덩이
+export function createPlutoTexture() {
+  const W = 1024;
+  const H = 512;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d');
+  let seed = 4321;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = '#cdb69a';
+  g.fillRect(0, 0, W, H);
+  // 위도별 색 (극지방은 더 밝고 노르스름, 중위도는 살구색)
+  const lat = g.createLinearGradient(0, 0, 0, H);
+  lat.addColorStop(0, 'rgba(236, 222, 196, 0.85)');
+  lat.addColorStop(0.3, 'rgba(206, 170, 132, 0.25)');
+  lat.addColorStop(0.5, 'rgba(180, 140, 110, 0.15)');
+  lat.addColorStop(0.75, 'rgba(206, 176, 140, 0.25)');
+  lat.addColorStop(1, 'rgba(120, 100, 90, 0.6)');
+  g.fillStyle = lat;
+  g.fillRect(0, 0, W, H);
+  // 얼룩덜룩한 지형
+  for (let i = 0; i < 1400; i++) {
+    const x = rnd() * W;
+    const y = rnd() * H;
+    const r = 2 + rnd() * 14;
+    const l = 45 + rnd() * 30;
+    g.fillStyle = `hsla(${24 + rnd() * 14}, ${25 + rnd() * 25}%, ${l}%, 0.18)`;
+    g.beginPath();
+    g.ellipse(x, y, r * 1.6, r, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+  // 적도의 검붉은 고래 모양 띠 (크툴루 지역) — 하트 왼쪽으로 길게
+  const belt = (x0, x1, y, h) => {
+    for (let x = x0; x < x1; x += 6) {
+      const k = (x - x0) / (x1 - x0);
+      const hh = h * Math.sin(Math.PI * Math.min(1, k * 1.3)) * (0.7 + 0.3 * rnd());
+      g.fillStyle = `rgba(${78 + rnd() * 20}, ${34 + rnd() * 10}, ${24 + rnd() * 8}, 0.55)`;
+      g.beginPath();
+      g.ellipse(x, y + Math.sin(k * 7) * 8, 10, Math.max(4, hh), 0, 0, Math.PI * 2);
+      g.fill();
+    }
+  };
+  belt(W * 0.08, W * 0.5, H * 0.56, 40);
+  belt(W * 0.72, W * 0.98, H * 0.55, 22);
+  // 하트 (톰보 지역): 왼쪽 큰 엽(스푸트니크 평원, 가장 하얗고 매끈) + 오른쪽 작은 엽
+  const hx = W * 0.6;
+  const hy = H * 0.47;
+  const lobe = (cx, cy, rx, ry, a) => {
+    const grd = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(rx, ry));
+    grd.addColorStop(0, `rgba(252, 248, 238, ${a})`);
+    grd.addColorStop(0.75, `rgba(240, 232, 214, ${a * 0.9})`);
+    grd.addColorStop(1, 'rgba(240, 232, 214, 0)');
+    g.fillStyle = grd;
+    g.beginPath();
+    g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    g.fill();
+  };
+  lobe(hx - 34, hy - 6, 62, 70, 0.95);
+  lobe(hx + 42, hy - 10, 56, 58, 0.75);
+  lobe(hx + 2, hy + 40, 40, 44, 0.85);
+  // 스푸트니크 평원의 얼음 다각형 무늬
+  g.strokeStyle = 'rgba(200, 186, 160, 0.35)';
+  g.lineWidth = 1;
+  for (let i = 0; i < 60; i++) {
+    const x = hx - 70 + rnd() * 80;
+    const y = hy - 60 + rnd() * 120;
+    g.beginPath();
+    g.arc(x, y, 6 + rnd() * 8, 0, Math.PI * 2);
+    g.stroke();
+  }
+  // 작은 구덩이
+  for (let i = 0; i < 260; i++) {
+    const x = rnd() * W;
+    const y = H * 0.1 + rnd() * H * 0.8;
+    if (Math.hypot(x - hx, y - hy) < 70) continue;
+    const r = 1.5 + rnd() * rnd() * 9;
+    g.fillStyle = 'rgba(70, 50, 40, 0.28)';
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = 'rgba(255, 246, 230, 0.2)';
+    g.beginPath();
+    g.arc(x - r * 0.3, y - r * 0.3, r * 0.6, 0, Math.PI * 2);
+    g.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}

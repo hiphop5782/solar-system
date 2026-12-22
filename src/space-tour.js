@@ -2,7 +2,7 @@
 // 태양 → 행성들을 천천히 돌아보며 이름·이야기를 보여 주고, 사이사이에 일식·혜성·탐사선 같은 우주 이벤트를 틀어 줌
 // 실제로 곧 일어나는 일식·월식·유성우가 있으면 그 이벤트를 먼저 보여 주고 날짜를 알려 줌
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=219';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=221';
 
 // 실제 천문 현상 (세계시 기준 날짜, 하루쯤 차이 날 수 있음)
 const REAL_EVENTS = [
@@ -29,19 +29,20 @@ const SHOWERS = [
 ];
 const SHOWER_NOTE = '별똥별은 혜성이 흘리고 간 먼지가 지구 공기에 부딪혀 타면서 빛나는 거예요';
 
-const PLANETS = ['sun', 'mercury', 'venus', 'earth', 'moon', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'];
 const EVENTS = ['solar-eclipse', 'comet', 'alignment', 'lunar-eclipse', 'voyager-1', 'moon-probe', 'mars-probe'];
 // 이벤트 길이(초)와 지구에서 보는 시간
 const EVENT_TIME = {
   'solar-eclipse': { dur: 34, ground: 12, playAt: 15, playSpeed: 0.05, followBody: 'earth' },
   'lunar-eclipse': { dur: 34, ground: 12, playAt: 15, playSpeed: 0.05, followBody: 'earth' },
   alignment: { dur: 26, ground: 0, playAt: 10 },
-  comet: { dur: 60, ground: 0, progress: true, speed: 0.12, follow: 24 },
+  // 혜성: 카메라를 혜성에 붙이지 않고 해와 혜성 사이를 넓게 봐서, 멀리서 다가왔다 멀리 떠나는 게 보이게
+  comet: { dur: 70, ground: 0, progress: true, speed: 0.18, follow: 20, focusMix: 0.8, followScale: 0.45 },
   'moon-probe': { dur: 70, ground: 0, progress: true, follow: 6, linger: 14 },
-  'mars-probe': { dur: 75, ground: 0, progress: true, follow: 9, linger: 14 },
-  'voyager-1': { dur: 70, ground: 0, progress: true, follow: 9, linger: 8 }
+  'mars-probe': { dur: 75, ground: 0, progress: true, follow: 4, linger: 14 },
+  'voyager-1': { dur: 70, ground: 0, progress: true, follow: 4.5, linger: 8 }
 };
 const PLANET_TIME = 28;
+const MOON_TIME = 18; // 위성은 조금 짧게
 const FLY_TIME = 9; // 카메라가 다음 곳으로 옮겨 가는 시간 (급하게 휙 가지 않게)
 const BLEND_TIME = 6; // 이벤트 장면으로 들어가거나 땅→우주로 올라갈 때 부드럽게 이어 붙이는 시간
 const DAY = 86400000;
@@ -161,18 +162,31 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
     }
   }
 
+  // 한 바퀴에 태양계 천체(해·행성·명왕성·위성)를 모두 한 번씩 소개.
+  // 해·행성 순서는 무작위, 위성은 자기 행성 바로 뒤에 이어서. 이벤트도 사이사이 아무 자리에나 무작위로.
   function buildLoop() {
-    const list = [{ kind: 'overview' }];
-    // 가까운 실제 현상이 있으면 그 이벤트부터 (오늘~10일 뒤)
+    const all = [...bodyEntries.values()].map((e) => e.data);
+    const primaries = shuffle(all.filter((d) => d.type !== 'moon'));
+    const bodies = [];
+    for (const d of primaries) {
+      bodies.push({ kind: 'planet', id: d.id });
+      for (const m of shuffle(all.filter((x) => x.type === 'moon' && x.parentId === d.id))) bodies.push({ kind: 'planet', id: m.id, moon: true });
+    }
+    // 가까운 실제 현상(오늘~10일 뒤)이 있으면 그 이벤트는 '실제 소식' 판으로 넣음 (자리는 무작위)
     const soon = upcomingSkyEvents(new Date(), 10)[0];
-    if (soon) list.push({ kind: 'event', event: soon.event, real: soon });
-    // 행성과 우주 이벤트 순서는 매 바퀴 무작위
-    const planets = shuffle(PLANETS.filter((id) => bodyEntries.get(id)));
-    const events = shuffle(EVENTS.filter((ev) => !soon || ev !== soon.event));
-    planets.forEach((id, i) => {
-      list.push({ kind: 'planet', id });
-      if (i % 2 === 1 && i < planets.length - 1 && events.length) list.push({ kind: 'event', event: events.shift() });
+    const events = shuffle(EVENTS).map((ev) => (soon && ev === soon.event ? { kind: 'event', event: ev, real: soon } : { kind: 'event', event: ev }));
+    if (soon && !EVENTS.includes(soon.event)) events.push({ kind: 'event', event: soon.event, real: soon });
+    // 천체 사이 틈(맨 앞 포함) 중에서 이벤트 개수만큼 서로 다른 자리를 무작위로 고름. 위성 줄 한가운데는 피함
+    const gaps = [];
+    for (let i = 0; i <= bodies.length; i++) if (!(bodies[i] && bodies[i].moon)) gaps.push(i);
+    const picks = new Set(shuffle(gaps).slice(0, events.length));
+    const list = [{ kind: 'overview' }];
+    bodies.forEach((b, i) => {
+      if (picks.has(i)) list.push(events.shift());
+      list.push(b);
     });
+    if (picks.has(bodies.length) && events.length) list.push(events.shift());
+    while (events.length) list.push(events.shift());
     return list;
   }
 
@@ -181,6 +195,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
   }
   const scaleV = new THREE.Vector3();
   const moonTmp = new THREE.Vector3();
+  const moonAng = new Map();
   function bodyRadius(id) {
     return bodyEntries.get(id).mesh.getWorldScale(scaleV).x;
   }
@@ -193,18 +208,46 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
     const dist = r * (id === 'sun' ? 3.6 : ringed ? 6.2 : 4.3) + 0.6;
     const sunAng = id === 'sun' ? 0 : Math.atan2(-outTarget.z, -outTarget.x);
     let ang = sunAng + 0.85 + time * 0.035;
-    if (id === 'moon') {
-      // 달은 지구 바로 옆이라, 아무 데서나 보면 지구가 달 뒤에 겹치거나 카메라가 지구 대기 안에 들어가 화면이 파랗게 덮임.
-      // 지구→달 방향에서 120°쯤 돌린 옆자리(지구 반대쪽 비스듬히)에서 보고, 두 자리 중 해 쪽에 가까운 곳을 고름
-      const earth = bodyPos('earth', moonTmp);
-      const away = Math.atan2(outTarget.z - earth.z, outTarget.x - earth.x);
+    const parentId = e.data.type === 'moon' ? e.data.parentId : null;
+    if (parentId && bodyEntries.get(parentId)) {
+      // 위성은 자기 행성 바로 옆이라, 아무 데서나 보면 행성이 위성 뒤에 겹치거나 카메라가 행성(대기) 안에 들어가 화면이 덮임.
+      // 행성→위성 방향에서 120°쯤 돌린 옆자리에서 보고, 두 자리 중 해 쪽에 가까운 곳을 고름
+      // 해 쪽 비스듬한 원래 각도에서 출발해, 행성이 위성 뒤에 겹치거나 카메라가 행성에 너무 가까운 자리만 피해 가장 가까운 각도를 고름
+      const pc = bodyPos(parentId, moonTmp);
+      const pR = bodyRadius(parentId) * (bodyEntries.get(parentId).data.hasRings ? 2.4 : 1.4);
       const want = sunAng + 0.85;
-      const diff = (a) => Math.abs(Math.atan2(Math.sin(a - want), Math.cos(a - want)));
-      const side = diff(away + 2.1) <= diff(away - 2.1) ? away + 2.1 : away - 2.1;
-      ang = side + Math.sin(time * 0.05) * 0.2;
+      const cached = moonAng.get(id);
+      const cam = new THREE.Vector3();
+      let best = [want, 0.2];
+      let bestScore = Infinity;
+      // 높이도 바꿔 봄: 위에서 내려다보면 행성이 시선에서 비켜나 해 쪽(밝은 면)에서 볼 수 있음
+      const ELS = [[0.2, 0], [0.55, 1.5], [0.9, 3], [-0.45, 2.5]];
+      for (let k = -9; k <= 9 && cached === undefined; k++) {
+        for (const [elv, elCost] of ELS) {
+          const a = want + k * 0.3;
+          cam.set(Math.cos(a) * Math.cos(elv) * dist, Math.sin(elv) * dist, Math.sin(a) * Math.cos(elv) * dist).add(outTarget);
+          const toMoon = outTarget.clone().sub(cam);
+          const toParent = pc.clone().sub(cam);
+          const dP = toParent.length();
+          const sep = toMoon.angleTo(toParent) - Math.asin(Math.min(1, pR / dP)); // 시선과 행성 가장자리 사이 각
+          let score = Math.abs(k) + elCost;
+          if (dP < pR + 0.4) score += 100;
+          if (sep < 0.45) score += 50; // 화면 가운데 근처에 행성이 겹침
+          if (score < bestScore) { bestScore = score; best = [a, elv]; }
+        }
+      }
+      if (cached === undefined) moonAng.set(id, [best[0] - sunAng, best[1]]); // 장면마다 한 번만 골라 카메라가 튀지 않게 (해 방향 기준 각)
+      ang = sunAng + moonAng.get(id)[0] + Math.sin(time * 0.05) * 0.15;
     }
-    const el = ringed ? 0.36 : 0.2;
+    const el = parentId && moonAng.has(id) ? moonAng.get(id)[1] : ringed ? 0.36 : 0.2;
     outPos.set(Math.cos(ang) * Math.cos(el) * dist, Math.sin(el) * dist, Math.sin(ang) * Math.cos(el) * dist).add(outTarget);
+    if (parentId && bodyEntries.get(parentId)) {
+      // 그래도 행성에 너무 가까우면(대기·고리 포함) 행성 바깥쪽으로 밀어냄
+      const pc = bodyPos(parentId, moonTmp);
+      const minD = bodyRadius(parentId) * (bodyEntries.get(parentId).data.hasRings ? 2.4 : 1.4) + 0.4;
+      const off = outPos.clone().sub(pc);
+      if (off.length() < minD) outPos.copy(pc).addScaledVector(off.normalize(), minD);
+    }
   }
   const ease = (x) => 0.5 - 0.5 * Math.cos(Math.PI * x); // 천천히 출발해서 천천히 멈추기
   // 지구에서 해·달 쪽을 볼 때 수성·금성이 겹쳐 검은 원처럼 보이지 않게 비켜 둠
@@ -235,8 +278,13 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
     }
     step = steps[idx];
     t = 0;
-    // 목성을 볼 땐 카메라가 소행성대 한가운데에 서서 바위가 목성을 가리므로 그동안만 소행성을 숨김
-    setAsteroidsHidden?.(step.kind === 'planet' && step.id === 'jupiter');
+    moonAng.clear();
+    // 화성·목성(과 그 위성)을 볼 땐 카메라가 소행성대 근처에 서서 큰 바위가 화면을 가리므로 그동안만 소행성을 숨김
+    const nearBelt = (id) => {
+      const d = bodyEntries.get(id)?.data;
+      return id === 'mars' || id === 'jupiter' || (d && (d.parentId === 'mars' || d.parentId === 'jupiter'));
+    };
+    setAsteroidsHidden?.(step.kind === 'planet' && nearBelt(step.id));
     fromPos.copy(camera.position);
     fromTarget.copy(controls.target);
     if (step.kind === 'overview') {
@@ -251,7 +299,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
       const d = bodyEntries.get(step.id).data;
       setTitle(`${d.emoji} ${d.name}`, d.nickname || '');
       setCard([d.desc, d.fact].filter(Boolean));
-      step.dur = PLANET_TIME;
+      step.dur = step.moon ? MOON_TIME : PLANET_TIME;
     } else {
       const cfg = EVENT_TIME[step.event];
       step.dur = cfg.dur;
@@ -339,10 +387,16 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
           if (step.lastFocus) controls.target.add(tmp2.copy(focus).sub(step.lastFocus)); // 지구가 움직인 만큼 같이 이동
           step.lastFocus = (step.lastFocus || new THREE.Vector3()).copy(focus);
         } else if (cfg.follow && eventsController.getFocus?.(focus)) {
-          tmp.setLength(THREE.MathUtils.lerp(tmp.length(), cfg.follow, 1 - Math.exp(-dt * 0.8)));
+          if (cfg.focusMix) focus.multiplyScalar(cfg.focusMix); // 해(원점) 쪽으로 당긴 지점을 봄
+          const want = cfg.follow + (cfg.followScale ? focus.length() * cfg.followScale : 0);
+          tmp.setLength(THREE.MathUtils.lerp(tmp.length(), want, 1 - Math.exp(-dt * 0.8)));
+          // 빠르게 나는 탐사선(보이저)도 화면 가운데에 붙어 있게: 움직인 만큼 먼저 같이 옮기고 남은 차이만 부드럽게
+          if (step.lastFocus && focus.distanceTo(step.lastFocus) < 20) controls.target.add(tmp2.copy(focus).sub(step.lastFocus));
+          step.lastFocus = (step.lastFocus || new THREE.Vector3()).copy(focus);
           controls.target.lerp(focus, 1 - Math.exp(-dt * 2.5));
         }
         camera.position.copy(controls.target).add(tmp);
+        if (cfg.focusMix && camera.position.length() < 18) camera.position.setLength(18); // 혜성 따라가다 태양 속으로 들어가지 않게
         if (step.blendT >= 0) {
           step.vPos.copy(camera.position);
           step.vTgt.copy(controls.target);
