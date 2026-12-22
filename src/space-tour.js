@@ -2,7 +2,7 @@
 // 태양 → 행성들을 천천히 돌아보며 이름·이야기를 보여 주고, 사이사이에 일식·혜성·탐사선 같은 우주 이벤트를 틀어 줌
 // 실제로 곧 일어나는 일식·월식·유성우가 있으면 그 이벤트를 먼저 보여 주고 날짜를 알려 줌
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=221';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=238';
 
 // 실제 천문 현상 (세계시 기준 날짜, 하루쯤 차이 날 수 있음)
 const REAL_EVENTS = [
@@ -41,10 +41,10 @@ const EVENT_TIME = {
   'mars-probe': { dur: 75, ground: 0, progress: true, follow: 4, linger: 14 },
   'voyager-1': { dur: 70, ground: 0, progress: true, follow: 4.5, linger: 8 }
 };
-const PLANET_TIME = 28;
-const MOON_TIME = 18; // 위성은 조금 짧게
-const FLY_TIME = 9; // 카메라가 다음 곳으로 옮겨 가는 시간 (급하게 휙 가지 않게)
-const BLEND_TIME = 6; // 이벤트 장면으로 들어가거나 땅→우주로 올라갈 때 부드럽게 이어 붙이는 시간
+const PLANET_TIME = 30;
+const MOON_TIME = 20; // 위성은 조금 짧게
+const FLY_TIME = 12; // 카메라가 다음 곳으로 옮겨 가는 시간 (급하게 휙 가지 않게)
+const BLEND_TIME = 8.5; // 이벤트 장면으로 들어가거나 땅→우주로 올라갈 때 부드럽게 이어 붙이는 시간
 const DAY = 86400000;
 
 function dayDiff(a, b) {
@@ -207,7 +207,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
     const ringed = e.data.hasRings;
     const dist = r * (id === 'sun' ? 3.6 : ringed ? 6.2 : 4.3) + 0.6;
     const sunAng = id === 'sun' ? 0 : Math.atan2(-outTarget.z, -outTarget.x);
-    let ang = sunAng + 0.85 + time * 0.035;
+    let ang = sunAng + 0.85 + time * 0.02;
     const parentId = e.data.type === 'moon' ? e.data.parentId : null;
     if (parentId && bodyEntries.get(parentId)) {
       // 위성은 자기 행성 바로 옆이라, 아무 데서나 보면 행성이 위성 뒤에 겹치거나 카메라가 행성(대기) 안에 들어가 화면이 덮임.
@@ -237,7 +237,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
         }
       }
       if (cached === undefined) moonAng.set(id, [best[0] - sunAng, best[1]]); // 장면마다 한 번만 골라 카메라가 튀지 않게 (해 방향 기준 각)
-      ang = sunAng + moonAng.get(id)[0] + Math.sin(time * 0.05) * 0.15;
+      ang = sunAng + moonAng.get(id)[0] + Math.sin(time * 0.03) * 0.14;
     }
     const el = parentId && moonAng.has(id) ? moonAng.get(id)[1] : ringed ? 0.36 : 0.2;
     outPos.set(Math.cos(ang) * Math.cos(el) * dist, Math.sin(el) * dist, Math.sin(ang) * Math.cos(el) * dist).add(outTarget);
@@ -249,7 +249,10 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
       if (off.length() < minD) outPos.copy(pc).addScaledVector(off.normalize(), minD);
     }
   }
-  const ease = (x) => 0.5 - 0.5 * Math.cos(Math.PI * x); // 천천히 출발해서 천천히 멈추기
+  const ease = (x) => {
+    const c = Math.max(0, Math.min(1, x));
+    return c * c * c * (c * (c * 6 - 15) + 10);
+  }; // 출발·도착 가속도 0으로 부담 없이 부드럽게 이동
   // 지구에서 해·달 쪽을 볼 때 수성·금성이 겹쳐 검은 원처럼 보이지 않게 비켜 둠
   function clearSkyForEclipse() {
     const earth = bodyPos('earth', new THREE.Vector3());
@@ -336,10 +339,11 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
 
   function update(dt) {
     if (!active || !step) return;
-    uiToggle.update(dt);
+    const sDt = Math.min(dt, 0.06);
+    uiToggle.update(sDt);
     // 다른 화면(바다·도시·지구본)으로 넘어가면 순회는 조용히 끝냄
     if (state.oceanMode || state.cityMode || state.earthGlobeMode || state.earthSkyMode) return stop(true);
-    t += dt;
+    t += sDt;
     if (step.kind === 'overview') {
       // 태양계 전체를 높이서 천천히 빙 돌기
       const a = 0.6 + t * 0.03;
@@ -381,7 +385,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
           controls.target.copy(step.vTgt);
         }
         // 이벤트 카메라 둘레를 아주 천천히 돌기 (움직이는 것은 따라가기)
-        tmp.copy(camera.position).sub(controls.target).applyAxisAngle(THREE.Object3D.DEFAULT_UP, dt * 0.03);
+        tmp.copy(camera.position).sub(controls.target).applyAxisAngle(THREE.Object3D.DEFAULT_UP, sDt * 0.018);
         if (cfg.followBody) {
           bodyPos(cfg.followBody, focus);
           if (step.lastFocus) controls.target.add(tmp2.copy(focus).sub(step.lastFocus)); // 지구가 움직인 만큼 같이 이동
@@ -389,18 +393,18 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
         } else if (cfg.follow && eventsController.getFocus?.(focus)) {
           if (cfg.focusMix) focus.multiplyScalar(cfg.focusMix); // 해(원점) 쪽으로 당긴 지점을 봄
           const want = cfg.follow + (cfg.followScale ? focus.length() * cfg.followScale : 0);
-          tmp.setLength(THREE.MathUtils.lerp(tmp.length(), want, 1 - Math.exp(-dt * 0.8)));
+          tmp.setLength(THREE.MathUtils.lerp(tmp.length(), want, 1 - Math.exp(-sDt * 0.55)));
           // 빠르게 나는 탐사선(보이저)도 화면 가운데에 붙어 있게: 움직인 만큼 먼저 같이 옮기고 남은 차이만 부드럽게
           if (step.lastFocus && focus.distanceTo(step.lastFocus) < 20) controls.target.add(tmp2.copy(focus).sub(step.lastFocus));
           step.lastFocus = (step.lastFocus || new THREE.Vector3()).copy(focus);
-          controls.target.lerp(focus, 1 - Math.exp(-dt * 2.5));
+          controls.target.lerp(focus, 1 - Math.exp(-sDt * 1.4));
         }
         camera.position.copy(controls.target).add(tmp);
         if (cfg.focusMix && camera.position.length() < 18) camera.position.setLength(18); // 혜성 따라가다 태양 속으로 들어가지 않게
         if (step.blendT >= 0) {
           step.vPos.copy(camera.position);
           step.vTgt.copy(controls.target);
-          step.blendT += dt;
+          step.blendT += sDt;
           const k = ease(Math.min(1, step.blendT / BLEND_TIME));
           camera.position.lerpVectors(fromPos, step.vPos, k);
           const rWant = THREE.MathUtils.lerp(fromPos.length(), step.vPos.length(), k) * 0.92; // 태양 속을 지나가지 않게

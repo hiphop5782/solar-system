@@ -4,12 +4,14 @@
 // 조명·안개·톤매핑은 청크와 같은 MeshStandardMaterial 을 그대로 써서 경계에서 밝기가 튀지 않게 함.
 // 청크 가장자리 450m 안쪽은 높이와 땅색을 청크 땅에 맞춰 서서히 이어 붙임(이음새 다듬기).
 import * as THREE from 'three';
+import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=238';
+import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=238';
 
 const BASE = './src/assets/terrain/';
 const VERTEX_STEP = 3; // 높이 격자 3칸(90m)마다 꼭짓점
 const MAX_RECTS = 64;
-const HIDE_DEPTH = 45; // 청크 안쪽 꼭짓점을 이만큼 내림
-const DISCARD_INSET = 14; // 청크 가장자리 바로 안쪽부터만 바탕 지형 숨김 (겹침/물 깎임 방지)
+const HIDE_DEPTH = 1.8; // 청크 안쪽 꼭짓점을 살짝만 내려 45m 절벽/강물 찢어짐 방지
+const DISCARD_INSET = 0.0; // 인접 청크 경계(x=2260, z=2100 등) 틈새 실선 제거
 const SEAM_EDGE = 150; // 청크 땅에서 가장자리 이만큼 안쪽 꼭짓점을 이음새 기준으로 씀
 const SEAM_BAND = 450; // 바탕 지형이 청크 땅에 맞춰지는 폭
 const SEAM_BUCKET = 150;
@@ -48,7 +50,7 @@ const VERT_BODY = /* glsl */ `
   for (int i = 0; i < ${MAX_RECTS}; i++) {
     if (i >= uRectCount) break;
     vec4 r = uRects[i];
-    if (transformed.x > r.x && transformed.x < r.z && transformed.z > r.y && transformed.z < r.w) { transformed.y -= uHide; break; }
+    if (transformed.x >= r.x - 1.0 && transformed.x <= r.z + 1.0 && transformed.z >= r.y - 1.0 && transformed.z <= r.w + 1.0) { transformed.y -= uHide; break; }
   }
   vLocal = transformed;
   vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
@@ -119,28 +121,17 @@ const FRAG_SURFACE = /* glsl */ `
     float dist = length(vWorldPos - cameraPosition);
     float detail = 1.0 - smoothstep(1500.0, 6000.0, dist);
 
-    // 시가지: 휘어진 큰 블록(골목) 안에 크기 다른 필지·지붕 (멀어지면 평균색으로)
+    // 시가지: 사각 격자 줄무늬 없이 자연스럽게 흩어진 도시 블록·지붕 군집 (멀어지면 부드러운 시가지 톤)
     vec2 wp = vec2(bx, by);
-    wp += (vec2(noise(wp / 310.0), noise(wp / 310.0 + 19.0)) - 0.5) * 120.0;
-    vec2 sb = wp / 150.0;
-    vec2 sbf = fract(sb);
-    float sbId = hash(floor(sb));
-    float avenue = 1.0 - step(0.05, sbf.x) * step(0.05, sbf.y);
-    float lotSize = mix(14.0, 34.0, sbId);
-    vec2 lot = wp / lotSize + vec2(hash(floor(sb) + 3.0), 0.0);
-    vec2 lf = fract(lot);
-    float lotId = hash(floor(lot) + floor(sb) * 7.0);
-    float alley = 1.0 - step(0.1, lf.x) * step(0.1, lf.y);
-    vec3 roof = mix(vec3(0.36, 0.36, 0.37), vec3(0.50, 0.49, 0.46), lotId);
-    roof = mix(roof, vec3(0.62, 0.61, 0.58), step(0.9, lotId));            // 흰 아파트 지붕
-    roof = mix(roof, vec3(0.36, 0.44, 0.42), step(0.93, lotId));            // 초록 방수 옥상
-    roof = mix(roof, vec3(0.50, 0.36, 0.30), step(0.97, lotId) * step(sbId, 0.5)); // 붉은 기와
-    // 해 반대편이 어두운 듯 건물 그늘
-    float shade = smoothstep(0.55, 0.95, lf.x) * 0.22 + smoothstep(0.55, 0.95, 1.0 - lf.y) * 0.15;
-    vec3 urban = roof * (1.0 - shade);
-    urban = mix(urban, vec3(0.24, 0.25, 0.27), alley * 0.8);
-    urban = mix(urban, vec3(0.21, 0.22, 0.24), avenue);
-    urban = mix(vec3(0.36, 0.36, 0.36), urban, detail);
+    vec2 wpA = vec2(wp.x * 0.86 - wp.y * 0.51, wp.x * 0.51 + wp.y * 0.86);
+    vec2 wpB = vec2(wp.x * 0.62 + wp.y * 0.78, -wp.x * 0.78 + wp.y * 0.62);
+    float u1 = noise(wpA / 115.0 + 11.4);
+    float u2 = noise(wpB / 48.0 + 37.9);
+    float u3 = noise(wp / 19.0 + 5.2);
+    vec3 urban = mix(vec3(0.18, 0.19, 0.21), vec3(0.32, 0.32, 0.33), smoothstep(0.32, 0.74, u2 * 0.62 + u3 * 0.38));
+    urban = mix(urban, vec3(0.41, 0.40, 0.38), smoothstep(0.76, 0.94, u1 * 0.5 + u3 * 0.5) * 0.45);
+    urban = mix(urban, vec3(0.15, 0.16, 0.18), smoothstep(0.80, 0.96, u2) * 0.30);
+    urban = mix(vec3(0.25, 0.25, 0.27), urban, detail);
 
     // 산림: 다층 수관(소나무·활엽수 혼합) 범프 + 햇빛 방향 은은한 수관 음영
     float fc1 = noise(vec2(bx, by) / 13.0);
@@ -173,7 +164,7 @@ const FRAG_SURFACE = /* glsl */ `
     rockCol = mix(rockCol, vec3(0.76, 0.74, 0.70), ridgeAmt * 0.42);
     float cliffShade = smoothstep(0.38, 0.60, slope) * smoothstep(170.0, 310.0, asl);
     rockCol *= (1.0 - cliffShade * 0.36);
-    vec3 roadCol = vec3(0.25, 0.26, 0.29);
+    vec3 roadCol = vec3(0.16, 0.17, 0.19);
 
     vec3 col = urban;
     col = mix(col, parkCol, park);
@@ -204,18 +195,18 @@ const FRAG_SURFACE = /* glsl */ `
     col = mix(col, pow(vec3(0.28, 0.30, 0.25), vec3(2.2)), bankZone * 0.55);
     float mainRiver = smoothstep(0.50, 0.78, cover.g);
     float wFlowStreak = noise(vec2(bx * 0.018 - uTime * 0.14, by * 0.032 + uTime * 0.04));
-    vec3 wDayCol = mix(vec3(0.055, 0.245, 0.320), vec3(0.032, 0.195, 0.415), mainRiver);
+    vec3 wDayCol = mix(vec3(0.045, 0.24, 0.30), vec3(0.018, 0.105, 0.245), mainRiver);
     wDayCol += vec3(0.018, 0.042, 0.048) * smoothstep(0.55, 0.85, wFlowStreak) * (1.0 - uNight);
     col = mix(col, wDayCol, water);
-    sGlow = vec3(0.0022, 0.022, 0.052) * 0.48 * uNight * water
-          + vec3(0.002, 0.008, 0.018) * (1.0 - uNight) * water;
+    sGlow = vec3(0.0);
 
-    // 밤: 은은한 시가지 창 불빛 점점이, 큰길은 눈부시지 않은 따뜻한 가로등 나트륨 톤
-    if (uNight > 0.5) {
+    // 밤: 은은한 시가지 창 불빛 점점이, 큰길은 눈부시지 않은 따뜻한 가로등 나트륨 톤 (연속 uNight 보간)
+    float nightLightsT = smoothstep(0.30, 0.88, uNight);
+    if (nightLightsT > 0.002) {
       float urbanAmt = (1.0 - forest) * (1.0 - water) * (1.0 - park * 0.8) * (1.0 - seam.a);
       float lights = step(0.87, hash(floor(vec2(bx, by) / 14.0))) * (0.55 + 0.45 * hash(floor(vec2(bx, by) / 14.0) + 7.0));
       lights = mix(0.10, lights, detail);
-      sGlow += vec3(0.76, 0.52, 0.26) * lights * urbanAmt * 0.12 + vec3(0.74, 0.46, 0.20) * road * (1.0 - seam.a) * 0.055;
+      sGlow += (vec3(0.76, 0.52, 0.26) * lights * urbanAmt * 0.12 + vec3(0.74, 0.46, 0.20) * road * (1.0 - seam.a) * 0.055) * nightLightsT;
     }
 
     sAlbedo = col;
@@ -240,6 +231,7 @@ export function createSeoulBackdrop() {
   const group = new THREE.Group();
   group.name = 'SeoulBackdropTerrain';
   group.visible = false;
+  const lotteTowers = new Map(); // 청크 id → 덧씌운 롯데타워 (밤낮·항공등 갱신용)
   const rects = new Map(); // id -> [minX, minZ, maxX, maxZ]
   const seamSamples = new Map(); // id -> Float32Array [x, z, dy, r, g, b, hasColor] * n
   const pendingModels = new Map(); // 지형 자료보다 먼저 올라온 청크
@@ -270,9 +262,11 @@ export function createSeoulBackdrop() {
     polygonOffsetUnits: 4
   });
   material.onBeforeCompile = (shader) => patchShader(shader, uniforms);
-  material.customProgramCacheKey = () => 'seoul-backdrop-v5';
+  material.customProgramCacheKey = () => 'seoul-backdrop-v9';
 
   let mesh = null;
+  let proxyBldgs = null;
+  let proxyMat = null;
   let meta = null;
   let loading = null;
   let dem = null; // Float32Array 해발(m), nx*ny
@@ -388,6 +382,114 @@ export function createSeoulBackdrop() {
     mesh.frustumCulled = false;
     mesh.renderOrder = -1;
     group.add(mesh);
+
+    // 바탕 시가지 3D 원경 빌딩 (서울 전역 북~남 고르게 채우고, 로드된 청크 안쪽만 숨김)
+    {
+      const stepM = 155;
+      const items = [];
+      for (let by = meta.yMin + 900; by < meta.yMax - 900; by += stepM) {
+        for (let bx = meta.xMin + 900; bx < meta.xMax - 900; bx += stepM) {
+          const jx = bx + (Math.sin(bx * 0.13 + by * 0.29) * 0.5) * stepM * 0.72;
+          const jy = by + (Math.cos(bx * 0.21 - by * 0.17) * 0.5) * stepM * 0.72;
+          const ci = Math.min(cw - 1, Math.max(0, Math.round((jx - meta.xMin) / meta.coverCell)));
+          const cj = Math.min(ch - 1, Math.max(0, Math.round((meta.yMax - jy) / meta.coverCell)));
+          const idxC = (cj * cw + ci) * 4;
+          const cr = cPx[idxC], cg = cPx[idxC + 1], cb = cPx[idxC + 2];
+          // 물(G), 숲/공원(R), 큰도로(B) 제외 순수 시가지
+          if (cr > 85 || cg > 85 || cb > 95) continue;
+          const hAsl = demAt(jx, jy);
+          if (hAsl < 6.0 || hAsl > 115.0) continue;
+          const seed = Math.abs(Math.sin(jx * 0.037 + jy * 0.071) * 43758.5453) % 1;
+          if (seed > 0.74) continue;
+          const distCenter = Math.hypot(jx, jy);
+          const edgeFade = Math.max(0.0, Math.min(1.0, (17500 - distCenter) / 5500));
+          if (edgeFade <= 0.05) continue;
+          const h1 = Math.abs(Math.sin(jx * 0.091 - jy * 0.053) * 19381.1) % 1;
+          const h2 = Math.abs(Math.cos(jx * 0.067 + jy * 0.083) * 29173.7) % 1;
+          const bw = 20 + h1 * 28;
+          const bd = 18 + h2 * 26;
+          const bh = (10 + Math.pow(seed / 0.74, 2.2) * 52) * edgeFade;
+          const py = hAsl - meta.baseElev - 1.5;
+          items.push({ x: jx, y: py, z: -jy, bw, bd, bh, yaw: h1 * Math.PI, tone: h2 });
+          if (items.length >= 22000) break;
+        }
+        if (items.length >= 22000) break;
+      }
+      if (items.length > 0) {
+        const bGeo = new THREE.BoxGeometry(1, 1, 1);
+        bGeo.translate(0, 0.5, 0);
+        proxyMat = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.88,
+          metalness: 0.12
+        });
+        proxyMat.customProgramCacheKey = () => 'seoul-proxy-bldgs-v3';
+        proxyMat.onBeforeCompile = (shader) => {
+          shader.uniforms.uRects = uniforms.uRects;
+          shader.uniforms.uRectCount = uniforms.uRectCount;
+          shader.uniforms.uNight = uniforms.uNight;
+          shader.vertexShader = `
+            uniform vec4 uRects[${MAX_RECTS}];
+            uniform int uRectCount;
+            varying float vProxyH;
+          ` + shader.vertexShader.replace('#include <begin_vertex>', `
+            #include <begin_vertex>
+            vProxyH = transformed.y;
+            vec3 _ic = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+            bool _hideP = false;
+            for (int i = 0; i < ${MAX_RECTS}; i++) {
+              if (i >= uRectCount) break;
+              vec4 r = uRects[i];
+              if (_ic.x > r.x - 32.0 && _ic.x < r.z + 32.0 && _ic.z > r.y - 32.0 && _ic.z < r.w + 32.0) {
+                _hideP = true;
+                break;
+              }
+            }
+            if (_hideP) {
+              transformed = vec3(0.0);
+            }
+          `);
+          shader.fragmentShader = `
+            uniform float uNight;
+            varying float vProxyH;
+          ` + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+            #include <emissivemap_fragment>
+            float _pNightT = smoothstep(0.30, 0.88, uNight);
+            if (_pNightT > 0.002) {
+              float _winGlow = smoothstep(0.15, 0.85, vProxyH) * 0.22 * _pNightT;
+              totalEmissiveRadiance += vec3(0.75, 0.62, 0.36) * _winGlow;
+            }
+          `);
+        };
+        proxyBldgs = new THREE.InstancedMesh(bGeo, proxyMat, items.length);
+        proxyBldgs.name = 'SeoulBackdropProxyBuildings';
+        proxyBldgs.frustumCulled = false;
+        proxyBldgs.castShadow = false;
+        proxyBldgs.receiveShadow = true;
+        const dummy = new THREE.Object3D();
+        const col = new THREE.Color();
+        for (let i = 0; i < items.length; i++) {
+          const it = items[i];
+          dummy.position.set(it.x, it.y, it.z);
+          dummy.rotation.set(0, it.yaw, 0);
+          dummy.scale.set(it.bw, it.bh, it.bd);
+          dummy.updateMatrix();
+          proxyBldgs.setMatrixAt(i, dummy.matrix);
+          // SetRGB sets linear color in r160: keep realistic architectural charcoal/slate (0.065..0.19) instead of bright white
+          const shade = 0.065 + it.tone * 0.125;
+          const warm = (it.yaw % 1.0) > 0.55;
+          col.setRGB(
+            shade * (warm ? 1.08 : 0.92),
+            shade * (warm ? 1.00 : 0.96),
+            shade * (warm ? 0.90 : 1.08)
+          );
+          proxyBldgs.setColorAt(i, col);
+        }
+        proxyBldgs.instanceMatrix.needsUpdate = true;
+        if (proxyBldgs.instanceColor) proxyBldgs.instanceColor.needsUpdate = true;
+        group.add(proxyBldgs);
+      }
+    }
 
     for (const [id, model] of pendingModels) collectSeam(id, model);
     pendingModels.clear();
@@ -548,6 +650,19 @@ export function createSeoulBackdrop() {
     },
     // 청크의 지형(이름에 Terrain) 직사각형을 받아 그 자리는 숨기고, 가장자리는 이어 붙임
     addChunk(id, model) {
+      // N서울타워(본 모델)·광화문 동상 덧씌우기
+      applyLandmarkOverlay(id, model);
+      // 잠실 청크: 옛 롯데타워만 감추고 실제 모습의 새 탑을 덧씌움 (GLB 파일은 그대로)
+      if (id === 'city-jamsil-lotte') {
+        if (!model.userData.lotteOverlay) {
+          hideOldLotteTower(model);
+          const tower = buildLotteTower();
+          model.add(tower.root);
+          model.userData.lotteOverlay = tower;
+        }
+        model.userData.lotteOverlay.setNight(uniforms.uNight.value);
+        lotteTowers.set(id, model.userData.lotteOverlay);
+      }
       model.updateMatrixWorld(true);
       const modelInv = model.matrixWorld.clone().invert();
       let found = false;
@@ -574,6 +689,7 @@ export function createSeoulBackdrop() {
       }
     },
     removeChunk(id) {
+      lotteTowers.delete(id);
       pendingModels.delete(id);
       seamSamples.delete(id);
       if (rects.delete(id)) {
@@ -581,12 +697,17 @@ export function createSeoulBackdrop() {
         scheduleSeam();
       }
     },
-    setTime(mode) {
-      const night = mode === 'night';
-      uniforms.uNight.value = night ? 1 : 0;
+    setTime(modeOrBlend) {
+      const val = typeof modeOrBlend === 'number'
+        ? Math.min(1, Math.max(0, modeOrBlend))
+        : (modeOrBlend === 'night' ? 1 : 0);
+      uniforms.uNight.value = val;
+      for (const t of lotteTowers.values()) t.setNight(val);
+      setLandmarkOverlayNight(val);
     },
     tick(dt) {
       uniforms.uTime.value += dt;
+      for (const t of lotteTowers.values()) t.tick(dt);
     },
     isReady: () => !!mesh
   };
