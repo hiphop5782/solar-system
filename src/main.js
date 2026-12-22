@@ -3,18 +3,18 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=237';
-import { CONSTELLATIONS } from './data/constellations.js?v=237';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=237';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=237';
-import { createSpaceEventsController } from './events.js?v=237';
-import { createCityDioramaController } from './city.js?v=237';
-import { createOceanController } from './ocean.js?v=237';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=237';
-import { DIVE_SITES } from './data/ocean.js?v=237';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=237';
-import { createSpaceTour } from './space-tour.js?v=237';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=237';
+import { CELESTIAL_BODIES } from './data/planets.js?v=238';
+import { CONSTELLATIONS } from './data/constellations.js?v=238';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=238';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=238';
+import { createSpaceEventsController } from './events.js?v=238';
+import { createCityDioramaController } from './city.js?v=238';
+import { createOceanController } from './ocean.js?v=238';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=238';
+import { DIVE_SITES } from './data/ocean.js?v=238';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=238';
+import { createSpaceTour } from './space-tour.js?v=238';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=238';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -3571,7 +3571,7 @@ function renderCityTimeButtons(landmark) {
       sBtn.textContent = spot.label;
       sBtn.addEventListener('click', () => {
         sBtn.blur();
-        cityController.teleportToSpot(spot);
+        (cityController.glideToSpot || cityController.teleportToSpot)(spot);
         renderCityTimeButtons(landmark);
         syncShareUrlNow();
       });
@@ -4655,7 +4655,7 @@ function tvMainMenu() {
           items: spots.map((sp) => ({
             label: sp.label,
             run: () => {
-              cityController.teleportToSpot(sp);
+              (cityController.glideToSpot || cityController.teleportToSpot)(sp);
               renderCityTimeButtons(activeLm);
               syncShareUrlNow();
             }
