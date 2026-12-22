@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=208';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, dressSkin, loadCreatureModels, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=208';
-import * as DECOR from './ocean-decor.js?v=208';
-import { createOceanAudio } from './ocean-audio.js?v=208';
-import { LITE } from './ocean-textures.js?v=208';
-import { createBehavior } from './ocean-behavior.js?v=208';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=208';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=208';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=208';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=210';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, dressSkin, loadCreatureModels, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=210';
+import * as DECOR from './ocean-decor.js?v=210';
+import { createOceanAudio } from './ocean-audio.js?v=210';
+import { LITE } from './ocean-textures.js?v=210';
+import { createBehavior } from './ocean-behavior.js?v=210';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=210';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=210';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=210';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -1970,7 +1970,16 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       watch.left = -1;
     }
   }
-  const nextSite = () => DIVE_SITES[(DIVE_SITES.indexOf(site) + 1) % DIVE_SITES.length];
+  // 다음 바다는 무작위: 한 바퀴 안에서는 같은 곳이 다시 안 나오게 섞은 주머니에서 꺼냄
+  let siteBag = [];
+  let plannedNext = null;
+  const nextSite = () => {
+    if (plannedNext && plannedNext !== site) return plannedNext;
+    if (!siteBag.length) siteBag = DIVE_SITES.filter((s) => s !== site).sort(() => Math.random() - 0.5);
+    siteBag = siteBag.filter((s) => s !== site);
+    plannedNext = siteBag.shift() || DIVE_SITES[(DIVE_SITES.indexOf(site) + 1) % DIVE_SITES.length];
+    return plannedNext;
+  };
   function showSiteTitle() {
     el.showTitle.innerHTML = `<strong>${site.emoji} ${esc(site.name)}</strong><span>${esc(site.shortName)} · ${WEATHER[weather].icon} ${WEATHER[weather].label}</span>`;
     el.showTitle.classList.add('show');
@@ -2046,6 +2055,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     if (!next) return false;
     if (active) exit();
     site = next;
+    plannedNext = null;
     if (remote.on) armBackGuard();
     active = true;
     time = 0;

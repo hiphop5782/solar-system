@@ -129,13 +129,12 @@ def ray_z(ter_obj, x, y, fallback=10.0):
     return float(loc.z) if hit else fallback
 
 
-def add_pine(bm, uv_layer, cx, cy, z0, height=7.2, lean=0.0):
-    dx, dy = math.cos(lean) * (height * 0.14), math.sin(lean) * (height * 0.14)
-    p0, p1, p2 = (cx, cy, z0 - 0.4), (cx + dx * 0.6, cy + dy * 0.6, z0 + height * 0.45), (cx + dx, cy + dy, z0 + height * 0.85)
-    ktl.add_strut(bm, uv_layer, p0, p1, radius=0.22, mat_idx=ktl.MAT_RED_PINE, sides=6)
-    ktl.add_strut(bm, uv_layer, p1, p2, radius=0.16, mat_idx=ktl.MAT_RED_PINE, sides=6)
-    for f, r, h in ((0.65, 2.2, 0.9), (0.82, 1.8, 0.8), (0.96, 1.25, 0.65)):
-        ktl.add_tapered_cylinder(bm, uv_layer, cx + dx * f, cy + dy * f, z0 + height * f - 0.3, z0 + height * f + h, r * 0.85, r, r * 0.4, 8, 11)
+def add_pine(bm, uv_layer, cx, cy, z0, height=7.2, lean=0.0, seed=0.0):
+    ktl.add_natural_pine_tree(
+        bm, uv_layer, cx, cy, z0,
+        ktl.MAT_RED_PINE, 11, 14,
+        height=height, lean_ang=lean, seed=seed,
+    )
 
 
 def add_hwangpo_sailboat(bm, uv_layer, cx, cy, z_w, rot_z=0.35):
@@ -163,6 +162,8 @@ def build_buyeo_heritage_complex(ter_obj):
     # 1. SOUTH HERITAGE ZONE: 궁남지 연못 · 포룡정 · 버드나무 목교 · 연꽃 정원
     # =========================================================================
     gx, gy = 105.0, -1095.0
+    if len(mats) == 14:
+        mats.append(st2.make_mat("BuyeoPineFoliageMid", (0.17, 0.41, 0.19), 0.0, 0.84))
     zg = ray_z(ter_obj, gx, gy, 2.8)
     # Octagonal dressed granite stone lake rim + shimmering pond water surface inside park basin
     ktl.add_tapered_cylinder(bm, uv, gx, gy, zg - 1.8, zg + 0.58, 76.0, 76.0, 75.0, 24, ktl.MAT_BOULDER_STONE)
@@ -188,12 +189,12 @@ def build_buyeo_heritage_complex(ter_obj):
         ktl.add_tapered_cylinder(bm, uv, lx, ly, zg + 0.45, zg + 0.55, 2.4, 2.6, 2.4, 8, 11)
         if k % 2 == 0:
             ktl.add_tapered_cylinder(bm, uv, lx + 0.6, ly - 0.4, zg + 0.55, zg + 1.05, 0.35, 0.65, 0.25, 6, 12)
-    for k in range(18):
-        a = k * (2.0 * math.pi / 18.0)
-        px = gx + math.cos(a) * 84.0
-        py = gy + math.sin(a) * 84.0
+    for k in range(24):
+        a = k * (2.0 * math.pi / 24.0)
+        px = gx + math.cos(a) * (83.0 + (k % 3) * 4.5)
+        py = gy + math.sin(a) * (83.0 + (k % 2) * 4.5)
         pz = ray_z(ter_obj, px, py, zg)
-        add_pine(bm, uv, px, py, pz, height=6.5 + (k % 3) * 1.1, lean=a)
+        add_pine(bm, uv, px, py, pz, height=6.5 + (k % 3) * 1.1, lean=a, seed=k * 1.29)
 
     # =========================================================================
     # 2. CENTRAL HERITAGE ZONE: 부여 정림사지 오층석탑 (국보 제9호) & 강당지 · 담장
@@ -213,7 +214,7 @@ def build_buyeo_heritage_complex(ter_obj):
     ktl.add_jeongnimsa_pagoda(bm, uv, jx, jy, zj + 0.16, scale=1.18, rot_z=0.0)
     ktl.add_korean_hall(bm, uv, 202.2, 42.0, zj + 0.16, width=18.5, depth=12.5, wall_h=4.2, roof_h=4.8, rot_z=0.0, nx_bays=5, ny_bays=3, stylobate_h=1.1)
     for k_p, (px_j, py_j) in enumerate(((172, -32), (236, -32), (172, 18), (236, 18), (154, -20), (154, 24), (254, 24))):
-        add_pine(bm, uv, px_j, py_j, ray_z(ter_obj, px_j, py_j, zj), height=6.8 + (k_p % 3) * 0.9, lean=k_p * 0.8)
+        add_pine(bm, uv, px_j, py_j, ray_z(ter_obj, px_j, py_j, zj), height=6.8 + (k_p % 3) * 0.9, lean=k_p * 0.8, seed=k_p * 1.41)
     # Dangganjiju flagpoles at South Gate approach + Flanking Hanok Exhibition Pavilions (`정림사지 박물관`)
     for side in (-1.0, 1.0):
         ktl.add_oriented_prism(bm, uv, jx + side * 2.4, jy - 34.0, zj, zj + 4.4, 0.35, 0.35, 0.0, ktl.MAT_PAGODA_GRANITE)
@@ -239,15 +240,15 @@ def build_buyeo_heritage_complex(ter_obj):
         ktl.add_oriented_prism(bm, uv, bx_s, by_s, WATER_Z + 2.4, WATER_Z + 8.4, 0.10, 3.1, ba_s + 0.22, ktl.MAT_CHOGA_ROOF, uv_scale=0.25)
 
     # Pine grove wrapping Busosanseong hilltop & Goransa cliff trail
-    for k in range(22):
-        a = k * 0.65
-        px = 135.0 + math.cos(a) * (45.0 + (k % 4) * 28.0)
-        py = 1365.0 + math.sin(a) * (35.0 + (k % 3) * 22.0)
+    for k in range(38):
+        a = k * 0.54
+        px = 135.0 + math.cos(a) * (42.0 + (k % 5) * 26.0)
+        py = 1365.0 + math.sin(a) * (32.0 + (k % 4) * 20.0)
         if py > 1425.0:
             py -= 65.0
         pz = ray_z(ter_obj, px, py, 22.0)
         if pz > WATER_Z + 2.0:
-            add_pine(bm, uv, px, py, pz, height=7.2 + (k % 3) * 1.1, lean=a)
+            add_pine(bm, uv, px, py, pz, height=7.2 + (k % 3) * 1.1, lean=a, seed=30.0 + k * 1.13)
 
     bm.normal_update()
     mesh = bpy.data.meshes.new("BuyeoHeritageMesh")

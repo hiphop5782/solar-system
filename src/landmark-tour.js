@@ -291,12 +291,29 @@ export function createLandmarkTour({
 
   function jumpToLandmark(nextIdx) {
     if (!active || !playlist.length) return;
+    if (nextIdx >= playlist.length && playlist.length > 2) {
+      // 한 바퀴 다 돌면 다시 섞기 (방금 본 곳이 바로 또 나오지 않게)
+      const last = playlist[lmIdx];
+      playlist = shuffledPlaylist(group);
+      if (playlist[0] === last) playlist.push(playlist.shift());
+      nextIdx = 0;
+    }
     lmIdx = ((nextIdx % playlist.length) + playlist.length) % playlist.length;
     loadCurrentLandmark();
   }
 
+  // 명소 순서는 매번 무작위
+  function shuffledPlaylist(groupId) {
+    const a = buildPlaylist(groupId).slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
   function setGroup(newGroup, keepCurrentIfPossible = false) {
-    const nextList = buildPlaylist(newGroup);
+    const nextList = shuffledPlaylist(newGroup);
     if (!nextList.length) return;
     const curId = playlist[lmIdx]?.id;
     group = LANDMARK_TOUR_COLLECTIONS.some((c) => c.id === newGroup) ? newGroup : 'all';
@@ -392,7 +409,7 @@ export function createLandmarkTour({
   function start(initialGroup = 'all', startId = null) {
     const validGroup = LANDMARK_TOUR_COLLECTIONS.some((c) => c.id === initialGroup) ? initialGroup : 'all';
     group = validGroup;
-    playlist = buildPlaylist(group);
+    playlist = shuffledPlaylist(group);
     if (!playlist.length) return;
 
     if (!active) {

@@ -994,3 +994,105 @@ def paint_terrain_biomes(ter_obj, pick_rgb_fn):
             for li in poly.loop_indices:
                 cols[li].color = rgba
     mesh.update()
+
+
+def _add_organic_foliage_cloud(bm, uv_layer, cx, cy, cz, rx, ry, rz, mat_idx=0, seed=0.0, u_segs=8, v_segs=5):
+    """Creates a ruffled organic foliage canopy cluster (flat-bottomed windswept pine/leaf puff) in O(1)."""
+    rings = []
+    # Bottom apex
+    z_bot = cz - rz * 0.55
+    v_bot = bm.verts.new((cx, cy, z_bot))
+    for iv in range(1, v_segs):
+        phi = -math.pi * 0.5 + math.pi * (iv / v_segs)
+        cp, sp = math.cos(phi), math.sin(phi)
+        # Squashed underside for natural Korean umbrella pine / zelkova silhouette
+        z_mod = sp * rz * (0.58 if sp < 0.0 else 1.0)
+        ring = []
+        for iu in range(u_segs):
+            th = 2.0 * math.pi * iu / u_segs + seed * 0.35
+            wob = 1.0 + 0.18 * math.sin(th * 3.0 + seed * 1.9 + iv * 1.2) + 0.10 * math.cos(th * 5.0 - seed)
+            vx = cx + math.cos(th) * cp * rx * wob
+            vy = cy + math.sin(th) * cp * ry * wob
+            vz = cz + z_mod * (0.94 + 0.08 * math.sin(th * 2.0 + seed))
+            ring.append(bm.verts.new((vx, vy, vz)))
+        rings.append(ring)
+    v_top = bm.verts.new((cx, cy, cz + rz * 0.96))
+
+    faces = []
+    # Bottom fan
+    r0 = rings[0]
+    for iu in range(u_segs):
+        ni = (iu + 1) % u_segs
+        f = bm.faces.new((v_bot, r0[ni], r0[iu]))
+        f.material_index = mat_idx
+        faces.append(f)
+    # Side quads
+    for ir in range(len(rings) - 1):
+        ra, rb = rings[ir], rings[ir + 1]
+        for iu in range(u_segs):
+            ni = (iu + 1) % u_segs
+            f = bm.faces.new((ra[iu], ra[ni], rb[ni], rb[iu]))
+            f.material_index = mat_idx
+            faces.append(f)
+    # Top cap
+    rt = rings[-1]
+    for iu in range(u_segs):
+        ni = (iu + 1) % u_segs
+        f = bm.faces.new((rt[iu], rt[ni], v_top))
+        f.material_index = mat_idx
+        faces.append(f)
+    _uv_faces(faces, uv_layer, 0.25)
+
+
+def add_natural_pine_tree(bm, uv_layer, cx, cy, z0, mat_bark, mat_leaf_dark, mat_leaf_mid=None, height=7.6, lean_ang=0.0, seed=0.0):
+    """Builds a sculpted sinuous Korean Red Pine (구부러진 소나무) with forked boughs and layered undulating foliage pads."""
+    if mat_leaf_mid is None:
+        mat_leaf_mid = mat_leaf_dark
+    dx = math.cos(lean_ang) * (height * 0.16)
+    dy = math.sin(lean_ang) * (height * 0.16)
+    # Root flare & 3-segment sinuous trunk
+    add_tapered_cylinder(bm, uv_layer, cx, cy, z0 - 0.5, z0 + 0.55, 0.44, 0.34, 0.28, 7, mat_bark)
+    p0 = (cx, cy, z0 + 0.35)
+    p1 = (cx + dx * 0.35, cy + dy * 0.35, z0 + height * 0.36)
+    p2 = (cx + dx * 0.95 - dy * 0.22, cy + dy * 0.95 + dx * 0.22, z0 + height * 0.64)
+    p3 = (cx + dx * 0.72, cy + dy * 0.72, z0 + height * 0.86)
+    add_strut(bm, uv_layer, p0, p1, radius=0.25, mat_idx=mat_bark, sides=6)
+    add_strut(bm, uv_layer, p1, p2, radius=0.19, mat_idx=mat_bark, sides=6)
+    add_strut(bm, uv_layer, p2, p3, radius=0.13, mat_idx=mat_bark, sides=5)
+
+    # Asymmetric side branches spreading into broad umbrella needle pads
+    ba1 = lean_ang + 1.15
+    ba2 = lean_ang - 1.35
+    b1 = (p1[0] + math.cos(ba1) * (height * 0.26), p1[1] + math.sin(ba1) * (height * 0.26), p1[2] + height * 0.18)
+    b2 = (p2[0] + math.cos(ba2) * (height * 0.22), p2[1] + math.sin(ba2) * (height * 0.22), p2[2] + height * 0.12)
+    add_strut(bm, uv_layer, p1, b1, radius=0.11, mat_idx=mat_bark, sides=5)
+    add_strut(bm, uv_layer, p2, b2, radius=0.09, mat_idx=mat_bark, sides=5)
+
+    sc = height / 7.5
+    clusters = [
+        (b1[0], b1[1], b1[2] + 0.35 * sc, 2.0 * sc, 1.85 * sc, 0.95 * sc, mat_leaf_dark, seed + 0.4),
+        (b2[0], b2[1], b2[2] + 0.35 * sc, 1.85 * sc, 1.7 * sc, 0.90 * sc, mat_leaf_mid, seed + 1.7),
+        (p2[0] + 0.5 * math.cos(lean_ang), p2[1] + 0.5 * math.sin(lean_ang), p2[2] + 0.5 * sc, 2.15 * sc, 1.95 * sc, 1.0 * sc, mat_leaf_dark, seed + 2.9),
+        (p3[0] - 0.35 * math.cos(lean_ang), p3[1] - 0.35 * math.sin(lean_ang), p3[2] + 0.35 * sc, 1.95 * sc, 1.85 * sc, 0.95 * sc, mat_leaf_mid, seed + 4.1),
+        (p3[0], p3[1], p3[2] + 0.88 * sc, 1.45 * sc, 1.4 * sc, 0.82 * sc, mat_leaf_mid, seed + 5.3),
+    ]
+    for fx, fy, fz, rx, ry, rz, m_i, sd in clusters:
+        _add_organic_foliage_cloud(bm, uv_layer, fx, fy, fz, rx, ry, rz, mat_idx=m_i, seed=sd)
+
+
+def add_natural_zelkova_tree(bm, uv_layer, cx, cy, z0, mat_bark, mat_leaf_dark, mat_leaf_mid, mat_stone=MAT_BULGUK_GRANITE, height=13.5):
+    """Builds a monumental 600-year Samsindang Sacred Zelkova tree (느티나무 당산목) with buttress trunk, wide limbs & billowy crown."""
+    add_tapered_cylinder(bm, uv_layer, cx, cy, z0 - 0.6, z0 + height * 0.42, 1.15, 0.82, 0.95, 10, mat_bark)
+    # Stone sacred altar ring around roots
+    add_tapered_cylinder(bm, uv_layer, cx, cy, z0 - 0.3, z0 + 0.72, 4.7, 4.7, 4.6, 10, mat_stone)
+    z_fork = z0 + height * 0.36
+    # 5 primary gnarled limbs & 10 lush undulating leaf clusters
+    for k in range(5):
+        a = k * (2.0 * math.pi / 5.0) + 0.25
+        bx = cx + math.cos(a) * 4.5
+        by = cy + math.sin(a) * 4.5
+        bz = z0 + height * (0.68 + (k % 2) * 0.08)
+        add_strut(bm, uv_layer, (cx, cy, z_fork), (bx, by, bz), radius=0.38, mat_idx=mat_bark, sides=6)
+        _add_organic_foliage_cloud(bm, uv_layer, bx, by, bz + 0.6, 3.6, 3.4, 2.3, mat_idx=mat_leaf_dark, seed=k * 1.4)
+        _add_organic_foliage_cloud(bm, uv_layer, bx * 0.7 + cx * 0.3, by * 0.7 + cy * 0.3, bz + 2.1, 3.1, 3.0, 2.0, mat_idx=mat_leaf_mid, seed=k * 1.4 + 0.8)
+    _add_organic_foliage_cloud(bm, uv_layer, cx, cy, z0 + height * 0.92, 4.8, 4.6, 2.8, mat_idx=mat_leaf_mid, seed=9.1)
