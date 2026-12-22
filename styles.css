@@ -2540,7 +2540,7 @@ body.landmark-cursor .landmark-tour-controls,
   border: 1px solid rgba(160, 198, 255, 0.24);
   backdrop-filter: blur(8px);
   opacity: 0;
-  transition: opacity 0.95s ease, transform 0.95s ease;
+  transition: opacity 0.75s ease, transform 0.75s ease;
   text-align: center;
 }
 .landmark-tour-card.show {

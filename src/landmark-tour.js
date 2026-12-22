@@ -2,13 +2,13 @@
 // - 한 도시에서 오래 머물며 각 명소를 정면 비행 + 다각도 전환(각도 컷)으로 하나씩 소개
 // - 다국어 리소스(tour-i18n.js) 분리로 추후 국제화(?lang=en 등) 확장 지원
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=239';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=240';
 import {
   detectTourLocale,
   getTourStrings,
   getCityTitleMeta,
   getSpotCaption
-} from './data/tour-i18n.js?v=239';
+} from './data/tour-i18n.js?v=240';
 
 const DEFAULT_LOCALE = detectTourLocale();
 const STR = getTourStrings(DEFAULT_LOCALE);
@@ -214,6 +214,7 @@ export function createLandmarkTour({
   let singleSpotFlipped = false;
   let lastStatusKey = '';
   let lastRenderedSpotKey = '';
+  let cardShownForCurSpot = false;
 
   // Active shot plan for current spot
   let shotPlan = null;
@@ -353,7 +354,7 @@ export function createLandmarkTour({
 
     const spot = subSpots[subIdx];
     const spotKey = `${lm?.id || ''}:${spot?.id || ''}`;
-    if (spot && (spotKey !== lastRenderedSpotKey || !spotTitleEl.textContent)) {
+    if (cardShownForCurSpot && spot && (spotKey !== lastRenderedSpotKey || !spotTitleEl.textContent)) {
       lastRenderedSpotKey = spotKey;
       const cap = getSpotCaption(spot, lm?.desc || '', locale);
       spotTitleEl.textContent = cap.name;
@@ -365,11 +366,28 @@ export function createLandmarkTour({
     });
   }
 
+  function revealSpotCard() {
+    const lm = playlist[lmIdx];
+    const spot = subSpots[subIdx];
+    if (!lm || !spot) return;
+    cardShownForCurSpot = true;
+    lastRenderedSpotKey = `${lm.id}:${spot.id}`;
+    const cap = getSpotCaption(spot, lm.desc || '', locale);
+    spotTitleEl.textContent = cap.name;
+    spotDescEl.textContent = cap.desc;
+    cardEl.classList.add('show');
+  }
+
+  function hideSpotCard() {
+    cardShownForCurSpot = false;
+    cardEl.classList.remove('show');
+  }
+
   function showTitleCard(lm) {
     clearTimeout(titleTimer);
     clearTimeout(titleHideTimer);
     titleEl.classList.remove('show');
-    cardEl.classList.remove('show');
+    hideSpotCard();
     titleTimer = setTimeout(() => {
       if (!active) return;
       const banner = getCityTitleMeta(lm, locale);
@@ -377,9 +395,10 @@ export function createLandmarkTour({
       fitOneLine(titleEl.querySelector('strong'));
       titleEl.querySelector('span').textContent = banner.subtitle;
       titleEl.classList.add('show');
-      lastRenderedSpotKey = '';
       updateStatusUi();
-      cardEl.classList.add('show');
+      if (spotStage === 'angle1' || spotStage === 'angle2') {
+        revealSpotCard();
+      }
       titleHideTimer = setTimeout(() => {
         if (!active) return;
         titleEl.classList.remove('show');
@@ -643,6 +662,8 @@ export function createLandmarkTour({
       controls.update();
       cityController.syncCameraVisuals?.();
     } else {
+      // Departing previous place: fade its caption out cleanly while hiding next place's text until visible
+      hideSpotCard();
       const fromPos = camera.position.clone();
       const fromTgt = controls.target.clone();
       shotPlan = planSpotShots(lm, spot, subIdx, fromPos);
@@ -683,6 +704,7 @@ export function createLandmarkTour({
     shotPlan = null;
     flightData = null;
     singleSpotFlipped = false;
+    cardShownForCurSpot = false;
     lastRenderedSpotKey = '';
     clearTimeout(titleTimer);
     clearTimeout(titleHideTimer);
@@ -748,6 +770,7 @@ export function createLandmarkTour({
     if (subIdx + 1 < subSpots.length) {
       startSpotStage(subIdx + 1, false);
     } else {
+      hideSpotCard();
       phase = 'fadingOut';
       phaseT = 0;
       fadeEl.classList.remove('cut');
@@ -837,9 +860,19 @@ export function createLandmarkTour({
         controls.target.copy(fwdLook);
       }
 
+      if (!cardShownForCurSpot && u >= 0.88) {
+        tmpA.subVectors(controls.target, camera.position).normalize();
+        tmpB.subVectors(shotPlan.tgt, camera.position).normalize();
+        const isCloseTemple = lm.id === 'kr-gyeongju-bulguksa' || lm.id === 'kr-hapcheon-haeinsa';
+        if (tmpA.dot(tmpB) > 0.96 && isSightlineClear(camera.position, shotPlan.tgt, isCloseTemple)) {
+          revealSpotCard();
+        }
+      }
+
       if (stageT >= flyDur) {
         spotStage = 'angle1';
         stageT = 0;
+        if (!cardShownForCurSpot) revealSpotCard();
       }
     } else if (spotStage === 'longAscend' && flightData) {
       const k = ease(Math.min(1, stageT / LONG_ASCEND_SEC));
@@ -866,11 +899,19 @@ export function createLandmarkTour({
       const k = ease(Math.min(1, stageT / LONG_DESCEND_SEC));
       camera.position.lerpVectors(flightData.landFrom, shotPlan.a1Start, k);
       controls.target.copy(shotPlan.tgt);
+      if (!cardShownForCurSpot && k >= 0.62) {
+        const isCloseTemple = lm.id === 'kr-gyeongju-bulguksa' || lm.id === 'kr-hapcheon-haeinsa';
+        if (isSightlineClear(camera.position, shotPlan.tgt, isCloseTemple)) {
+          revealSpotCard();
+        }
+      }
       if (stageT >= LONG_DESCEND_SEC) {
         spotStage = 'angle1';
         stageT = 0;
+        if (!cardShownForCurSpot) revealSpotCard();
       }
     } else if (spotStage === 'angle1') {
+      if (!cardShownForCurSpot) revealSpotCard();
       const k = ease(Math.min(1, stageT / ANGLE1_SEC));
       camera.position.lerpVectors(shotPlan.a1Start, shotPlan.a1End, k);
       controls.target.copy(shotPlan.tgt);
@@ -945,7 +986,7 @@ export function createLandmarkTour({
     clearTimeout(cursorTimer);
     fadeEl.classList.remove('on', 'cut');
     titleEl.classList.remove('show');
-    cardEl.classList.remove('show');
+    hideSpotCard();
     document.body.classList.remove('landmark-show', 'landmark-cursor');
     controls.enableDamping = savedDamping;
     state.globeAutoSpin = savedAutoSpin;
