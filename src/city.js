@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=229';
-import { createSeoulBackdrop } from './seoul-terrain.js?v=229';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=230';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=230';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -2431,6 +2431,198 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   const tempRight = new THREE.Vector3();
   const tempMove = new THREE.Vector3();
 
+  // 3D obstacle collision cache & clearance helpers (buildings + terrain)
+  let obstacleCache = null;
+  let obstacleCacheChildKey = -1;
+  let activeGlide = null;
+  const obstacleRay = new THREE.Raycaster();
+  const obstacleDownDir = new THREE.Vector3(0, -1, 0);
+  const obstacleHDir = new THREE.Vector3();
+  const obstacleRayOrigin = new THREE.Vector3();
+  const obstacleTmpNormal = new THREE.Vector3();
+  const obstacleTmpVec = new THREE.Vector3();
+  const obstacleHits = [];
+
+  function invalidateObstacleCache() {
+    obstacleCache = null;
+    obstacleCacheChildKey = -1;
+  }
+
+  function ensureObstacleCache() {
+    const key =
+      (landmarkGroup ? landmarkGroup.children.length : 0) * 1009 +
+      (buildingsGroup ? buildingsGroup.children.length : 0);
+    if (obstacleCache && obstacleCacheChildKey === key) return obstacleCache;
+    const entries = [];
+    const walkObj = (obj) => {
+      if (!obj || !obj.visible) return;
+      const nm = obj.name || '';
+      if (
+        nm === 'SeoulStreetlightsAndTraffic' ||
+        (obj.userData && (obj.userData.sharedTreeAsset || obj.userData.noCollision || obj.userData.isBackdrop)) ||
+        /^(CableCar|TorchFlame|Beacon|Waterway)/i.test(nm)
+      ) {
+        return;
+      }
+      if (obj.isMesh && obj.geometry) {
+        const box = new THREE.Box3().setFromObject(obj);
+        if (!box.isEmpty()) {
+          const isBuilding = !/Terrain|Ground|Water|Road|Roads|Trail|Trails|Parking|Park|Plaza/i.test(nm);
+          entries.push({ mesh: obj, box, isBuilding });
+        }
+      }
+      const ch = obj.children;
+      for (let i = 0; i < ch.length; i++) walkObj(ch[i]);
+    };
+    if (landmarkGroup) {
+      landmarkGroup.updateMatrixWorld(true);
+      walkObj(landmarkGroup);
+    }
+    if (buildingsGroup && buildingsGroup.children.length > 0) {
+      buildingsGroup.updateMatrixWorld(true);
+      walkObj(buildingsGroup);
+    }
+    obstacleCache = entries;
+    obstacleCacheChildKey = key;
+    return obstacleCache;
+  }
+
+  function getSurfaceHeightAt(x, z, probeRadius = 0, buildingsOnly = false) {
+    const cache = ensureObstacleCache();
+    if (!cache || cache.length === 0) return -50;
+    const pad = Math.max(0, probeRadius);
+    const offsets =
+      pad > 0.5
+        ? [
+            [0, 0],
+            [pad, 0],
+            [-pad, 0],
+            [0, pad],
+            [0, -pad]
+          ]
+        : [[0, 0]];
+    const candidates = [];
+    for (let i = 0; i < cache.length; i++) {
+      const e = cache[i];
+      if (buildingsOnly && !e.isBuilding) continue;
+      const b = e.box;
+      if (x >= b.min.x - pad && x <= b.max.x + pad && z >= b.min.z - pad && z <= b.max.z + pad) {
+        candidates.push(e);
+      }
+    }
+    if (candidates.length === 0) return -50;
+
+    let maxY = -Infinity;
+    obstacleRay.near = 0;
+    obstacleRay.far = 3200;
+    for (let o = 0; o < offsets.length; o++) {
+      const px = x + offsets[o][0];
+      const pz = z + offsets[o][1];
+      obstacleRayOrigin.set(px, 2400, pz);
+      obstacleRay.set(obstacleRayOrigin, obstacleDownDir);
+      for (let i = 0; i < candidates.length; i++) {
+        const e = candidates[i];
+        const b = e.box;
+        if (px < b.min.x || px > b.max.x || pz < b.min.z || pz > b.max.z) continue;
+        obstacleHits.length = 0;
+        obstacleRay.intersectObject(e.mesh, false, obstacleHits);
+        for (let h = 0; h < obstacleHits.length; h++) {
+          if (obstacleHits[h].point.y > maxY) {
+            maxY = obstacleHits[h].point.y;
+          }
+        }
+      }
+    }
+    return maxY > -Infinity ? maxY : -50;
+  }
+
+  function sampleFlightClearance(fromVec, toVec, steps = 36, clearance = 22) {
+    const count = Math.max(8, steps);
+    const lift = new Float32Array(count + 1);
+    const baseYArr = new Float32Array(count + 1);
+    for (let i = 0; i <= count; i++) {
+      const k = i / count;
+      const edgeFade = Math.min(1, Math.min(k, 1 - k) / 0.14);
+      const pad = 1.5 + 10.5 * edgeFade;
+      const px = THREE.MathUtils.lerp(fromVec.x, toVec.x, k);
+      const pz = THREE.MathUtils.lerp(fromVec.z, toVec.z, k);
+      const baseY = THREE.MathUtils.lerp(fromVec.y, toVec.y, k);
+      baseYArr[i] = baseY;
+      const surfY = getSurfaceHeightAt(px, pz, pad);
+      const margin = 3.5 + (clearance - 3.5) * edgeFade;
+      lift[i] = Math.max(0, surfY + margin - baseY);
+    }
+    const widened = new Float32Array(count + 1);
+    for (let i = 0; i <= count; i++) {
+      let maxL = lift[i];
+      for (let j = -2; j <= 2; j++) {
+        const idx = THREE.MathUtils.clamp(i + j, 0, count);
+        maxL = Math.max(maxL, lift[idx] * (1.0 - Math.abs(j) * 0.12));
+      }
+      widened[i] = maxL;
+    }
+    const smoothed = new Float32Array(count + 1);
+    smoothed.set(widened);
+    for (let pass = 0; pass < 3; pass++) {
+      const next = new Float32Array(count + 1);
+      next[0] = lift[0];
+      next[count] = lift[count];
+      for (let i = 1; i < count; i++) {
+        next[i] = Math.max(lift[i], smoothed[i - 1] * 0.25 + smoothed[i] * 0.5 + smoothed[i + 1] * 0.25);
+      }
+      smoothed.set(next);
+    }
+    const minSafeY = new Float32Array(count + 1);
+    for (let i = 0; i <= count; i++) {
+      minSafeY[i] = baseYArr[i] + smoothed[i];
+    }
+    return minSafeY;
+  }
+
+  function sampleClearanceY(profile, k) {
+    if (!profile || profile.length < 2) return -Infinity;
+    const maxIdx = profile.length - 1;
+    const fk = THREE.MathUtils.clamp(k, 0, 1) * maxIdx;
+    const i0 = Math.floor(fk);
+    const i1 = Math.min(maxIdx, i0 + 1);
+    return THREE.MathUtils.lerp(profile[i0], profile[i1], fk - i0);
+  }
+
+  function raycastHorizontalBuilding(origin, dirX, dirZ, maxDist) {
+    const cache = ensureObstacleCache();
+    if (!cache || cache.length === 0) return null;
+    const minX = Math.min(origin.x, origin.x + dirX * maxDist) - 2;
+    const maxX = Math.max(origin.x, origin.x + dirX * maxDist) + 2;
+    const minZ = Math.min(origin.z, origin.z + dirZ * maxDist) - 2;
+    const maxZ = Math.max(origin.z, origin.z + dirZ * maxDist) + 2;
+    let bestHit = null;
+    obstacleHDir.set(dirX, 0, dirZ).normalize();
+    obstacleRay.near = 0.2;
+    obstacleRay.far = maxDist;
+    const yLevels = origin.y > 6 ? [origin.y, origin.y - 2.2] : [origin.y];
+    for (let yi = 0; yi < yLevels.length; yi++) {
+      const oy = yLevels[yi];
+      obstacleRayOrigin.set(origin.x, oy, origin.z);
+      obstacleRay.set(obstacleRayOrigin, obstacleHDir);
+      for (let i = 0; i < cache.length; i++) {
+        const e = cache[i];
+        if (!e.isBuilding) continue;
+        const b = e.box;
+        if (oy < b.min.y - 0.5 || oy > b.max.y + 0.5) continue;
+        if (b.max.x < minX || b.min.x > maxX || b.max.z < minZ || b.min.z > maxZ) continue;
+        obstacleHits.length = 0;
+        obstacleRay.intersectObject(e.mesh, false, obstacleHits);
+        for (let h = 0; h < obstacleHits.length; h++) {
+          const hit = obstacleHits[h];
+          if (!bestHit || hit.distance < bestHit.distance) {
+            bestHit = hit;
+          }
+        }
+      }
+    }
+    return bestHit;
+  }
+
   const gltfLoader = new GLTFLoader();
   const dracoLoader = new DRACOLoader();
   dracoLoader.setDecoderPath('./src/assets/draco/');
@@ -2609,9 +2801,14 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     // 서울 분지 바탕 지형 (청크 밖 산·한강·시가지)
     seoulBackdrop = createSeoulBackdrop();
     root.add(seoulBackdrop.group);
+
+    controls.addEventListener('start', () => {
+      activeGlide = null;
+    });
   }
 
   function clearGroup(grp) {
+    if (grp === landmarkGroup || grp === buildingsGroup) invalidateObstacleCache();
     while (grp.children.length > 0) {
       const ch = grp.children[0];
       grp.remove(ch);
@@ -3428,7 +3625,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=229`,
+      `./src/assets/models/${id}.glb?v=230`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -3467,6 +3664,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         });
         enhanceCityBuildingMaterials(model);
         landmarkGroup.add(model);
+        invalidateObstacleCache();
         updateDioramaPerimeterAndHorizon(id);
         glbLoadedSeq = seq;
         if (id === 'seoul-tower') {
@@ -3477,7 +3675,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           populateMountainForest(model, 3600);
           seoulTraffic = buildSeoulStreetlightsAndTraffic(model);
           updateSeoulChunkStreaming(true);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=229', (bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=230', (bGltf) => {
             if (!active || seq !== loadSeq) return;
             const bModel = bGltf.scene;
             bModel.scale.copy(model.scale);
@@ -3491,9 +3689,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             });
             enhanceCityBuildingMaterials(bModel);
             landmarkGroup.add(bModel);
+            invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           });
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=229', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=230', (wGltf) => {
             if (!active || seq !== loadSeq) return;
             const wModel = wGltf.scene;
             wModel.scale.copy(model.scale);
@@ -3507,6 +3706,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             });
             enhanceCityBuildingMaterials(wModel);
             landmarkGroup.add(wModel);
+            invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           });
         } else if (id.startsWith('kr-') || OVERSEAS_DIORAMA_IDS.has(id)) {
@@ -3527,7 +3727,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=229`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=230`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -3684,7 +3884,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=229`,
+        `./src/assets/models/${chunk.id}.glb?v=230`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;
@@ -3700,6 +3900,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           });
           enhanceCityBuildingMaterials(cModel);
           landmarkGroup.add(cModel);
+          invalidateObstacleCache();
           seoulBackdrop.addChunk(chunk.id, cModel);
           populateMountainForest(cModel, 3200);
           seoulStreamMap.set(chunk.id, {
@@ -3728,6 +3929,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         if (entry.dist > 9500) {
           landmarkGroup.remove(entry.group);
           disposeObjTree(entry.group);
+          invalidateObstacleCache();
           seoulStreamMap.delete(cid);
           seoulBackdrop.removeChunk(cid);
           loadedEntries.shift();
@@ -3766,6 +3968,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function teleportToSpot(spot) {
     if (!active || !spot) return;
+    activeGlide = null;
     activeSpotId = spot.id || null;
     const prevDamp = controls.enableDamping;
     controls.enableDamping = false;
@@ -3777,9 +3980,42 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     window.dispatchEvent(new Event('solar:state-flush'));
   }
 
+  function glideToSpot(spot, customDurationSec = null) {
+    if (!active || !spot) return;
+    activeSpotId = spot.id || null;
+    const fromPos = camera.position.clone();
+    const toPos = new THREE.Vector3(spot.ox, spot.oy, spot.oz);
+    const fromTarget = controls.target.clone();
+    const toTarget = new THREE.Vector3(spot.tx, spot.ty, spot.tz);
+    const dist = Math.max(fromPos.distanceTo(toPos), fromTarget.distanceTo(toTarget));
+    if (dist < 4) {
+      teleportToSpot(spot);
+      return;
+    }
+    const clearPad = currentLandmarkMeters <= 160 ? 12 : 24;
+    const clearanceProfile = sampleFlightClearance(fromPos, toPos, 32, clearPad);
+    const arcLift = dist > 450 ? Math.min(420, (dist - 450) * 0.065) : 0;
+    const duration =
+      typeof customDurationSec === 'number' && customDurationSec > 0
+        ? customDurationSec
+        : THREE.MathUtils.clamp(1.6 + Math.pow(dist / 650, 0.58) * 1.4, 1.5, 4.6);
+    activeGlide = {
+      fromPos,
+      toPos,
+      fromTarget,
+      toTarget,
+      clearanceProfile,
+      arcLift,
+      elapsed: 0,
+      duration
+    };
+  }
+
   function enter(landmark) {
     ensureInit();
     active = true;
+    activeGlide = null;
+    invalidateObstacleCache();
     activeSpotId = null;
     root.visible = true;
     currentLandmarkId = landmark.id;
@@ -3832,6 +4068,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function exit() {
     if (!active) return;
     active = false;
+    activeGlide = null;
+    invalidateObstacleCache();
     seoulTraffic = null;
     seoulRefModel = null;
     seoulStreamMap.clear();
@@ -3916,6 +4154,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const turbo = keysHeld.has('ShiftLeft') || keysHeld.has('ShiftRight');
 
     if (fwd !== 0 || strafe !== 0 || vert !== 0) {
+      activeGlide = null;
       const oSpeed = 65.0 * droneSpeedScale * (turbo ? 2.5 : 1.0);
       const ovSpeed = 42.0 * droneSpeedScale * (turbo ? 2.2 : 1.0);
       camera.getWorldDirection(tempForward);
@@ -3927,18 +4166,59 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       tempMove.set(0, 0, 0);
       if (fwd !== 0 || strafe !== 0) {
         tempMove.addScaledVector(tempForward, fwd).addScaledVector(tempRight, strafe).normalize().multiplyScalar(oSpeed * dt);
+        const wallPad = currentLandmarkMeters <= 160 ? 2.8 : 5.5;
+        let stepLen = Math.hypot(tempMove.x, tempMove.z);
+        if (stepLen > 1e-5) {
+          const hit = raycastHorizontalBuilding(camera.position, tempMove.x / stepLen, tempMove.z / stepLen, stepLen + wallPad);
+          if (hit && hit.face) {
+            obstacleTmpNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
+            obstacleTmpNormal.y = 0;
+            if (obstacleTmpNormal.lengthSq() > 1e-5) {
+              obstacleTmpNormal.normalize();
+              const inward = tempMove.dot(obstacleTmpNormal);
+              if (inward < 0) tempMove.addScaledVector(obstacleTmpNormal, -inward);
+              stepLen = Math.hypot(tempMove.x, tempMove.z);
+              if (stepLen > 1e-5) {
+                const hit2 = raycastHorizontalBuilding(camera.position, tempMove.x / stepLen, tempMove.z / stepLen, stepLen + wallPad);
+                if (hit2) tempMove.set(0, 0, 0);
+              }
+            } else {
+              tempMove.set(0, 0, 0);
+            }
+          }
+        }
       }
-      const ntx = controls.target.x + tempMove.x;
-      const ntz = controls.target.z + tempMove.z;
-      if (Math.hypot(ntx, ntz) <= 35000) {
-        controls.target.x = ntx;
-        controls.target.z = ntz;
-        camera.position.x += tempMove.x;
-        camera.position.z += tempMove.z;
+      const prevCamX = camera.position.x;
+      const prevCamZ = camera.position.z;
+      const prevTgtX = controls.target.x;
+      const prevTgtZ = controls.target.z;
+      const ntx = prevTgtX + tempMove.x;
+      const ntz = prevTgtZ + tempMove.z;
+      const bodyMargin = currentLandmarkMeters <= 160 ? 2.2 : 3.5;
+      if (Math.hypot(ntx, ntz) <= 35000 && (tempMove.x !== 0 || tempMove.z !== 0)) {
+        const nextCamX = prevCamX + tempMove.x;
+        const nextCamZ = prevCamZ + tempMove.z;
+        const surfAfter = getSurfaceHeightAt(nextCamX, nextCamZ, 1.5);
+        if (surfAfter > camera.position.y + 18) {
+          // Avoid snapping vertically up sheer walls; allow creeping onto low hills
+          tempMove.set(0, 0, 0);
+        } else {
+          controls.target.x = ntx;
+          controls.target.z = ntz;
+          camera.position.x = nextCamX;
+          camera.position.z = nextCamZ;
+          if (surfAfter > -40 && camera.position.y < surfAfter + bodyMargin) {
+            const liftUp = surfAfter + bodyMargin - camera.position.y;
+            camera.position.y += liftUp;
+            controls.target.y += liftUp;
+          }
+        }
       }
       if (vert !== 0) {
+        const surfCur = getSurfaceHeightAt(camera.position.x, camera.position.z, 1.2);
+        const minCamY = surfCur > -40 ? Math.max(-10, surfCur + bodyMargin) : -10;
         const dy = vert * ovSpeed * dt;
-        const nextCamY = THREE.MathUtils.clamp(camera.position.y + dy, -10, 1100);
+        const nextCamY = THREE.MathUtils.clamp(camera.position.y + dy, minCamY, 1100);
         const appliedDy = nextCamY - camera.position.y;
         camera.position.y = nextCamY;
         controls.target.y += appliedDy;
@@ -3946,6 +4226,27 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       controls.update();
       if (animTime - lastMoveSyncTime > 0.16) {
         lastMoveSyncTime = animTime;
+        window.dispatchEvent(new Event('solar:state-flush'));
+      }
+    } else if (activeGlide) {
+      activeGlide.elapsed += Math.min(dt, 0.08);
+      const p = Math.min(1, activeGlide.elapsed / Math.max(0.05, activeGlide.duration));
+      const k = p * p * p * (p * (p * 6 - 15) + 10);
+      obstacleTmpVec.lerpVectors(activeGlide.fromPos, activeGlide.toPos, k);
+      if (activeGlide.arcLift > 0 && k < 1) {
+        obstacleTmpVec.y += Math.pow(Math.sin(Math.PI * k), 0.78) * activeGlide.arcLift;
+      }
+      const minSafeY = sampleClearanceY(activeGlide.clearanceProfile, k);
+      if (minSafeY > obstacleTmpVec.y) obstacleTmpVec.y = minSafeY;
+      camera.position.copy(obstacleTmpVec);
+      controls.target.lerpVectors(activeGlide.fromTarget, activeGlide.toTarget, k);
+      const prevDamp = controls.enableDamping;
+      controls.enableDamping = false;
+      controls.update();
+      controls.enableDamping = prevDamp;
+      syncCameraVisuals();
+      if (p >= 1) {
+        activeGlide = null;
         window.dispatchEvent(new Event('solar:state-flush'));
       }
     }
@@ -3958,6 +4259,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     setNightBlend,
     update,
     teleportToSpot,
+    glideToSpot,
+    getSurfaceHeightAt,
+    sampleFlightClearance,
+    sampleClearanceY,
     syncCameraVisuals,
     getActiveSpotId: () => activeSpotId,
     setActiveSpotId: (id) => {
