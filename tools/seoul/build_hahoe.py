@@ -166,30 +166,19 @@ def ray_z(ter_obj, x, y, fallback=9.0):
     return float(loc.z) if hit else fallback
 
 
-def add_pine_or_zelkova(bm, uv_layer, cx, cy, z0, height=7.0, is_zelkova=False, lean=0.0):
-    mat_foliage = 11  # HahoePineZelkovaFoliage
+def add_pine_or_zelkova(bm, uv_layer, cx, cy, z0, height=7.0, is_zelkova=False, lean=0.0, seed=0.0):
     if is_zelkova:
-        # Ancient gnarled Samsindang Sacred Zelkova (삼신당 느티나무, 600-year giant multi-bough canopy)
-        ktl.add_tapered_cylinder(bm, uv_layer, cx, cy, z0 - 0.5, z0 + height * 0.45, 0.85, 0.68, 0.78, 10, ktl.MAT_RED_PINE)
-        for ang_b in (0.3, 1.8, 3.3, 4.9):
-            bx = cx + math.cos(ang_b) * 3.8
-            by = cy + math.sin(ang_b) * 3.8
-            bz = z0 + height * 0.72
-            ktl.add_strut(bm, uv_layer, (cx, cy, z0 + height * 0.38), (bx, by, bz), radius=0.38, mat_idx=ktl.MAT_RED_PINE, sides=7)
-            ktl.add_tapered_cylinder(bm, uv_layer, bx, by, bz - 0.8, bz + 2.8, 3.6, 4.2, 1.8, 10, mat_foliage)
-        ktl.add_tapered_cylinder(bm, uv_layer, cx, cy, z0 + height * 0.60, z0 + height * 1.05, 5.2, 6.2, 2.5, 12, mat_foliage)
-        # Octagonal stone sacred shrine enclosure (`금줄 석단`)
-        ktl.add_tapered_cylinder(bm, uv_layer, cx, cy, z0 - 0.3, z0 + 0.75, 4.6, 4.6, 4.5, 8, ktl.MAT_BULGUK_GRANITE)
+        ktl.add_natural_zelkova_tree(
+            bm, uv_layer, cx, cy, z0,
+            ktl.MAT_RED_PINE, 11, 13,
+            mat_stone=ktl.MAT_BULGUK_GRANITE, height=height,
+        )
     else:
-        dx = math.cos(lean) * (height * 0.14)
-        dy = math.sin(lean) * (height * 0.14)
-        p0 = (cx, cy, z0 - 0.4)
-        p1 = (cx + dx * 0.55, cy + dy * 0.55, z0 + height * 0.48)
-        p2 = (cx + dx, cy + dy, z0 + height * 0.86)
-        ktl.add_strut(bm, uv_layer, p0, p1, radius=0.22, mat_idx=ktl.MAT_RED_PINE, sides=6)
-        ktl.add_strut(bm, uv_layer, p1, p2, radius=0.16, mat_idx=ktl.MAT_RED_PINE, sides=6)
-        for off_h, r_c, h_c in ((0.65, 2.0, 0.9), (0.82, 1.65, 0.8), (0.96, 1.15, 0.65)):
-            ktl.add_tapered_cylinder(bm, uv_layer, cx + dx * off_h, cy + dy * off_h, z0 + height * off_h - 0.3, z0 + height * off_h + h_c, r_c * 0.85, r_c, r_c * 0.35, 8, mat_foliage)
+        ktl.add_natural_pine_tree(
+            bm, uv_layer, cx, cy, z0,
+            ktl.MAT_RED_PINE, 11, 13,
+            height=height, lean_ang=lean, seed=seed,
+        )
 
 
 def add_doldam_wall(bm, uv_layer, ter_obj, p0, p1, h=1.85):
@@ -224,6 +213,8 @@ def build_hahoe_heritage_complex(ter_obj, houses):
     mat_sand = st2.make_mat("MansongjeongSand", (0.76, 0.67, 0.50), 0.0, 0.94)
     mats.append(mat_foliage) # 11
     mats.append(mat_sand)    # 12
+    mat_foliage_sun = st2.make_mat("HahoeFoliageMid", (0.17, 0.42, 0.19), 0.0, 0.84)
+    mats.append(mat_foliage_sun)  # 13
 
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new("UVMap")
@@ -259,13 +250,13 @@ def build_hahoe_heritage_complex(ter_obj, houses):
     # Buyongdae Cliff Natural Pine Crown (-142, 442) facing Nakdong River across emerald valley
     z_buyong = ray_z(ter_obj, -142.0, 442.0, WATER_Z + 48.0)
     ktl.add_korean_hall(bm, uv, -142.0, 442.0, z_buyong + 0.2, width=9.5, depth=7.2, wall_h=3.2, roof_h=3.4, rot_z=-0.22, nx_bays=3, ny_bays=2, stylobate_h=0.95)
-    for k in range(14):
-        ka = k * 0.9
-        bx = -145.0 + math.cos(ka) * (18.0 + (k % 3) * 14.0)
-        by = 452.0 + math.sin(ka) * (10.0 + (k % 2) * 12.0)
+    for k in range(22):
+        ka = k * 0.68
+        bx = -145.0 + math.cos(ka) * (16.0 + (k % 4) * 12.0)
+        by = 454.0 + math.sin(ka) * (10.0 + (k % 3) * 11.0)
         if by > 410.0:
             bz = ray_z(ter_obj, bx, by, z_buyong)
-            add_pine_or_zelkova(bm, uv, bx, by, bz, height=7.2 + (k % 3) * 1.1, is_zelkova=False, lean=ka)
+            add_pine_or_zelkova(bm, uv, bx, by, bz, height=7.0 + (k % 3) * 1.2, is_zelkova=False, lean=ka, seed=k * 1.31)
 
     # Ogyeonjeongsa (옥연정사, (4.0, 494.1)) & Hwacheon Seowon (화천서원, (2.8, 633.3)) on the northern riverside bluff
     z_ok = ray_z(ter_obj, 4.0, 494.1, 12.0)
@@ -290,12 +281,12 @@ def build_hahoe_heritage_complex(ter_obj, houses):
     add_pine_or_zelkova(bm, uv, -50.4, 42.6, z_sam, height=13.5, is_zelkova=True)
 
     # Mansongjeong Pine Grove (만송정 송림) & White Nakdong Sandbar Bank (-260..-20, 138..228)
-    for k in range(36):
-        ang_k = (k / 35.0)
-        px = -260.0 + ang_k * 245.0 + ((k % 3) - 1.0) * 14.0
-        py = 165.0 + math.sin(ang_k * math.pi) * 42.0 + ((k % 4) - 1.5) * 11.0
+    for k in range(58):
+        ang_k = (k / 57.0)
+        px = -268.0 + ang_k * 265.0 + ((k % 4) - 1.5) * 12.0
+        py = 158.0 + math.sin(ang_k * math.pi) * 48.0 + ((k % 5) - 2.0) * 10.5
         pz = ray_z(ter_obj, px, py, WATER_Z + 2.5)
-        add_pine_or_zelkova(bm, uv, px, py, pz, height=7.8 + (k % 5) * 1.1, is_zelkova=False, lean=k * 0.9)
+        add_pine_or_zelkova(bm, uv, px, py, pz, height=7.5 + (k % 5) * 1.15, is_zelkova=False, lean=k * 0.9, seed=k * 1.19)
 
     # Mansongjeong golden-white river sandbar beach ribbon along NW & NE shoreline
     for sx, sy, hx_s, hy_s, ang_s in (

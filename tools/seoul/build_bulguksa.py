@@ -240,33 +240,23 @@ def add_terrain_draped_path(bm, uv_layer, ter_obj, pts, half_w=3.8, z_off=0.35, 
     ktl._set_box_uv(bm, uv_layer, [v for r in rings for v in r], 0.14)
 
 
-def add_sculpted_pine_tree(bm, uv_layer, cx, cy, z0, height=7.5, lean_ang=0.0):
-    """Builds a gnarled authentic Korean Red Pine (소나무) with crooked trunk & multi-tier emerald needle pads."""
-    mat_pine_bark = ktl.MAT_RED_PINE
-    mat_foliage = 11
-    dx = math.cos(lean_ang) * (height * 0.12)
-    dy = math.sin(lean_ang) * (height * 0.12)
-    p0 = (cx, cy, z0 - 0.5)
-    p1 = (cx + dx * 0.6, cy + dy * 0.6, z0 + height * 0.45)
-    p2 = (cx + dx, cy + dy, z0 + height * 0.85)
-    ktl.add_strut(bm, uv_layer, p0, p1, radius=0.24, mat_idx=mat_pine_bark, sides=6)
-    ktl.add_strut(bm, uv_layer, p1, p2, radius=0.17, mat_idx=mat_pine_bark, sides=6)
-
-    tiers = [
-        (cx + dx * 0.8, cy + dy * 0.8, z0 + height * 0.66, 2.2, 0.95),
-        (cx + dx * 1.15, cy + dy * 1.15, z0 + height * 0.82, 1.85, 0.85),
-        (cx + dx * 0.95, cy + dy * 0.95, z0 + height * 0.96, 1.35, 0.72),
-    ]
-    for tx, ty, tz, rx, rz in tiers:
-        ktl.add_tapered_cylinder(bm, uv_layer, tx, ty, tz - rz * 0.4, tz + rz * 0.55, rx * 0.85, rx, rx * 0.42, 8, mat_foliage)
+def add_sculpted_pine_tree(bm, uv_layer, cx, cy, z0, height=7.5, lean_ang=0.0, seed=0.0):
+    """Builds a gnarled authentic Korean Red Pine (소나무) with sinuous forked trunk & organic multi-cloud foliage."""
+    ktl.add_natural_pine_tree(
+        bm, uv_layer, cx, cy, z0,
+        ktl.MAT_RED_PINE, 11, 13,
+        height=height, lean_ang=lean_ang, seed=seed,
+    )
 
 
 def build_bulguksa_heritage_complex(ter_obj):
     mats = ktl.create_trad_pbr_materials()
-    mat_pine_leaf = st2.make_mat("TemplePineFoliage", (0.11, 0.30, 0.14), 0.0, 0.86)
+    mat_pine_leaf = st2.make_mat("TemplePineFoliage", (0.10, 0.28, 0.13), 0.0, 0.86)
     mat_water_pond = bpy.data.materials.get("HanRiverWater") or st2.make_mat("HanRiverWater", (0.04, 0.34, 0.58), 0.25, 0.10)
-    mats.append(mat_pine_leaf)  # 11
-    mats.append(mat_water_pond) # 12
+    mat_pine_leaf_mid = st2.make_mat("TemplePineFoliageMid", (0.18, 0.42, 0.20), 0.0, 0.84)
+    mats.append(mat_pine_leaf)     # 11
+    mats.append(mat_water_pond)    # 12
+    mats.append(mat_pine_leaf_mid) # 13
 
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new("UVMap")
@@ -412,16 +402,21 @@ def build_bulguksa_heritage_complex(ter_obj):
     # 7. SCULPTED KOREAN RED PINE TREES
     # =========================================================================
     pine_coords = [
-        (21.0, -290.0), (39.0, -292.0), (24.0, -255.0), (45.0, -252.0),
-        (11.0, -205.0), (44.0, -195.0), (20.0, -140.0), (42.0, -138.0),
+        (16.0, -308.0), (42.0, -306.0), (21.0, -290.0), (39.0, -292.0),
+        (18.0, -272.0), (44.0, -270.0), (24.0, -255.0), (45.0, -252.0),
+        (6.0, -228.0), (48.0, -226.0), (11.0, -205.0), (44.0, -195.0),
+        (14.0, -172.0), (48.0, -170.0), (20.0, -140.0), (42.0, -138.0),
         (8.0, -90.0), (32.0, -88.0), (-8.0, -56.0), (22.0, -56.0),
-        (-56.0, -24.0), (-74.0, -35.0), (-26.0, -25.0), (24.0, -25.0), (44.0, -22.0),
-        (-86.0, -10.0), (-74.0, 26.0), (44.0, 12.0), (46.0, 38.0),
-        (36.0, 72.0), (-68.0, 62.0), (-64.0, 96.0), (22.0, 102.0),
+        (-38.0, -44.0), (38.0, -42.0), (-56.0, -24.0), (-74.0, -35.0),
+        (-26.0, -25.0), (24.0, -25.0), (44.0, -22.0), (-86.0, -10.0),
+        (-74.0, 26.0), (-82.0, 56.0), (44.0, 12.0), (46.0, 38.0),
+        (48.0, 62.0), (36.0, 72.0), (-68.0, 62.0), (-64.0, 96.0),
+        (-42.0, 108.0), (-14.0, 112.0), (22.0, 102.0), (38.0, 92.0),
+        (-112.0, -20.0), (-118.0, -42.0), (-106.0, 14.0),
     ]
     for idx_t, (px, py) in enumerate(pine_coords):
         pz = ray_z(ter_obj, px, py, z_main)
-        add_sculpted_pine_tree(bm, uv, px, py, pz, height=6.8 + (idx_t % 4) * 1.1, lean_ang=idx_t * 1.15)
+        add_sculpted_pine_tree(bm, uv, px, py, pz, height=6.8 + (idx_t % 4) * 1.1, lean_ang=idx_t * 1.15, seed=idx_t * 1.37)
 
     bm.normal_update()
     mesh = bpy.data.meshes.new("BulguksaHeritageMesh")
