@@ -48,3 +48,18 @@ export function createTourUiToggle(root, hiddenClass) {
     }
   };
 }
+
+// 긴 제목은 줄을 바꾸지 않고 한 줄에 들어가게 글자 크기만 줄임 (화면 폭의 92%까지)
+const fitted = new Set();
+export function fitOneLine(el, frac = 0.92) {
+  if (!el) return;
+  fitted.add(el);
+  el.style.fontSize = '';
+  const max = window.innerWidth * frac;
+  const w = el.scrollWidth;
+  if (w > max && w > 0) {
+    const fs = parseFloat(getComputedStyle(el).fontSize);
+    el.style.fontSize = `${Math.max(14, Math.floor(fs * (max / w)))}px`;
+  }
+}
+window.addEventListener('resize', () => fitted.forEach((el) => el.isConnected && fitOneLine(el)));

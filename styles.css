@@ -2609,3 +2609,49 @@ body.landmark-ui-hidden .landmark-tour-controls {
   visibility: hidden;
   transition: opacity 0.6s ease, visibility 0s linear 0.6s;
 }
+
+/* 긴 글 줄바꿈 정리: 한글 낱말 중간에서 끊지 않고, 마지막 줄에 한 낱말만 남지 않게 */
+html {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+h1, h2, h3, h4,
+.space-tour-title span,
+.landmark-tour-title span,
+.ocean-show-title span,
+.ocean-caption,
+#event-title,
+.lt-spot-pill {
+  text-wrap: balance;
+}
+p, dd, li,
+.space-tour-card p,
+.landmark-tour-card p,
+#event-desc {
+  text-wrap: pretty;
+}
+/* 순회 제목은 언제나 한 줄 (길면 글자 크기를 줄여서 맞춤) */
+.space-tour-title strong,
+.landmark-tour-title strong,
+.ocean-show-title strong {
+  white-space: nowrap !important;
+}
+.space-tour-title,
+.landmark-tour-title,
+.ocean-show-title {
+  max-width: 94vw;
+}
+.space-tour-title span,
+.landmark-tour-title span,
+.ocean-show-title span {
+  max-width: 80vw;
+  margin-left: auto;
+  margin-right: auto;
+}
+/* 폰처럼 좁은 화면: 바다 이름이 왼쪽 위 생물 카드와 겹치지 않게 아래로 */
+@media (max-width: 640px) {
+  body.ocean-show .ocean-show-title {
+    top: auto;
+    bottom: 30%;
+  }
+}

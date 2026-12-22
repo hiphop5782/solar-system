@@ -2,7 +2,7 @@
 // 태양 → 행성들을 천천히 돌아보며 이름·이야기를 보여 주고, 사이사이에 일식·혜성·탐사선 같은 우주 이벤트를 틀어 줌
 // 실제로 곧 일어나는 일식·월식·유성우가 있으면 그 이벤트를 먼저 보여 주고 날짜를 알려 줌
 import * as THREE from 'three';
-import { createTourUiToggle } from './tour-ui.js?v=211';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=212';
 
 // 실제 천문 현상 (세계시 기준 날짜, 하루쯤 차이 날 수 있음)
 const REAL_EVENTS = [
@@ -125,6 +125,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
     clearTimeout(titleEl._t);
     titleEl._t = setTimeout(() => {
       titleEl.querySelector('strong').textContent = main;
+      fitOneLine(titleEl.querySelector('strong'));
       const subEl = titleEl.querySelector('span');
       subEl.textContent = sub || '';
       subEl.hidden = !sub; // 설명이 없으면 빈 줄도 안 남게
