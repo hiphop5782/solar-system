@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=246';
-import { createSeoulBackdrop } from './seoul-terrain.js?v=246';
-import { applyLandmarkOverlay } from './landmark-overlays.js?v=246';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=248';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=248';
+import { applyLandmarkOverlay } from './landmark-overlays.js?v=248';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -2945,8 +2945,24 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     while (grp.children.length > 0) {
       const ch = grp.children[0];
       grp.remove(ch);
-      if (ch.geometry) ch.geometry.dispose();
+      disposeDeep(ch);
     }
+  }
+  // 그래픽 메모리 해제: GLB 모델은 여러 겹이라 바로 아래 자식만 지우면 도시를 바꿀 때마다 형태·텍스처가 쌓임(명소 순회 메모리 수 GB).
+  // 같이 쓰는 캐시 텍스처·재질도 해제해도 되는 이유: three.js 는 해제된 것을 다시 그릴 때 알아서 다시 올림. (클로드)
+  function disposeDeep(obj) {
+    obj.traverse((o) => {
+      if (o.userData && o.userData.sharedTreeAsset) return;
+      if (o.geometry) o.geometry.dispose();
+      const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      for (const m of mats) {
+        for (const k in m) {
+          const v = m[k];
+          if (v && v.isTexture) v.dispose();
+        }
+        m.dispose();
+      }
+    });
   }
 
   function buildLandmarkModel(id) {
@@ -3758,7 +3774,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=246`,
+      `./src/assets/models/${id}.glb?v=248`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -3809,7 +3825,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           populateMountainForest(model, 3600);
           seoulTraffic = buildSeoulStreetlightsAndTraffic(model);
           updateSeoulChunkStreaming(true);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=246', (bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=248', (bGltf) => {
             if (!active || seq !== loadSeq) return;
             const bModel = bGltf.scene;
             bModel.scale.copy(model.scale);
@@ -3826,7 +3842,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           });
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=246', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=248', (wGltf) => {
             if (!active || seq !== loadSeq) return;
             const wModel = wGltf.scene;
             wModel.scale.copy(model.scale);
@@ -3861,7 +3877,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=246`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=248`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -4018,7 +4034,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=246`,
+        `./src/assets/models/${chunk.id}.glb?v=248`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;
