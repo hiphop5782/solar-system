@@ -320,22 +320,22 @@ def build_haeinsa_heritage_complex(ter_obj, side_halls):
     add_draped_path(bm, uv, ter_obj, [(-215.0, -210.0), (-149.9, -138.0), hpt(-130.0, 0.0)], half_w=3.5, z_off=0.38)
 
     # Framing Gayasan Red Pines flanking stone courtyards & Iljumun entrance road
-    for k in range(54):
-        ang_k = k * 0.58
-        dist = 76.0 + (k % 6) * 24.0
-        px = 10.0 + math.cos(ang_k) * dist * 1.18
-        py = -20.0 + math.sin(ang_k) * dist * 0.98
-        if -120.0 <= px <= 80.0 and -75.0 <= py <= 75.0:
+    for k in range(96):
+        ang_k = k * 0.42
+        dist = 74.0 + (k % 8) * 19.0
+        px = 10.0 + math.cos(ang_k) * dist * 1.16
+        py = -18.0 + math.sin(ang_k) * dist * 0.96
+        if -120.0 <= px <= 82.0 and -75.0 <= py <= 75.0:
             continue
         pz = ray_z(ter_obj, px, py, z2)
-        add_pine(bm, uv, px, py, pz, height=7.4 + (k % 4) * 1.1, lean=ang_k, seed=k * 1.23)
-    for k in range(14):
-        t = k / 13.0
-        side_off = (-1.0 if k % 2 == 0 else 1.0) * (10.5 + (k % 3) * 3.5)
-        px = -215.0 + t * 90.0 - side_off * 0.65
-        py = -210.0 + t * 92.0 + side_off * 0.65
+        add_pine(bm, uv, px, py, pz, height=7.4 + (k % 5) * 1.15, lean=ang_k, seed=k * 1.23)
+    for k in range(24):
+        t = k / 23.0
+        side_off = (-1.0 if k % 2 == 0 else 1.0) * (9.5 + (k % 3) * 4.2)
+        px = -220.0 + t * 98.0 - side_off * 0.65
+        py = -215.0 + t * 98.0 + side_off * 0.65
         pz = ray_z(ter_obj, px, py, z1)
-        add_pine(bm, uv, px, py, pz, height=7.8 + (k % 3) * 1.2, lean=k * 0.85, seed=50.0 + k * 1.17)
+        add_pine(bm, uv, px, py, pz, height=7.8 + (k % 4) * 1.1, lean=k * 0.85, seed=100.0 + k * 1.17)
 
     bm.normal_update()
     mesh = bpy.data.meshes.new("HaeinsaHeritageMesh")

@@ -250,13 +250,13 @@ def build_hahoe_heritage_complex(ter_obj, houses):
     # Buyongdae Cliff Natural Pine Crown (-142, 442) facing Nakdong River across emerald valley
     z_buyong = ray_z(ter_obj, -142.0, 442.0, WATER_Z + 48.0)
     ktl.add_korean_hall(bm, uv, -142.0, 442.0, z_buyong + 0.2, width=9.5, depth=7.2, wall_h=3.2, roof_h=3.4, rot_z=-0.22, nx_bays=3, ny_bays=2, stylobate_h=0.95)
-    for k in range(22):
-        ka = k * 0.68
-        bx = -145.0 + math.cos(ka) * (16.0 + (k % 4) * 12.0)
-        by = 454.0 + math.sin(ka) * (10.0 + (k % 3) * 11.0)
+    for k in range(42):
+        ka = k * 0.52
+        bx = -145.0 + math.cos(ka) * (14.0 + (k % 5) * 14.0)
+        by = 456.0 + math.sin(ka) * (10.0 + (k % 4) * 12.0)
         if by > 410.0:
             bz = ray_z(ter_obj, bx, by, z_buyong)
-            add_pine_or_zelkova(bm, uv, bx, by, bz, height=7.0 + (k % 3) * 1.2, is_zelkova=False, lean=ka, seed=k * 1.31)
+            add_pine_or_zelkova(bm, uv, bx, by, bz, height=7.2 + (k % 4) * 1.15, is_zelkova=False, lean=ka, seed=k * 1.31)
 
     # Ogyeonjeongsa (옥연정사, (4.0, 494.1)) & Hwacheon Seowon (화천서원, (2.8, 633.3)) on the northern riverside bluff
     z_ok = ray_z(ter_obj, 4.0, 494.1, 12.0)
@@ -280,13 +280,15 @@ def build_hahoe_heritage_complex(ter_obj, houses):
     z_sam = ray_z(ter_obj, -50.4, 42.6, 10.0)
     add_pine_or_zelkova(bm, uv, -50.4, 42.6, z_sam, height=13.5, is_zelkova=True)
 
-    # Mansongjeong Pine Grove (만송정 송림) & White Nakdong Sandbar Bank (-260..-20, 138..228)
-    for k in range(58):
-        ang_k = (k / 57.0)
-        px = -268.0 + ang_k * 265.0 + ((k % 4) - 1.5) * 12.0
-        py = 158.0 + math.sin(ang_k * math.pi) * 48.0 + ((k % 5) - 2.0) * 10.5
+    # Lush dense Mansongjeong Pine Grove (만송정 송림) & White Nakdong Sandbar Bank (-295..+35, 138..228)
+    for k in range(116):
+        ang_k = (k / 115.0)
+        row = k % 4
+        px = -290.0 + ang_k * 315.0 + ((k % 5) - 2.0) * 6.5
+        py = 148.0 + math.sin(ang_k * math.pi) * 52.0 + (row - 1.5) * 10.0 + math.cos(k * 1.9) * 3.8
         pz = ray_z(ter_obj, px, py, WATER_Z + 2.5)
-        add_pine_or_zelkova(bm, uv, px, py, pz, height=7.5 + (k % 5) * 1.15, is_zelkova=False, lean=k * 0.9, seed=k * 1.19)
+        if pz > WATER_Z + 0.5:
+            add_pine_or_zelkova(bm, uv, px, py, pz, height=7.4 + (k % 5) * 1.25, is_zelkova=False, lean=k * 0.9, seed=k * 1.19)
 
     # Mansongjeong golden-white river sandbar beach ribbon along NW & NE shoreline
     for sx, sy, hx_s, hy_s, ang_s in (

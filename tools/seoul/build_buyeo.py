@@ -189,12 +189,13 @@ def build_buyeo_heritage_complex(ter_obj):
         ktl.add_tapered_cylinder(bm, uv, lx, ly, zg + 0.45, zg + 0.55, 2.4, 2.6, 2.4, 8, 11)
         if k % 2 == 0:
             ktl.add_tapered_cylinder(bm, uv, lx + 0.6, ly - 0.4, zg + 0.55, zg + 1.05, 0.35, 0.65, 0.25, 6, 12)
-    for k in range(24):
-        a = k * (2.0 * math.pi / 24.0)
-        px = gx + math.cos(a) * (83.0 + (k % 3) * 4.5)
-        py = gy + math.sin(a) * (83.0 + (k % 2) * 4.5)
+    for k in range(36):
+        a = k * (2.0 * math.pi / 36.0)
+        rr = 82.0 + (k % 3) * 5.0
+        px = gx + math.cos(a) * rr
+        py = gy + math.sin(a) * rr
         pz = ray_z(ter_obj, px, py, zg)
-        add_pine(bm, uv, px, py, pz, height=6.5 + (k % 3) * 1.1, lean=a, seed=k * 1.29)
+        add_pine(bm, uv, px, py, pz, height=6.6 + (k % 3) * 1.1, lean=a, seed=k * 1.29)
 
     # =========================================================================
     # 2. CENTRAL HERITAGE ZONE: 부여 정림사지 오층석탑 (국보 제9호) & 강당지 · 담장
@@ -213,7 +214,7 @@ def build_buyeo_heritage_complex(ter_obj):
     # Flagship Jeongnimsaji 5-Story Stone Pagoda (`국보 9호`) + Stone Seated Buddha Pavilion (`석불좌상`) + Flank Pine Trees!
     ktl.add_jeongnimsa_pagoda(bm, uv, jx, jy, zj + 0.16, scale=1.18, rot_z=0.0)
     ktl.add_korean_hall(bm, uv, 202.2, 42.0, zj + 0.16, width=18.5, depth=12.5, wall_h=4.2, roof_h=4.8, rot_z=0.0, nx_bays=5, ny_bays=3, stylobate_h=1.1)
-    for k_p, (px_j, py_j) in enumerate(((172, -32), (236, -32), (172, 18), (236, 18), (154, -20), (154, 24), (254, 24))):
+    for k_p, (px_j, py_j) in enumerate(((169, -40), (239, -40), (169, 24), (239, 24), (154, -20), (154, 24), (254, 24))):
         add_pine(bm, uv, px_j, py_j, ray_z(ter_obj, px_j, py_j, zj), height=6.8 + (k_p % 3) * 0.9, lean=k_p * 0.8, seed=k_p * 1.41)
     # Dangganjiju flagpoles at South Gate approach + Flanking Hanok Exhibition Pavilions (`정림사지 박물관`)
     for side in (-1.0, 1.0):
@@ -240,15 +241,15 @@ def build_buyeo_heritage_complex(ter_obj):
         ktl.add_oriented_prism(bm, uv, bx_s, by_s, WATER_Z + 2.4, WATER_Z + 8.4, 0.10, 3.1, ba_s + 0.22, ktl.MAT_CHOGA_ROOF, uv_scale=0.25)
 
     # Pine grove wrapping Busosanseong hilltop & Goransa cliff trail
-    for k in range(38):
-        a = k * 0.54
-        px = 135.0 + math.cos(a) * (42.0 + (k % 5) * 26.0)
-        py = 1365.0 + math.sin(a) * (32.0 + (k % 4) * 20.0)
+    for k in range(72):
+        a = k * 0.43
+        px = 135.0 + math.cos(a) * (36.0 + (k % 6) * 24.0)
+        py = 1365.0 + math.sin(a) * (28.0 + (k % 5) * 18.0)
         if py > 1425.0:
             py -= 65.0
         pz = ray_z(ter_obj, px, py, 22.0)
         if pz > WATER_Z + 2.0:
-            add_pine(bm, uv, px, py, pz, height=7.2 + (k % 3) * 1.1, lean=a, seed=30.0 + k * 1.13)
+            add_pine(bm, uv, px, py, pz, height=7.4 + (k % 4) * 1.1, lean=a, seed=30.0 + k * 1.13)
 
     bm.normal_update()
     mesh = bpy.data.meshes.new("BuyeoHeritageMesh")
