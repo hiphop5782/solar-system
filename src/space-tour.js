@@ -2,6 +2,7 @@
 // 태양 → 행성들을 천천히 돌아보며 이름·이야기를 보여 주고, 사이사이에 일식·혜성·탐사선 같은 우주 이벤트를 틀어 줌
 // 실제로 곧 일어나는 일식·월식·유성우가 있으면 그 이벤트를 먼저 보여 주고 날짜를 알려 줌
 import * as THREE from 'three';
+import { createTourUiToggle } from './tour-ui.js?v=211';
 
 // 실제 천문 현상 (세계시 기준 날짜, 하루쯤 차이 날 수 있음)
 const REAL_EVENTS = [
@@ -40,8 +41,9 @@ const EVENT_TIME = {
   'mars-probe': { dur: 75, ground: 0, progress: true, follow: 9, linger: 14 },
   'voyager-1': { dur: 70, ground: 0, progress: true, follow: 9, linger: 8 }
 };
-const PLANET_TIME = 24;
-const FLY_TIME = 5;
+const PLANET_TIME = 28;
+const FLY_TIME = 9; // 카메라가 다음 곳으로 옮겨 가는 시간 (급하게 휙 가지 않게)
+const BLEND_TIME = 6; // 이벤트 장면으로 들어가거나 땅→우주로 올라갈 때 부드럽게 이어 붙이는 시간
 const DAY = 86400000;
 
 function dayDiff(a, b) {
@@ -93,6 +95,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
   const cardEl = root.querySelector('.space-tour-card');
   const newsEl = root.querySelector('.space-tour-news');
   root.querySelector('.space-tour-exit').addEventListener('click', () => stop());
+  const uiToggle = createTourUiToggle(root, 'space-ui-hidden');
 
   let active = false;
   let steps = [];
@@ -192,7 +195,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
     const el = ringed ? 0.36 : 0.2;
     outPos.set(Math.cos(ang) * Math.cos(el) * dist, Math.sin(el) * dist, Math.sin(ang) * Math.cos(el) * dist).add(outTarget);
   }
-  const ease = (x) => x * x * (3 - 2 * x);
+  const ease = (x) => 0.5 - 0.5 * Math.cos(Math.PI * x); // 천천히 출발해서 천천히 멈추기
   // 지구에서 해·달 쪽을 볼 때 수성·금성이 겹쳐 검은 원처럼 보이지 않게 비켜 둠
   function clearSkyForEclipse() {
     const earth = bodyPos('earth', new THREE.Vector3());
@@ -241,6 +244,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
       step.dur = cfg.dur;
       step.cfg = cfg;
       eventsController.startEvent(step.event);
+      step.blendT = cfg.ground ? -1 : 0; // 땅에서 보는 장면은 그대로 시작
       if (step.event.endsWith('eclipse')) clearSkyForEclipse();
       if (!cfg.ground) eventsController.setEarthViewpoint(false);
       if (cfg.speed) state.speedMultiplier = cfg.speed;
@@ -260,14 +264,18 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
 
   function endStep() {
     if (step && step.kind === 'event') {
+      // 이벤트를 끝내면 카메라가 제자리로 튀므로, 보던 자리에서 다음 곳으로 이어서 날아가게 되돌려 둠
+      tmp.copy(camera.position);
+      tmp2.copy(controls.target);
       eventsController.exitEvent();
-      fromPos.copy(camera.position);
-      fromTarget.copy(controls.target);
+      camera.position.copy(tmp);
+      controls.target.copy(tmp2);
     }
   }
 
   function update(dt) {
     if (!active || !step) return;
+    uiToggle.update(dt);
     // 다른 화면(바다·도시·지구본)으로 넘어가면 순회는 조용히 끝냄
     if (state.oceanMode || state.cityMode || state.earthGlobeMode || state.earthSkyMode) return stop(true);
     t += dt;
@@ -295,9 +303,22 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
       }
       if (cfg.ground && !step.lifted && t >= cfg.ground) {
         step.lifted = true;
+        fromPos.copy(camera.position);
+        fromTarget.copy(controls.target);
         eventsController.setEarthViewpoint(false); // 땅에서 본 다음 우주에서 보기
+        step.blendT = 0;
+        step.vPos = null;
       }
       if (!cfg.ground || step.lifted) {
+        // 이벤트가 잡아 준 카메라 자리(vPos)를 따로 움직이고, 화면에는 앞 장면에서 그 자리로 천천히 옮겨 가며 보여 줌
+        if (step.blendT >= 0) {
+          if (!step.vPos) {
+            step.vPos = camera.position.clone();
+            step.vTgt = controls.target.clone();
+          }
+          camera.position.copy(step.vPos);
+          controls.target.copy(step.vTgt);
+        }
         // 이벤트 카메라 둘레를 아주 천천히 돌기 (움직이는 것은 따라가기)
         tmp.copy(camera.position).sub(controls.target).applyAxisAngle(THREE.Object3D.DEFAULT_UP, dt * 0.03);
         if (cfg.followBody) {
@@ -309,6 +330,17 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
           controls.target.lerp(focus, 1 - Math.exp(-dt * 2.5));
         }
         camera.position.copy(controls.target).add(tmp);
+        if (step.blendT >= 0) {
+          step.vPos.copy(camera.position);
+          step.vTgt.copy(controls.target);
+          step.blendT += dt;
+          const k = ease(Math.min(1, step.blendT / BLEND_TIME));
+          camera.position.lerpVectors(fromPos, step.vPos, k);
+          const rWant = THREE.MathUtils.lerp(fromPos.length(), step.vPos.length(), k) * 0.92; // 태양 속을 지나가지 않게
+          if (k < 1 && camera.position.length() < rWant) camera.position.setLength(rWant);
+          controls.target.lerpVectors(fromTarget, step.vTgt, k);
+          if (k >= 1) step.blendT = -1;
+        }
       }
       // 이벤트 설명이 단계별로 바뀌면 자막도 바꿈
       const live = document.getElementById('event-desc')?.textContent || '';
@@ -342,6 +374,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
     state.realTimeMode = false;
     if (state.scaleMode !== 'kid') document.getElementById('btn-scale-kid')?.click();
     document.body.classList.add('space-show');
+    uiToggle.start();
     renderNews();
     steps = buildLoop();
     idx = -1;
@@ -353,6 +386,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
   function stop(quiet = false) {
     if (!active) return;
     active = false;
+    uiToggle.stop();
     if (step && step.kind === 'event') eventsController.exitEvent();
     step = null;
     clearTimeout(cardTimer);

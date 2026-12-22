@@ -2,6 +2,7 @@
 // - 테마별(전체·전통 유산·대한민국 도시·세계 9대 명소) 순회 지원 & 주소창(?tour=landmark&group=...&id=...) 상태 유지
 // - 각 명소 진입 시 GLB 로드 완료까지 부드러운 암전 전환 후, 주요 포인트들을 드론 궤도 비행하며 야경/설명 자막 연출
 import * as THREE from 'three';
+import { createTourUiToggle } from './tour-ui.js?v=211';
 
 export const LANDMARK_TOUR_COLLECTIONS = [
   { id: 'all', label: '🌐 전체', fullLabel: '세계·한국 전체 명소' },
@@ -63,9 +64,9 @@ const NIGHT_SCENIC_IDS = new Set([
 const SEOUL_SPOTS_DEFAULT = ['summit', 'sejong', 'banpo-sevit', 'lotte-tower'];
 const SEOUL_SPOTS_TRAD = ['gyeongbokgung', 'gwanghwamun', 'sungnyemun', 'dongdaemun'];
 
-const SPOT_HOLD_SEC = 10.5;
-const FLY_TRANSITION_SEC = 2.6;
-const FADE_OUT_SEC = 0.65;
+const SPOT_HOLD_SEC = 15;
+const FLY_TRANSITION_SEC = 6; // 같은 명소 안에서 다음 자리로 옮겨 가는 시간 (급하게 휙 가지 않게)
+const FADE_OUT_SEC = 1.4;
 
 const cleanDesc = (s = '') =>
   s
@@ -74,7 +75,7 @@ const cleanDesc = (s = '') =>
     .replace(/^[^—]{1,40}—\s*/, '') // 제목에 이미 있는 이름(“경주 불국사 —”)은 빼기
     .trim();
 
-const ease = (x) => x * x * (3 - 2 * x);
+const ease = (x) => 0.5 - 0.5 * Math.cos(Math.PI * x); // 천천히 출발해서 천천히 멈추기
 
 export function createLandmarkTour({
   camera,
@@ -334,7 +335,7 @@ export function createLandmarkTour({
   function computeOrbitForSpot(spot, elapsed) {
     curTarget.set(spot.tx, spot.ty, spot.tz);
     baseOffset.set(spot.ox - spot.tx, spot.oy - spot.ty, spot.oz - spot.tz);
-    const sweep = (elapsed - FLY_TRANSITION_SEC * 0.4) * 0.055;
+    const sweep = (elapsed - FLY_TRANSITION_SEC * 0.4) * 0.035;
     baseOffset.applyAxisAngle(THREE.Object3D.DEFAULT_UP, Math.max(-0.42, Math.min(0.42, sweep)));
     const zoomFactor = 1.0 - Math.min(0.11, elapsed * 0.011);
     baseOffset.multiplyScalar(zoomFactor);
@@ -344,6 +345,7 @@ export function createLandmarkTour({
 
   function update(dt) {
     if (!active || !playlist.length) return;
+    uiToggle.update(dt);
     if (state.oceanMode || !state.cityMode || !state.earthGlobeMode) {
       stop(true);
       return;
@@ -389,7 +391,7 @@ export function createLandmarkTour({
 
     const dur = subSpots.length === 1 ? 13.0 : SPOT_HOLD_SEC;
     computeOrbitForSpot(spot, subT);
-    const k = subIdx === 0 && subT < 1.2 ? ease(Math.min(1, subT / 1.2)) : ease(Math.min(1, subT / FLY_TRANSITION_SEC));
+    const k = subIdx === 0 && subT < 2.5 ? ease(Math.min(1, subT / 2.5)) : ease(Math.min(1, subT / FLY_TRANSITION_SEC));
     camera.position.lerpVectors(fromPos, desiredPos, k);
     controls.target.lerpVectors(fromTarget, desiredTarget, k);
     controls.update();
@@ -421,6 +423,7 @@ export function createLandmarkTour({
       active = true;
       paused = false;
       document.body.classList.add('landmark-show');
+      uiToggle.start();
       wakeCursor();
       navigator.wakeLock
         ?.request('screen')
@@ -437,6 +440,7 @@ export function createLandmarkTour({
   function stop(quiet = false) {
     if (!active) return;
     active = false;
+    uiToggle.stop();
     paused = false;
     phase = 'idle';
     clearTimeout(titleTimer);
@@ -506,6 +510,7 @@ export function createLandmarkTour({
     updateStatusUi();
   });
   root.querySelector('.lt-exit').addEventListener('click', () => stop(false));
+  const uiToggle = createTourUiToggle(root, 'landmark-ui-hidden');
 
   window.addEventListener('mousemove', wakeCursor, { passive: true });
   window.addEventListener('touchstart', wakeCursor, { passive: true });
