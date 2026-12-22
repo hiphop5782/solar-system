@@ -161,6 +161,11 @@ const stack = []; // [{ title, items, idx }]
 let menuEl = null;
 let buildMain = null;
 export const tvMenuOpen = () => stack.length > 0;
+// 화면 위에 따로 뜬 창(바다 도감 등)이 열려 있으면 리모컨 키를 그 창이 받음: fn(키 이름) / null 이면 해제
+let modalKeys = null;
+export function setRemoteModal(fn) {
+  modalKeys = fn;
+}
 function ensureMenuEl() {
   if (menuEl) return menuEl;
   menuEl = document.createElement('div');
@@ -264,6 +269,7 @@ export function armBackGuard() {
 }
 // 뒤로: 메뉴가 열려 있으면 한 칸 닫기, 아니면 TV 메뉴 열기
 function tvBack() {
+  if (modalKeys && !tvMenuOpen()) return modalKeys('back');
   if (tvMenuOpen()) closeTvMenu();
   else openTvMenu();
 }
@@ -295,6 +301,16 @@ export function installRemote({ mainMenu, onEdge } = {}) {
       };
       const back = k === 'back' || k === 'esc';
       if (back) lastBackKey = performance.now();
+      if (modalKeys && !tvMenuOpen()) {
+        consume();
+        if (e.repeat && (k === 'ok' || back)) return;
+        if (k === 'ok') {
+          const now = performance.now();
+          if (now - lastOkAt < 180) return;
+          lastOkAt = now;
+        }
+        return modalKeys(k);
+      }
       if (tvMenuOpen()) {
         consume();
         if (e.repeat && (k === 'ok' || back || k === 'red')) return;
