@@ -7,6 +7,7 @@ export function createTourUiToggle(root, hiddenClass) {
   btn.type = 'button';
   btn.className = 'tour-ui-btn';
   root.appendChild(btn);
+  const fsBtn = createFullscreenButton(root);
   let hidden = false;
   let idle = 0;
   let on = false;
@@ -47,6 +48,45 @@ export function createTourUiToggle(root, hiddenClass) {
       return hidden;
     }
   };
+}
+
+// ⛶ 전체화면 버튼: 🙈 왼쪽에 붙고, 메뉴를 숨겨도 남음. 전체화면을 못 쓰는 브라우저(아이폰 사파리 등)에선 안 만듦
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement || null;
+const fsSupported = () => Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled || document.mozFullScreenEnabled || document.msFullscreenEnabled);
+
+function createFullscreenButton(root) {
+  if (!fsSupported()) return null;
+  document.body.classList.add('tour-fs-ok');
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'tour-fs-btn';
+  b.textContent = '⛶';
+  root.appendChild(b);
+  const sync = () => {
+    const full = Boolean(fsElement());
+    b.title = full ? '전체화면 끝내기' : '전체화면으로 보기';
+    b.setAttribute('aria-label', b.title);
+    b.setAttribute('aria-pressed', full ? 'true' : 'false');
+  };
+  b.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    b.blur();
+    const el = document.documentElement;
+    try {
+      if (!fsElement()) {
+        const req = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+        await req?.call(el);
+      } else {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
+        await exit?.call(document);
+      }
+    } catch (err) {
+      console.warn('Fullscreen request failed:', err);
+    }
+  });
+  for (const type of ['fullscreenchange', 'webkitfullscreenchange', 'mozfullscreenchange', 'MSFullscreenChange']) document.addEventListener(type, sync);
+  sync();
+  return b;
 }
 
 // 긴 제목은 줄을 바꾸지 않고 한 줄에 들어가게 글자 크기만 줄임 (화면 폭의 92%까지)

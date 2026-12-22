@@ -2,7 +2,7 @@
 // 태양 → 행성들을 천천히 돌아보며 이름·이야기를 보여 주고, 사이사이에 일식·혜성·탐사선 같은 우주 이벤트를 틀어 줌
 // 실제로 곧 일어나는 일식·월식·유성우가 있으면 그 이벤트를 먼저 보여 주고 날짜를 알려 줌
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=217';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=219';
 
 // 실제 천문 현상 (세계시 기준 날짜, 하루쯤 차이 날 수 있음)
 const REAL_EVENTS = [
@@ -81,7 +81,7 @@ export function upcomingSkyEvents(now = new Date(), days = 60) {
   return out.sort((a, b) => a.diff - b.diff);
 }
 
-export function createSpaceTour({ camera, controls, state, bodyEntries, eventsController, prepare, resetOverviewCamera }) {
+export function createSpaceTour({ camera, controls, state, bodyEntries, eventsController, prepare, resetOverviewCamera, setAsteroidsHidden }) {
   const root = document.createElement('div');
   root.id = 'space-tour';
   root.className = 'space-tour';
@@ -130,7 +130,6 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
       subEl.textContent = sub || '';
       subEl.hidden = !sub; // 설명이 없으면 빈 줄도 안 남게
       titleEl.classList.add('show');
-      titleEl._t = setTimeout(() => titleEl.classList.remove('show'), 6500);
     }, 400);
   }
   function setCard(lines) {
@@ -181,6 +180,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
     return bodyEntries.get(id).mesh.getWorldPosition(out);
   }
   const scaleV = new THREE.Vector3();
+  const moonTmp = new THREE.Vector3();
   function bodyRadius(id) {
     return bodyEntries.get(id).mesh.getWorldScale(scaleV).x;
   }
@@ -192,7 +192,17 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
     const ringed = e.data.hasRings;
     const dist = r * (id === 'sun' ? 3.6 : ringed ? 6.2 : 4.3) + 0.6;
     const sunAng = id === 'sun' ? 0 : Math.atan2(-outTarget.z, -outTarget.x);
-    const ang = sunAng + 0.85 + time * 0.035;
+    let ang = sunAng + 0.85 + time * 0.035;
+    if (id === 'moon') {
+      // 달은 지구 바로 옆이라, 아무 데서나 보면 지구가 달 뒤에 겹치거나 카메라가 지구 대기 안에 들어가 화면이 파랗게 덮임.
+      // 지구→달 방향에서 120°쯤 돌린 옆자리(지구 반대쪽 비스듬히)에서 보고, 두 자리 중 해 쪽에 가까운 곳을 고름
+      const earth = bodyPos('earth', moonTmp);
+      const away = Math.atan2(outTarget.z - earth.z, outTarget.x - earth.x);
+      const want = sunAng + 0.85;
+      const diff = (a) => Math.abs(Math.atan2(Math.sin(a - want), Math.cos(a - want)));
+      const side = diff(away + 2.1) <= diff(away - 2.1) ? away + 2.1 : away - 2.1;
+      ang = side + Math.sin(time * 0.05) * 0.2;
+    }
     const el = ringed ? 0.36 : 0.2;
     outPos.set(Math.cos(ang) * Math.cos(el) * dist, Math.sin(el) * dist, Math.sin(ang) * Math.cos(el) * dist).add(outTarget);
   }
@@ -225,6 +235,8 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
     }
     step = steps[idx];
     t = 0;
+    // 목성을 볼 땐 카메라가 소행성대 한가운데에 서서 바위가 목성을 가리므로 그동안만 소행성을 숨김
+    setAsteroidsHidden?.(step.kind === 'planet' && step.id === 'jupiter');
     fromPos.copy(camera.position);
     fromTarget.copy(controls.target);
     if (step.kind === 'overview') {
@@ -370,8 +382,9 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
     if (active) return;
     prepare?.();
     active = true;
-    saved = { isPlaying: state.isPlaying, speed: state.speedMultiplier, realTime: state.realTimeMode, stars: state.showConstellations };
+    saved = { isPlaying: state.isPlaying, speed: state.speedMultiplier, realTime: state.realTimeMode, stars: state.showConstellations, orbits: state.showOrbits };
     if (state.showConstellations) document.getElementById('btn-toggle-constellations')?.click(); // 별자리 선이 행성 위로 지나가지 않게
+    if (state.showOrbits) document.getElementById('btn-toggle-orbits')?.click(); // 궤도선도 순회 중엔 숨김 (끝나면 원래대로)
     state.realTimeMode = false;
     if (state.scaleMode !== 'kid') document.getElementById('btn-scale-kid')?.click();
     document.body.classList.add('space-show');
@@ -395,10 +408,12 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
     titleEl.classList.remove('show');
     cardEl.classList.remove('show');
     document.body.classList.remove('space-show');
+    setAsteroidsHidden?.(false);
     state.isPlaying = saved.isPlaying;
     state.speedMultiplier = saved.speed;
     state.realTimeMode = saved.realTime;
     if (saved.stars && !state.showConstellations) document.getElementById('btn-toggle-constellations')?.click();
+    if (saved.orbits && !state.showOrbits) document.getElementById('btn-toggle-orbits')?.click();
     if (!quiet) resetOverviewCamera();
     window.dispatchEvent(new CustomEvent('solar:state-change'));
   }

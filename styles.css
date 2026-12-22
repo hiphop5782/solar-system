@@ -2573,7 +2573,8 @@ body.landmark-cursor .landmark-tour-controls,
 }
 
 /* 우주·명소 순회: 오른쪽 위 🙈·👀 메뉴 숨기기/보이기 (바닷속과 같은 모양) */
-.tour-ui-btn {
+.tour-ui-btn,
+.tour-fs-btn {
   position: absolute;
   right: 2.2vw;
   top: 2.6vh;
@@ -2591,15 +2592,25 @@ body.landmark-cursor .landmark-tour-controls,
   opacity: 0.55;
   transition: opacity 0.3s ease;
 }
+.tour-fs-btn {
+  right: calc(2.2vw + 50px);
+}
 .tour-ui-btn:hover,
 .tour-ui-btn:focus-visible,
-body.landmark-cursor .tour-ui-btn {
+.tour-fs-btn:hover,
+.tour-fs-btn:focus-visible,
+body.landmark-cursor .tour-ui-btn,
+body.landmark-cursor .tour-fs-btn {
   opacity: 1;
 }
-/* 버튼 자리만큼 다른 메뉴를 왼쪽으로 */
+/* 버튼 자리만큼 다른 메뉴를 왼쪽으로 (⛶ 버튼이 없는 브라우저면 한 칸만) */
 body.space-show .space-tour-exit,
 body.landmark-show .landmark-tour-controls {
   right: calc(2.2vw + 50px);
+}
+body.tour-fs-ok.space-show .space-tour-exit,
+body.tour-fs-ok.landmark-show .landmark-tour-controls {
+  right: calc(2.2vw + 100px);
 }
 body.space-ui-hidden .space-tour-news,
 body.space-ui-hidden .space-tour-exit,
