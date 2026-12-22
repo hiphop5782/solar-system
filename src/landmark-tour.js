@@ -2,7 +2,7 @@
 // - 테마별(전체·전통 유산·대한민국 도시·세계 9대 명소) 순회 지원 & 주소창(?tour=landmark&group=...&id=...) 상태 유지
 // - 각 명소 진입 시 GLB 로드 완료까지 부드러운 암전 전환 후, 주요 포인트들을 드론 궤도 비행하며 야경/설명 자막 연출
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=220';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=221';
 
 export const LANDMARK_TOUR_COLLECTIONS = [
   { id: 'all', label: '🌐 전체', fullLabel: '세계·한국 전체 명소' },

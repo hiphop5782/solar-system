@@ -945,11 +945,10 @@ def drape_osm_highways(
 
 
 def compute_shoreline_terrain_color(w, avg_z, max_z, water_z, is_coastal, is_park, n):
-    """Returns blended linear vertex color smoothly feathering shore sand/pebbles/moss into shallow water."""
+    """Returns blended linear vertex color smoothly feathering shore sand/pebbles/moss/forest without stepped seams."""
     if max_z < water_z + 0.02 and w >= 0.42:
         return (0.04, 0.16, 0.28, 1.0)
     if w >= 0.18:
-        # Organic wet shore sand / pebble silt bank transition
         bank_t = max(0.0, min(1.0, (w - 0.18) / 0.26))
         wet_sand = (0.48 + n if is_coastal else 0.34 + n, 0.43 + n if is_coastal else 0.33 + n, 0.34 + n if is_coastal else 0.27 + n)
         shallow_bed = (0.08 + n, 0.22 + n, 0.27 + n)
@@ -957,13 +956,87 @@ def compute_shoreline_terrain_color(w, avg_z, max_z, water_z, is_coastal, is_par
         g = wet_sand[1] * (1.0 - bank_t) + shallow_bed[1] * bank_t
         b = wet_sand[2] * (1.0 - bank_t) + shallow_bed[2] * bank_t
         return (max(0.02, r), max(0.04, g), max(0.06, b), 1.0)
-    if is_coastal and avg_z < 2.2:
-        return (0.76 + n, 0.69 + n, 0.54 + n, 1.0)
+
+    urban = (0.21 + n, 0.23 + n, 0.25 + n)
+    park_green = (0.14 + n, 0.41 + n, 0.17 + n)
+    forest_green = (0.14 + n, 0.36 + n, 0.16 + n)
+
     if is_park:
-        return (0.14 + n, 0.42 + n, 0.17 + n, 1.0)
-    if avg_z > 20.0:
-        return (0.14 + n, 0.36 + n, 0.16 + n, 1.0)
-    return (0.21 + n, 0.23 + n, 0.26 + n, 1.0)
+        base_r, base_g, base_b = park_green
+    else:
+        # Smooth continuous hill transition from urban valley up into green hillside forest (zero 20m cliff step)
+        ht = max(0.0, min(1.0, (avg_z - 12.0) / 11.0))
+        ht = ht * ht * (3.0 - 2.0 * ht)
+        base_r = urban[0] * (1.0 - ht) + forest_green[0] * ht
+        base_g = urban[1] * (1.0 - ht) + forest_green[1] * ht
+        base_b = urban[2] * (1.0 - ht) + forest_green[2] * ht
+
+    if is_coastal and avg_z < 4.5:
+        sand_t = max(0.0, min(1.0, (4.5 - avg_z) / 2.8))
+        sand_t = sand_t * sand_t * (3.0 - 2.0 * sand_t)
+        sand = (0.74 + n, 0.67 + n, 0.52 + n)
+        base_r = base_r * (1.0 - sand_t) + sand[0] * sand_t
+        base_g = base_g * (1.0 - sand_t) + sand[1] * sand_t
+        base_b = base_b * (1.0 - sand_t) + sand[2] * sand_t
+
+    return (max(0.02, base_r), max(0.03, base_g), max(0.03, base_b), 1.0)
+
+
+def paint_smooth_terrain_bmesh(bm_ter, col_layer, vgrid, water_fn, is_park_fn, water_z, is_coastal, blur_passes=2, color_override_fn=None):
+    """Paints shared per-vertex colors, smooth-shades every quad, and blurs dry land softly to erase grid tiles."""
+    gy = len(vgrid)
+    gx = len(vgrid[0]) if gy else 0
+    cols = [[None] * gx for _ in range(gy)]
+    is_wet = [[False] * gx for _ in range(gy)]
+
+    for j in range(gy):
+        for i in range(gx):
+            co = vgrid[j][i].co
+            x, y, z = co.x, co.y, co.z
+            # Continuous low-frequency world noise (never grid-indexed sin(i*1.7+j*2.3))
+            n = 0.010 * math.sin(x * 0.029 + y * 0.021) + 0.006 * math.cos(x * 0.017 - y * 0.025)
+            wf = water_fn(x, y)
+            if z < water_z + 0.02 and wf >= 0.42:
+                is_wet[j][i] = True
+            ov = color_override_fn(x, y, z, wf, n) if color_override_fn is not None else None
+            if ov is not None:
+                cols[j][i] = ov
+            else:
+                cols[j][i] = compute_shoreline_terrain_color(wf, z, z, water_z, is_coastal, is_park_fn(x, y, z), n)
+
+    for _ in range(blur_passes):
+        nxt = [[cols[j][i] for i in range(gx)] for j in range(gy)]
+        for j in range(gy):
+            for i in range(gx):
+                if is_wet[j][i]:
+                    continue
+                acc_r = acc_g = acc_b = w_sum = 0.0
+                for dj, di in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    nj, ni = j + dj, i + di
+                    if 0 <= nj < gy and 0 <= ni < gx and not is_wet[nj][ni]:
+                        c = cols[nj][ni]
+                        acc_r += c[0]
+                        acc_g += c[1]
+                        acc_b += c[2]
+                        w_sum += 1.0
+                if w_sum > 0.0:
+                    sc = cols[j][i]
+                    nxt[j][i] = (
+                        sc[0] * 0.50 + (acc_r / w_sum) * 0.50,
+                        sc[1] * 0.50 + (acc_g / w_sum) * 0.50,
+                        sc[2] * 0.50 + (acc_b / w_sum) * 0.50,
+                        1.0,
+                    )
+        cols = nxt
+
+    vert_col_map = {vgrid[j][i].index: cols[j][i] for j in range(gy) for i in range(gx)}
+    for j in range(gy - 1):
+        for i in range(gx - 1):
+            v00, v10, v11, v01 = vgrid[j][i], vgrid[j][i + 1], vgrid[j + 1][i + 1], vgrid[j + 1][i]
+            f = bm_ter.faces.new((v00, v10, v11, v01))
+            f.smooth = True
+            for loop in f.loops:
+                loop[col_layer] = vert_col_map[loop.vert.index]
 
 
 def add_natural_city_tree(bm_trunks, bm_leaves, bm_add_cyl_fn, bm_add_sphere_fn, x, y, z0, sc=1.0, seed=0):
