@@ -71,6 +71,7 @@ const cleanDesc = (s = '') =>
   s
     .replace(/\s*\([^)]*(화면|자유|드래그|클릭)[^)]*\)|\s*"[^"]*"을 눌러보세요!?/g, '')
     .replace(/^[^\w가-힣]+/, '')
+    .replace(/^[^—]{1,40}—\s*/, '') // 제목에 이미 있는 이름(“경주 불국사 —”)은 빼기
     .trim();
 
 const ease = (x) => x * x * (3 - 2 * x);
@@ -213,7 +214,7 @@ export function createLandmarkTour({
     const lm = playlist[lmIdx];
     const tod = cityController.getTimeOfDay?.() === 'night' ? '🌙 야경' : '☀️ 낮';
     statusBadgeEl.textContent = `${colDef.label} · ${lmIdx + 1}/${playlist.length}${paused ? ' · ⏸ 일시정지' : ''}`;
-    statusSubEl.textContent = lm ? `${lm.emoji} ${lm.city} (${lm.name}) · ${tod}` : '';
+    statusSubEl.textContent = lm ? tod : ''; // 이름은 가운데 제목에 이미 있음
     if (pauseBtn) pauseBtn.textContent = paused ? '▶' : '⏸';
     if (timeBtn) timeBtn.textContent = cityController.getTimeOfDay?.() === 'night' ? '☀️' : '🌙';
     groupsEl.querySelectorAll('.lt-group-btn').forEach((b) => {
@@ -222,14 +223,13 @@ export function createLandmarkTour({
   }
 
   function showTitleCard(lm) {
-    const colDef = LANDMARK_TOUR_COLLECTIONS.find((c) => c.id === group) || LANDMARK_TOUR_COLLECTIONS[0];
     clearTimeout(titleTimer);
     titleEl.classList.remove('show');
     cardEl.classList.remove('show');
     titleTimer = setTimeout(() => {
       if (!active) return;
       titleEl.querySelector('strong').textContent = `${lm.emoji} ${lm.name}`;
-      titleEl.querySelector('span').textContent = `${lm.city} · ${lm.country} — ${colDef.fullLabel}`;
+      titleEl.querySelector('span').textContent = `${lm.city} · ${lm.country}`;
       titleEl.classList.add('show');
       cardEl.querySelector('p').textContent = cleanDesc(lm.desc);
       const spot = subSpots[subIdx];
