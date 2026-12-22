@@ -2323,6 +2323,7 @@ body.space-show .space-tour {
   letter-spacing: -0.02em;
   white-space: nowrap;
 }
+.space-tour-title span[hidden] { display: none; }
 .space-tour-title span {
   display: block;
   margin-top: 6px;
