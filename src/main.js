@@ -3,18 +3,18 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=217';
-import { CONSTELLATIONS } from './data/constellations.js?v=217';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=217';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=217';
-import { createSpaceEventsController } from './events.js?v=217';
-import { createCityDioramaController } from './city.js?v=217';
-import { createOceanController } from './ocean.js?v=217';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=217';
-import { DIVE_SITES } from './data/ocean.js?v=217';
-import { createPlanetLook, createRockGeometry, createSky } from './planet-look.js?v=217';
-import { createSpaceTour } from './space-tour.js?v=217';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=217';
+import { CELESTIAL_BODIES } from './data/planets.js?v=219';
+import { CONSTELLATIONS } from './data/constellations.js?v=219';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=219';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=219';
+import { createSpaceEventsController } from './events.js?v=219';
+import { createCityDioramaController } from './city.js?v=219';
+import { createOceanController } from './ocean.js?v=219';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=219';
+import { DIVE_SITES } from './data/ocean.js?v=219';
+import { createPlanetLook, createRockGeometry, createSky } from './planet-look.js?v=219';
+import { createSpaceTour } from './space-tour.js?v=219';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=219';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -516,8 +516,9 @@ for (let i = 0; i < ASTEROID_COUNT; i++) {
 
 const dummy = new THREE.Object3D();
 function updateAsteroids(dt) {
-  const inner = state.scaleMode === 'kid' ? 40.5 : 140 * 2.2;
-  const outer = state.scaleMode === 'kid' ? 47.0 : 140 * 3.4;
+  // 아이 크기에선 화성(해에서 가장 멀 때 표면 40.3)과 목성(가장 가까울 때 표면 46.2) 사이에만 놓아 행성과 안 겹치게
+  const inner = state.scaleMode === 'kid' ? 41.2 : 140 * 2.2;
+  const outer = state.scaleMode === 'kid' ? 45.2 : 140 * 3.4;
   const sizeScale = state.scaleMode === 'kid' ? 1.0 : 1.8;
 
   for (let i = 0; i < ASTEROID_COUNT; i++) {
@@ -4483,6 +4484,7 @@ const spaceTour = createSpaceTour({
   bodyEntries,
   eventsController,
   resetOverviewCamera,
+  setAsteroidsHidden: (h) => { asteroidMat.visible = !h; },
   prepare() {
     closeMobileMenu();
     if (eventsController.isActive()) eventsController.exitEvent();
