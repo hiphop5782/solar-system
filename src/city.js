@@ -436,29 +436,112 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     return merged;
   }
 
+  function _buildJitteredBlob(rx, ry, rz, detail, colorHex, offset, seed = 0, shadeBottom = true) {
+    const geom = new THREE.IcosahedronGeometry(1, detail);
+    const nonIdx = geom.index ? geom.toNonIndexed() : geom;
+    geom.dispose?.();
+    const pos = nonIdx.getAttribute('position');
+    const col = new Float32Array(pos.count * 3);
+    const base = new THREE.Color(colorHex);
+    const tmpC = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i);
+      let y = pos.getY(i);
+      let z = pos.getZ(i);
+      const ang = Math.atan2(z, x);
+      const wobble = 1.0 + 0.19 * Math.sin(ang * 3.0 + seed * 1.7 + y * 2.4) + 0.12 * Math.cos(ang * 5.0 - seed * 2.3);
+      // Flatten underside slightly like real flat-bottomed Korean pine clouds & natural leaf clusters
+      const ySculpt = y < 0 ? y * 0.62 : y * (0.94 + 0.12 * Math.sin(ang * 2.0 + seed));
+      const px = x * rx * wobble + offset[0];
+      const py = ySculpt * ry * (0.92 + 0.1 * Math.cos(ang * 4.0 + seed)) + offset[1];
+      const pz = z * rz * wobble + offset[2];
+      pos.setXYZ(i, px, py, pz);
+      const shade = shadeBottom ? THREE.MathUtils.clamp(0.76 + (y + 1.0) * 0.22, 0.72, 1.18) : 1.0;
+      tmpC.copy(base).multiplyScalar(shade);
+      col[i * 3] = tmpC.r;
+      col[i * 3 + 1] = tmpC.g;
+      col[i * 3 + 2] = tmpC.b;
+    }
+    nonIdx.computeVertexNormals();
+    nonIdx.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return nonIdx;
+  }
+
+  function _mergeColoredGeoms(baked) {
+    let totalCount = 0;
+    for (const g of baked) totalCount += g.getAttribute('position').count;
+    const outPos = new Float32Array(totalCount * 3);
+    const outNorm = new Float32Array(totalCount * 3);
+    const outCol = new Float32Array(totalCount * 3);
+    let ptr = 0;
+    for (const g of baked) {
+      const p = g.getAttribute('position').array;
+      const n = g.getAttribute('normal').array;
+      const c = g.getAttribute('color').array;
+      outPos.set(p, ptr);
+      outNorm.set(n, ptr);
+      outCol.set(c, ptr);
+      ptr += p.length;
+      g.dispose();
+    }
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute('position', new THREE.BufferAttribute(outPos, 3));
+    merged.setAttribute('normal', new THREE.BufferAttribute(outNorm, 3));
+    merged.setAttribute('color', new THREE.BufferAttribute(outCol, 3));
+    merged.computeBoundingSphere();
+    return merged;
+  }
+
   function getMountainTreeAssets() {
     if (mountainTreeAssets) return mountainTreeAssets;
-    // Korean Red Pine (소나무): slightly crooked trunk + 3 layered asymmetric canopy tiers
-    const pineGeom = mergeNonIndexedParts([
-      { geom: new THREE.CylinderGeometry(0.18, 0.36, 4.4, 5), colorHex: 0x5c3c28, offset: [0, 2.2, 0] },
-      { geom: new THREE.ConeGeometry(2.35, 2.2, 7), colorHex: 0x1d4a29, offset: [0.18, 4.5, -0.12] },
-      { geom: new THREE.ConeGeometry(1.95, 2.1, 7), colorHex: 0x245830, offset: [-0.20, 6.0, 0.16] },
-      { geom: new THREE.ConeGeometry(1.35, 1.9, 6), colorHex: 0x2d6837, offset: [0.08, 7.3, 0.05] }
+    // 1. Korean Red Pine (소나무 적송): crooked reddish trunk splitting into broad windswept needle clouds
+    const pineTrunks = mergeNonIndexedParts([
+      { geom: new THREE.CylinderGeometry(0.24, 0.42, 3.0, 6), colorHex: 0x6a4029, offset: [0, 1.5, 0] },
+      { geom: new THREE.CylinderGeometry(0.16, 0.24, 2.4, 6), colorHex: 0x845236, offset: [0.28, 3.8, -0.14] },
+      { geom: new THREE.CylinderGeometry(0.11, 0.16, 1.8, 5), colorHex: 0x8c593c, offset: [-0.65, 4.4, 0.35] }
     ]);
-    // Korean Broadleaf Oak/Maple (활엽수): trunk + 3 overlapping organic foliage lobes
-    const oakGeom = mergeNonIndexedParts([
-      { geom: new THREE.CylinderGeometry(0.20, 0.34, 3.6, 5), colorHex: 0x543a27, offset: [0, 1.8, 0] },
-      { geom: new THREE.IcosahedronGeometry(2.1, 1), colorHex: 0x27572a, offset: [-0.75, 4.8, 0.38], scale: [1.05, 0.86, 0.96] },
-      { geom: new THREE.IcosahedronGeometry(1.95, 1), colorHex: 0x2f6831, offset: [0.82, 4.6, -0.45], scale: [1.0, 0.85, 1.05] },
-      { geom: new THREE.IcosahedronGeometry(1.85, 1), colorHex: 0x377535, offset: [0.05, 6.0, 0.08], scale: [1.02, 0.88, 1.0] }
+    const pineGeom = _mergeColoredGeoms([
+      pineTrunks,
+      _buildJitteredBlob(2.25, 0.92, 2.1, 1, 0x194626, [-0.85, 5.1, 0.42], 1.1),
+      _buildJitteredBlob(2.45, 0.98, 2.25, 1, 0x20542d, [0.55, 5.7, -0.32], 2.4),
+      _buildJitteredBlob(1.95, 0.85, 1.85, 1, 0x286335, [-0.25, 6.4, -0.55], 3.7),
+      _buildJitteredBlob(1.65, 0.78, 1.60, 1, 0x2f6d3b, [0.18, 7.0, 0.18], 5.0)
     ]);
+
+    // 2. Korean Broadleaf Oak/Zelkova (상수리·느티나무): multi-forked branches + lush irregular leafy crown
+    const oakTrunks = mergeNonIndexedParts([
+      { geom: new THREE.CylinderGeometry(0.22, 0.40, 2.9, 6), colorHex: 0x523926, offset: [0, 1.45, 0] },
+      { geom: new THREE.CylinderGeometry(0.12, 0.20, 1.9, 5), colorHex: 0x5e422c, offset: [-0.55, 3.4, 0.32] },
+      { geom: new THREE.CylinderGeometry(0.12, 0.20, 1.8, 5), colorHex: 0x5e422c, offset: [0.58, 3.3, -0.35] }
+    ]);
+    const oakGeom = _mergeColoredGeoms([
+      oakTrunks,
+      _buildJitteredBlob(2.05, 1.35, 1.95, 1, 0x224d23, [-0.95, 4.7, 0.48], 0.8),
+      _buildJitteredBlob(2.00, 1.30, 1.95, 1, 0x295b28, [0.95, 4.6, -0.46], 2.1),
+      _buildJitteredBlob(1.85, 1.25, 1.85, 1, 0x2e642b, [-0.20, 5.0, -0.88], 3.4),
+      _buildJitteredBlob(1.75, 1.20, 1.75, 1, 0x366f30, [0.15, 5.2, 0.85], 4.6),
+      _buildJitteredBlob(2.10, 1.45, 2.00, 1, 0x3b7833, [0.05, 6.2, 0.04], 6.1)
+    ]);
+
+    // 3. Mountain Conifer/Spruce (전나무): tapered tiers of feathered wavy needle boughs
+    const firTrunks = mergeNonIndexedParts([
+      { geom: new THREE.CylinderGeometry(0.14, 0.34, 5.8, 6), colorHex: 0x573b27, offset: [0, 2.9, 0] }
+    ]);
+    const firGeom = _mergeColoredGeoms([
+      firTrunks,
+      _buildJitteredBlob(2.20, 1.05, 2.20, 1, 0x163d23, [0.08, 3.7, -0.06], 1.5),
+      _buildJitteredBlob(1.85, 1.05, 1.85, 1, 0x1c4a2a, [-0.10, 5.1, 0.08], 2.8),
+      _buildJitteredBlob(1.42, 1.00, 1.42, 1, 0x245931, [0.05, 6.5, -0.04], 4.1),
+      _buildJitteredBlob(0.92, 0.95, 0.92, 1, 0x2b6637, [0.0, 7.8, 0.02], 5.4)
+    ]);
+
     const mat = new THREE.MeshStandardMaterial({
       name: 'SeoulMountainForestMat',
       vertexColors: true,
-      roughness: 0.90,
-      metalness: 0.02
+      roughness: 0.92,
+      metalness: 0.0
     });
-    mountainTreeAssets = { pineGeom, oakGeom, mat };
+    mountainTreeAssets = { pineGeom, oakGeom, firGeom, mat };
     return mountainTreeAssets;
   }
 
@@ -537,6 +620,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
     const pines = [];
     const oaks = [];
+    const firs = [];
     const v0 = new THREE.Vector3();
     const v1 = new THREE.Vector3();
     const v2 = new THREE.Vector3();
@@ -544,6 +628,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const e2 = new THREE.Vector3();
     const norm = new THREE.Vector3();
 
+    // Pass 1: Collect ALL eligible forest triangles across the ENTIRE terrain (avoid early cap starvation on one edge!)
+    const forestTris = [];
     for (const ter of terrains) {
       const pa = ter.geometry.getAttribute('position');
       if (!pa) continue;
@@ -552,7 +638,6 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       const idx = ter.geometry.getIndex();
       const triCount = idx ? Math.floor(idx.count / 3) : Math.floor(pa.count / 3);
       for (let t = 0; t < triCount; t++) {
-        if (pines.length + oaks.length >= maxTrees) break;
         const i0 = idx ? idx.getX(t * 3) : t * 3;
         const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
         const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
@@ -560,16 +645,14 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         v1.fromBufferAttribute(pa, i1).applyMatrix4(relMat);
         v2.fromBufferAttribute(pa, i2).applyMatrix4(relMat);
         const avgY = (v0.y + v1.y + v2.y) / 3;
-        const cx = (v0.x + v1.x + v2.x) / 3;
-        const cz = (v0.z + v1.z + v2.z) / 3;
 
         let isForestTri = false;
         if (ca) {
           const avgR = (ca.getX(i0) + ca.getX(i1) + ca.getX(i2)) / 3;
           const avgG = (ca.getY(i0) + ca.getY(i1) + ca.getY(i2)) / 3;
-          isForestTri = (avgG > avgR * 1.15 && avgG > 0.20) || (avgY > 46);
+          isForestTri = (avgG > avgR * 1.10 && avgG > 0.17) || avgY > 44;
         } else {
-          isForestTri = avgY > 48;
+          isForestTri = avgY > 46;
         }
         if (!isForestTri) continue;
 
@@ -579,39 +662,55 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const area2 = norm.length();
         if (area2 < 2.0) continue;
         const ny = Math.abs(norm.y) / area2;
-        if (ny < 0.44) continue; // skip sheer rock cliffs
+        if (ny < 0.38) continue; // skip sheer cliff rock walls
 
-        const area = area2 * 0.5;
-        const exactCount = area / 215.0;
-        const count = Math.floor(exactCount) + (hash2(cx, cz, 1) < (exactCount % 1) ? 1 : 0);
-        for (let k = 0; k < count; k++) {
-          if (pines.length + oaks.length >= maxTrees) break;
-          let u = hash2(cx, cz, k * 3 + 2);
-          let v = hash2(cx, cz, k * 3 + 3);
-          if (u + v > 1) {
-            u = 1 - u;
-            v = 1 - v;
-          }
-          const w = 1 - u - v;
-          const px = v0.x * w + v1.x * u + v2.x * v;
-          const py = v0.y * w + v1.y * u + v2.y * v;
-          const pz = v0.z * w + v1.z * u + v2.z * v;
-          if (py < -22) continue;
-          if (Math.hypot(px, pz) < 115 && py > 180) continue; // Keep Namsan Summit plaza clear
-          if (isBlocked(px, pz)) continue;
-
-          const hSel = hash2(px, pz, 9);
-          const isPine = hSel < (py > 85 ? 0.58 : 0.42);
-          const sc = 0.78 + hash2(px, pz, 11) * 0.68;
-          const yaw = hash2(px, pz, 13) * Math.PI * 2;
-          const item = { px, py: py - 0.45, pz, sc, yaw, tint: hash2(px, pz, 17) };
-          if (isPine) pines.push(item);
-          else oaks.push(item);
-        }
+        const cx = (v0.x + v1.x + v2.x) / 3;
+        const cz = (v0.z + v1.z + v2.z) / 3;
+        forestTris.push({
+          x0: v0.x, y0: v0.y, z0: v0.z,
+          x1: v1.x, y1: v1.y, z1: v1.z,
+          x2: v2.x, y2: v2.y, z2: v2.z,
+          cx, cz, area: area2 * 0.5,
+          sortKey: hash2(cx, cz, 5)
+        });
       }
     }
 
-    const { pineGeom, oakGeom, mat } = getMountainTreeAssets();
+    // Uniform deterministic shuffle across the whole terrain + boost maxTrees cleanly for lush coverage
+    forestTris.sort((a, b) => a.sortKey - b.sortKey);
+    const targetMax = Math.max(maxTrees, currentLandmarkId.startsWith('kr-') ? 4800 : maxTrees);
+
+    for (const tri of forestTris) {
+      if (pines.length + oaks.length + firs.length >= targetMax) break;
+      const exactCount = tri.area / 145.0;
+      const count = Math.floor(exactCount) + (hash2(tri.cx, tri.cz, 1) < (exactCount % 1) ? 1 : 0);
+      for (let k = 0; k < count; k++) {
+        if (pines.length + oaks.length + firs.length >= targetMax) break;
+        let u = hash2(tri.cx, tri.cz, k * 3 + 2);
+        let v = hash2(tri.cx, tri.cz, k * 3 + 3);
+        if (u + v > 1) {
+          u = 1 - u;
+          v = 1 - v;
+        }
+        const w = 1 - u - v;
+        const px = tri.x0 * w + tri.x1 * u + tri.x2 * v;
+        const py = tri.y0 * w + tri.y1 * u + tri.y2 * v;
+        const pz = tri.z0 * w + tri.z1 * u + tri.z2 * v;
+        if (py < -22) continue;
+        if (currentLandmarkId === 'seoul-tower' && Math.hypot(px, pz) < 115 && py > 180) continue;
+        if (isBlocked(px, pz)) continue;
+
+        const hSel = hash2(px, pz, 9);
+        const sc = 0.85 + hash2(px, pz, 11) * 0.80;
+        const yaw = hash2(px, pz, 13) * Math.PI * 2;
+        const item = { px, py: py - 0.5, pz, sc, yaw, tint: hash2(px, pz, 17) };
+        if (hSel < 0.44) pines.push(item);
+        else if (hSel < 0.84) oaks.push(item);
+        else firs.push(item);
+      }
+    }
+
+    const { pineGeom, oakGeom, firGeom, mat } = getMountainTreeAssets();
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
     const buildInst = (items, geom, isOak, name) => {
@@ -624,14 +723,16 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       for (let i = 0; i < items.length; i++) {
         const it = items[i];
         dummy.position.set(it.px, it.py, it.pz);
-        dummy.rotation.set((it.tint - 0.5) * 0.08, it.yaw, (it.tint - 0.5) * 0.06);
-        dummy.scale.set(it.sc * (0.9 + it.tint * 0.22), it.sc * (0.92 + (1 - it.tint) * 0.25), it.sc * (0.9 + it.tint * 0.22));
+        dummy.rotation.set((it.tint - 0.5) * 0.11, it.yaw, (it.tint - 0.5) * 0.09);
+        dummy.scale.set(it.sc * (0.9 + it.tint * 0.24), it.sc * (0.92 + (1 - it.tint) * 0.28), it.sc * (0.9 + it.tint * 0.24));
         dummy.updateMatrix();
         inst.setMatrixAt(i, dummy.matrix);
-        if (isOak && it.tint > 0.91) {
-          col.setRGB(1.26, 0.94, 0.52); // Occasional warm Korean autumn/golden oak leaf accent
+        if (isOak && it.tint > 0.88) {
+          col.setRGB(1.16, 0.84, 0.44); // Soft autumn oak/ginkgo highlight
+        } else if (isOak && it.tint < 0.10) {
+          col.setRGB(1.10, 0.68, 0.42); // Soft autumn maple russet accent
         } else {
-          col.setRGB(0.82 + it.tint * 0.30, 0.88 + (1 - it.tint) * 0.26, 0.78 + it.tint * 0.22);
+          col.setRGB(0.84 + it.tint * 0.28, 0.90 + (1 - it.tint) * 0.24, 0.80 + it.tint * 0.20);
         }
         inst.setColorAt(i, col);
       }
@@ -641,6 +742,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     };
     buildInst(pines, pineGeom, false, 'SeoulMountainPines');
     buildInst(oaks, oakGeom, true, 'SeoulMountainOaks');
+    buildInst(firs, firGeom, false, 'SeoulMountainFirs');
   }
 
   function getBuildingPbrMaps(matName, templateMap) {
@@ -809,7 +911,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function createNightWindowEmissiveMap(matName, templateMap) {
     const flipY = templateMap ? !!templateMap.flipY : false;
-    const cacheKey = `${matName}:v3:${flipY ? 1 : 0}`;
+    const cacheKey = `${matName}:v4:${flipY ? 1 : 0}`;
     if (nightWindowMapCache.has(cacheKey)) return nightWindowMapCache.get(cacheKey);
 
     const w = 512;
@@ -822,22 +924,21 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     ctx.fillRect(0, 0, w, h);
 
     if (matName === 'CityBuildingRetailGround') {
-      // Glowing 1st-floor retail shop windows & Korean store signboard strips
+      // Soft warm 1st-floor shop windows & gentle signage
       const cols = 4;
       const cellW = w / cols;
       for (let col = 0; col < cols; col++) {
         const g = ctx.createLinearGradient(0, 170, 0, 480);
-        g.addColorStop(0, '#fff7ed');
-        g.addColorStop(1, '#fbbf24');
+        g.addColorStop(0, '#d9be8b');
+        g.addColorStop(1, '#b88332');
         ctx.fillStyle = g;
-        ctx.fillRect(col * cellW + 10, 175, cellW - 20, 300);
+        ctx.fillRect(col * cellW + 12, 180, cellW - 24, 290);
         ctx.fillStyle = '#000000';
         for (let mx = col * cellW + 38; mx < (col + 1) * cellW - 12; mx += 38) {
-          ctx.fillRect(mx, 175, 4, 300);
+          ctx.fillRect(mx, 180, 4, 290);
         }
-        // Bright colored upper signboard light
-        ctx.fillStyle = col % 2 === 0 ? '#bae6fd' : '#fde68a';
-        ctx.fillRect(col * cellW + 16, 72, cellW - 32, 74);
+        ctx.fillStyle = col % 2 === 0 ? '#8db7cf' : '#c7ad6f';
+        ctx.fillRect(col * cellW + 18, 76, cellW - 36, 68);
       }
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -857,8 +958,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       for (let r = 0; r < rows; r++) {
         for (let col = 0; col < cols; col++) {
           if ((r + col) % 2 === 0) {
-            ctx.fillStyle = '#fed7aa';
-            ctx.fillRect(col * cw + 28, r * ch + 46, cw - 56, ch - 92);
+            ctx.fillStyle = '#cca06a';
+            ctx.fillRect(col * cw + 30, r * ch + 48, cw - 60, ch - 96);
           }
         }
       }
@@ -889,27 +990,27 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
     const isOffice = !isApt && !isBrick;
     for (let row = 0; row < rows; row++) {
-      const floorLitRatio = isOffice ? ((row + seed) % 3 === 0 ? 0.72 : 0.42) : 0.38;
+      const floorLitRatio = isOffice ? ((row + seed) % 3 === 0 ? 0.50 : 0.32) : 0.28;
       for (let col = 0; col < cols; col++) {
         const hash = Math.abs(Math.sin((row + 1) * 19.31 + (col + 1) * 47.17 + seed * 13.7)) % 1.0;
         if (hash > floorLitRatio) continue;
 
         const toneHash = Math.abs(Math.cos((row + 3) * 31.7 + (col + 2) * 17.3 + seed)) % 1.0;
-        let topCol = '#fef3c7';
-        let botCol = '#fde047';
+        let topCol = '#d8bf8a';
+        let botCol = '#b58638';
         if (isApt || isBrick) {
-          topCol = toneHash < 0.5 ? '#fde68a' : '#fed7aa';
-          botCol = toneHash < 0.5 ? '#f59e0b' : '#fb923c';
+          topCol = toneHash < 0.5 ? '#d9b578' : '#cfa06e';
+          botCol = toneHash < 0.5 ? '#a86e28' : '#b36634';
         } else {
           if (toneHash < 0.42) {
-            topCol = '#f8fafc';
-            botCol = '#e2e8f0';
+            topCol = '#b7c7d6';
+            botCol = '#8a9fb2';
           } else if (toneHash < 0.72) {
-            topCol = '#fef3c7';
-            botCol = '#fde68a';
+            topCol = '#d9be8a';
+            botCol = '#b58c42';
           } else {
-            topCol = '#e0f2fe';
-            botCol = '#7dd3fc';
+            topCol = '#9ec4d9';
+            botCol = '#5c93b5';
           }
         }
 
@@ -2349,19 +2450,19 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const mn = m.name || '';
         if (mn === 'TowerShaftGlow') {
           if (isNight) {
-            m.emissive.setHex(0xec4899);
-            m.emissiveIntensity = 2.1;
+            m.emissive.setHex(0xd9468f);
+            m.emissiveIntensity = 0.85;
           } else {
             m.emissive.setHex(0x000000);
             m.emissiveIntensity = 0;
           }
         } else if (mn.startsWith('Neon') || mn === 'BeaconRed' || mn === 'FerryNeonCyan') {
-          m.emissiveIntensity = isNight ? 4.2 : 0.35;
+          m.emissiveIntensity = isNight ? 1.4 : 0.25;
         } else if (mn === 'ObsGlass') {
           if (isNight) {
-            m.emissive.setHex(0x38bdf8);
+            m.emissive.setHex(0x2884b8);
             m.emissiveMap = createNightWindowEmissiveMap('CityBuildingCyan', m.map);
-            m.emissiveIntensity = 1.45;
+            m.emissiveIntensity = 0.58;
           } else {
             m.emissive.setHex(0x1e3a8a);
             m.emissiveMap = null;
@@ -2370,9 +2471,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           m.needsUpdate = true;
         } else if (mn === 'Seoul63Gold') {
           if (isNight) {
-            m.emissive.setHex(0xfbbf24);
+            m.emissive.setHex(0xc98a2c);
             m.emissiveMap = createNightWindowEmissiveMap('CityBuildingCopper', m.map);
-            m.emissiveIntensity = 1.65;
+            m.emissiveIntensity = 0.65;
           } else {
             m.emissive.setHex(0x92400e);
             m.emissiveMap = null;
@@ -2380,123 +2481,126 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           }
           m.needsUpdate = true;
         } else if (mn === 'LobbyGlass' || mn === 'MintGlass' || mn === 'FerryCabinGlass' || mn === 'ArenaGlass') {
-          m.emissiveIntensity = isNight ? 1.55 : 0.16;
+          m.emissiveIntensity = isNight ? 0.62 : 0.14;
         } else if (mn === 'BotanicETFE') {
           m.transparent = true;
           m.opacity = isNight ? 0.62 : 0.46;
           m.depthWrite = false;
           m.emissive.setHex(isNight ? 0x10b981 : 0x0f766e);
-          m.emissiveIntensity = isNight ? 0.72 : 0.16;
+          m.emissiveIntensity = isNight ? 0.36 : 0.14;
         } else if (mn === 'OperaGatRoof') {
           m.emissive.setHex(isNight ? 0x1e293b : 0x000000);
-          m.emissiveIntensity = isNight ? 0.32 : 0;
+          m.emissiveIntensity = isNight ? 0.20 : 0;
         } else if (mn === 'Parc1Red') {
-          m.emissive.setHex(isNight ? 0xdc2626 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.78 : 0.0;
+          m.emissive.setHex(isNight ? 0xb91c1c : 0x000000);
+          m.emissiveIntensity = isNight ? 0.42 : 0.0;
         } else if (mn === 'AssemblyDomeTurq' || mn === 'BridgeSteelArch') {
           m.emissive.setHex(isNight ? 0x0d9488 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.76 : 0;
+          m.emissiveIntensity = isNight ? 0.42 : 0;
         } else if (mn === 'HanRiverWater') {
           m.roughness = 0.14;
           m.metalness = 0.34;
-          m.emissive.setHex(isNight ? 0x082f49 : 0x06203a);
-          m.emissiveIntensity = isNight ? 0.55 : 0.14;
+          m.emissive.setHex(isNight ? 0x092b44 : 0x06203a);
+          m.emissiveIntensity = isNight ? 0.30 : 0.14;
           m.polygonOffset = true;
           m.polygonOffsetFactor = -1;
           m.polygonOffsetUnits = -2;
         } else if (mn === 'Granite' || mn === 'GraniteLight' || mn === 'GraniteWarm' || mn === 'GateStone' || mn === 'GateFortress') {
-          m.emissive.setHex(isNight ? 0x423320 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.38 : 0;
+          m.emissive.setHex(isNight ? 0x3b2f21 : 0x000000);
+          m.emissiveIntensity = isNight ? 0.22 : 0;
         } else if (mn === 'GateDancheongRed') {
-          m.emissive.setHex(isNight ? 0x4f110d : 0x000000);
-          m.emissiveIntensity = isNight ? 0.40 : 0;
+          m.emissive.setHex(isNight ? 0x45120e : 0x000000);
+          m.emissiveIntensity = isNight ? 0.22 : 0;
         } else if (mn === 'GateDancheongGrn') {
-          m.emissive.setHex(isNight ? 0x0e4d3b : 0x000000);
-          m.emissiveIntensity = isNight ? 0.48 : 0;
+          m.emissive.setHex(isNight ? 0x0f4032 : 0x000000);
+          m.emissiveIntensity = isNight ? 0.24 : 0;
         } else if (mn === 'GateGold' || mn === 'RoyalGold') {
-          m.emissive.setHex(isNight ? 0xf59e0b : 0x000000);
-          m.emissiveIntensity = isNight ? 0.82 : 0.08;
+          m.emissive.setHex(isNight ? 0xd97706 : 0x000000);
+          m.emissiveIntensity = isNight ? 0.45 : 0.08;
         } else if (mn === 'DDPAluminum') {
-          m.emissive.setHex(isNight ? 0x64748b : 0x000000);
-          m.emissiveIntensity = isNight ? 0.38 : 0;
+          m.emissive.setHex(isNight ? 0x475569 : 0x000000);
+          m.emissiveIntensity = isNight ? 0.22 : 0;
         } else if (mn === 'CathedralBrick') {
           m.emissive.setHex(isNight ? 0x2e1712 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.28 : 0;
+          m.emissiveIntensity = isNight ? 0.18 : 0;
         } else if (mn === 'YiBronze' || mn === 'YiPatinaBronze') {
-          m.emissiveIntensity = isNight ? 0.72 : 0.08;
+          m.emissiveIntensity = isNight ? 0.42 : 0.08;
         } else if (mn === 'HanjiWhite' || mn === 'BridgeCedarWood') {
-          m.emissive.setHex(isNight ? (mn === 'BridgeCedarWood' ? 0x78350f : 0xfbbf24) : 0x000000);
-          m.emissiveIntensity = isNight ? (mn === 'BridgeCedarWood' ? 0.34 : 0.42) : 0;
+          m.emissive.setHex(isNight ? (mn === 'BridgeCedarWood' ? 0x78350f : 0xd99b4e) : 0x000000);
+          m.emissiveIntensity = isNight ? 0.26 : 0;
         } else if (mn === 'BridgeLampGlow') {
-          m.emissive.setHex(isNight ? 0xfde68a : 0x000000);
-          m.emissiveIntensity = isNight ? 3.0 : 0;
+          m.emissive.setHex(isNight ? 0xeab354 : 0x000000);
+          m.emissiveIntensity = isNight ? 1.15 : 0;
         } else if (mn === 'BridgeRedArch') {
-          m.emissive.setHex(isNight ? 0xdc2626 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.85 : 0;
+          m.emissive.setHex(isNight ? 0xb91c1c : 0x000000);
+          m.emissiveIntensity = isNight ? 0.45 : 0;
         } else if (mn === 'BridgeCyanSteel') {
-          m.emissive.setHex(isNight ? 0x06b6d4 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.88 : 0;
+          m.emissive.setHex(isNight ? 0x0891b2 : 0x000000);
+          m.emissiveIntensity = isNight ? 0.48 : 0;
         } else if (mn === 'BridgeWhitePylon') {
-          m.emissive.setHex(isNight ? 0x94a3b8 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.52 : 0;
+          m.emissive.setHex(isNight ? 0x64748b : 0x000000);
+          m.emissiveIntensity = isNight ? 0.30 : 0;
         } else if (mn === 'BridgeSilverSteel' || mn === 'BridgeDarkSteel') {
           m.emissive.setHex(isNight ? 0x334155 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.36 : 0;
+          m.emissiveIntensity = isNight ? 0.22 : 0;
         } else if (mn === 'BridgeGoldCap') {
-          m.emissive.setHex(isNight ? 0xfbbf24 : 0x000000);
-          m.emissiveIntensity = isNight ? 1.15 : 0.12;
+          m.emissive.setHex(isNight ? 0xd97706 : 0x000000);
+          m.emissiveIntensity = isNight ? 0.55 : 0.12;
         } else if (mn === 'RainbowCyanGlow') {
-          m.emissive.setHex(isNight ? 0x22d3ee : 0x22d3ee);
-          m.emissiveIntensity = isNight ? 2.4 : 0.35;
+          m.emissive.setHex(0x22d3ee);
+          m.emissiveIntensity = isNight ? 1.05 : 0.30;
         } else if (mn === 'RainbowPinkGlow') {
-          m.emissive.setHex(isNight ? 0xf472b6 : 0xf472b6);
-          m.emissiveIntensity = isNight ? 2.3 : 0.30;
+          m.emissive.setHex(0xf472b6);
+          m.emissiveIntensity = isNight ? 1.00 : 0.28;
         } else if (mn === 'SeoulMountainForestMat') {
-          m.emissive.setHex(isNight ? 0x071409 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.25 : 0;
+          m.emissive.setHex(isNight ? 0x0c1c10 : 0x000000);
+          m.emissiveIntensity = isNight ? 0.16 : 0;
         } else if (mn === 'DesertTerrainMat') {
           m.emissive.setHex(0x000000);
           m.emissiveIntensity = 0;
         } else if (mn === 'EiffelGlow' || mn === 'ClockFace' || mn === 'ColosseumGlow' || mn === 'TorchFlame') {
-          m.emissive.setHex(mn === 'TorchFlame' ? 0xf97316 : 0xfbbf24);
-          m.emissiveIntensity = isNight ? (mn === 'TorchFlame' ? 2.6 : 1.75) : (mn === 'TorchFlame' ? 1.4 : 0.18);
+          m.emissive.setHex(mn === 'TorchFlame' ? 0xe06d24 : 0xd69b3a);
+          m.emissiveIntensity = isNight ? (mn === 'TorchFlame' ? 1.18 : 0.68) : (mn === 'TorchFlame' ? 1.1 : 0.14);
         } else if (mn === 'EiffelIron' || mn === 'Travertine' || mn === 'OperaShell' || mn === 'WhiteMarble' || mn === 'Soapstone' || mn === 'Limestone') {
           m.emissive.setHex(
             isNight
-              ? mn === 'OperaShell' ? 0xdbeafe : mn === 'EiffelIron' ? 0xd97706 : mn === 'WhiteMarble' ? 0xe2e8f0 : 0xf59e0b
+              ? mn === 'OperaShell' ? 0x94b8db : mn === 'EiffelIron' ? 0xa35a12 : mn === 'WhiteMarble' ? 0x9fb0c4 : 0xb57b24
               : 0x000000
           );
-          m.emissiveIntensity = isNight ? (mn === 'OperaShell' || mn === 'WhiteMarble' ? 0.42 : 0.28) : 0;
+          m.emissiveIntensity = isNight ? (mn === 'OperaShell' || mn === 'WhiteMarble' ? 0.24 : 0.18) : 0;
         } else if (mn === 'TowerRed' || mn === 'TowerWhite' || mn === 'DeckGlass' || mn === 'EyePod') {
           m.emissive.setHex(
             isNight
-              ? mn === 'TowerRed' ? 0xef4444 : mn === 'EyePod' || mn === 'DeckGlass' ? 0x38bdf8 : 0xfde68a
+              ? mn === 'TowerRed' ? 0xb92b2b : mn === 'EyePod' || mn === 'DeckGlass' ? 0x2b8ec2 : 0xc7ad6f
               : 0x000000
           );
-          m.emissiveIntensity = isNight ? (mn === 'EyePod' ? 1.55 : mn === 'TowerRed' ? 0.92 : 0.72) : 0;
+          m.emissiveIntensity = isNight ? (mn === 'EyePod' ? 0.65 : mn === 'TowerRed' ? 0.45 : 0.40) : 0;
         } else if (mn === 'TradHanjiLattice') {
-          m.emissive.setHex(0xfbbf24);
-          m.emissiveIntensity = isNight ? 1.55 : 0.08;
+          // Use Hanji paper-lattice texture as emissiveMap so wooden muntins stay dark while paper panes glow softly like candlelight
+          m.emissive.setHex(isNight ? 0xd99b4e : 0xfbbf24);
+          m.emissiveMap = isNight ? (m.map || null) : null;
+          m.emissiveIntensity = isNight ? 0.52 : 0.05;
+          m.needsUpdate = true;
         } else if (mn === 'TradDancheong') {
-          m.emissive.setHex(isNight ? 0xd97706 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.30 : 0;
+          m.emissive.setHex(isNight ? 0x92400e : 0x000000);
+          m.emissiveIntensity = isNight ? 0.14 : 0;
         } else if (mn === 'TradPagodaGranite' || mn === 'TradBulgukGranite') {
-          m.emissive.setHex(isNight ? 0xfde68a : 0x000000);
-          m.emissiveIntensity = isNight ? 0.18 : 0;
+          m.emissive.setHex(isNight ? 0xd6c49a : 0x000000);
+          m.emissiveIntensity = isNight ? 0.09 : 0;
         } else if (mn === 'TradBronzeGilt') {
-          m.emissive.setHex(isNight ? 0xf59e0b : 0x000000);
-          m.emissiveIntensity = isNight ? 0.45 : 0.06;
+          m.emissive.setHex(isNight ? 0xc97b1e : 0x000000);
+          m.emissiveIntensity = isNight ? 0.24 : 0.05;
         } else if (mn.startsWith('CityBuilding') && mn !== 'CityBuildingRoof' && mn !== 'CityBuildingHanokRoof') {
           if (isNight) {
             m.emissive.setHex(0xffffff);
             m.emissiveMap = createNightWindowEmissiveMap(mn, m.map);
             m.emissiveIntensity =
-              (mn === 'CityBuildingObsidian' || mn === 'CityBuildingGoldCurtain') ? 1.80
-                : mn === 'CityBuildingRetailGround' ? 1.95
-                  : mn === 'CityBuildingSkyGlass' ? 1.65
-                    : mn === 'CityBuildingHanok' ? 1.05
-                      : mn === 'CityBuildingIndustrial' ? 1.15
-                        : 1.55;
+              (mn === 'CityBuildingObsidian' || mn === 'CityBuildingGoldCurtain') ? 0.66
+                : mn === 'CityBuildingRetailGround' ? 0.72
+                  : mn === 'CityBuildingSkyGlass' ? 0.62
+                    : mn === 'CityBuildingHanok' ? 0.48
+                      : mn === 'CityBuildingIndustrial' ? 0.50
+                        : 0.58;
           } else {
             m.emissive.setHex(0x000000);
             m.emissiveMap = null;
@@ -2547,19 +2651,19 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       buildingAltMat.needsUpdate = true;
       buildingGlassMat.needsUpdate = true;
     } else {
-      skyMesh.material.color.setHex(0x030612);
-      sunLight.color.setHex(0x60a5fa);
-      sunLight.intensity = 0.30;
+      skyMesh.material.color.setHex(0x0d1b36);
+      sunLight.color.setHex(0x93c5fd);
+      sunLight.intensity = 0.56;
       sunLight.position.set(220 + sunLight.target.position.x, 540, -240 + sunLight.target.position.z);
       sunLight.castShadow = true;
-      fillLight.intensity = 0.20;
-      ambientLight.color.setHex(0x1e293b);
-      ambientLight.intensity = 0.34;
-      nightSpot.intensity = 3.8;
-      if (seoulMonumentLight1) seoulMonumentLight1.intensity = currentLandmarkId === 'seoul-tower' ? 14.0 : 0;
-      if (seoulMonumentLight2) seoulMonumentLight2.intensity = currentLandmarkId === 'seoul-tower' ? 14.0 : 0;
-      if (seoulGateLightSouth) seoulGateLightSouth.intensity = currentLandmarkId === 'seoul-tower' ? 16.0 : 0;
-      if (seoulGateLightEast) seoulGateLightEast.intensity = currentLandmarkId === 'seoul-tower' ? 16.0 : 0;
+      fillLight.intensity = 0.38;
+      ambientLight.color.setHex(0x3b4d6b);
+      ambientLight.intensity = 0.52;
+      nightSpot.intensity = 1.6;
+      if (seoulMonumentLight1) seoulMonumentLight1.intensity = currentLandmarkId === 'seoul-tower' ? 5.2 : 0;
+      if (seoulMonumentLight2) seoulMonumentLight2.intensity = currentLandmarkId === 'seoul-tower' ? 5.2 : 0;
+      if (seoulGateLightSouth) seoulGateLightSouth.intensity = currentLandmarkId === 'seoul-tower' ? 5.8 : 0;
+      if (seoulGateLightEast) seoulGateLightEast.intensity = currentLandmarkId === 'seoul-tower' ? 5.8 : 0;
       buildingDayMat.map = nightFacadeTex;
       buildingAltMat.map = nightFacadeTex;
       buildingGlassMat.map = nightFacadeTex;
@@ -2569,11 +2673,11 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       buildingDayMat.emissiveMap = createNightWindowEmissiveMap('CityBuildingStone', nightFacadeTex);
       buildingAltMat.emissiveMap = createNightWindowEmissiveMap('CityBuildingCyan', nightFacadeTex);
       buildingGlassMat.emissiveMap = createNightWindowEmissiveMap('CityBuildingObsidian', nightFacadeTex);
-      buildingDayMat.emissiveIntensity = 1.65;
-      buildingAltMat.emissiveIntensity = 1.85;
-      buildingGlassMat.emissiveIntensity = 2.0;
-      lampBulbMat.color.setHex(0xfef08a);
-      scene.fog = new THREE.FogExp2(0x030612, currentLandmarkId === 'seoul-tower' ? 0.00011 : 0.00048);
+      buildingDayMat.emissiveIntensity = 0.55;
+      buildingAltMat.emissiveIntensity = 0.60;
+      buildingGlassMat.emissiveIntensity = 0.66;
+      lampBulbMat.color.setHex(0xd9b36c);
+      scene.fog = new THREE.FogExp2(0x0d1b36, currentLandmarkId === 'seoul-tower' ? 0.00010 : 0.00042);
       buildingDayMat.needsUpdate = true;
       buildingAltMat.needsUpdate = true;
       buildingGlassMat.needsUpdate = true;
@@ -2662,7 +2766,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             towerBeacon = model.getObjectByName('Beacon') || null;
           }
           if (id !== 'giza-pyramid') {
-            populateMountainForest(model, id.startsWith('kr-') ? 2400 : 1800);
+            populateMountainForest(model, id.startsWith('kr-') ? 4200 : 1800);
           }
         }
         applyTimeLightingToLandmark(currentTimeMode);

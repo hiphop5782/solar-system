@@ -210,7 +210,7 @@ const FRAG_SURFACE = /* glsl */ `
       float urbanAmt = (1.0 - forest) * (1.0 - water) * (1.0 - park * 0.8) * (1.0 - seam.a);
       float lights = step(0.86, hash(floor(vec2(bx, by) / 14.0))) * (0.6 + 0.4 * hash(floor(vec2(bx, by) / 14.0) + 7.0));
       lights = mix(0.16, lights, detail);
-      sGlow += vec3(1.0, 0.70, 0.36) * lights * urbanAmt * 0.55 + vec3(1.0, 0.5, 0.18) * road * (1.0 - seam.a) * 0.45;
+      sGlow += vec3(0.85, 0.58, 0.28) * lights * urbanAmt * 0.28 + vec3(0.85, 0.44, 0.16) * road * (1.0 - seam.a) * 0.24;
     }
 
     sAlbedo = col;

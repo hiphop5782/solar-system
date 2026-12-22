@@ -214,19 +214,20 @@ def add_draped_path(bm, uv_layer, ter_obj, pts, half_w=3.4, z_off=0.35):
     ktl._set_box_uv(bm, uv_layer, [v for r in rings for v in r], 0.14)
 
 
-def add_pine(bm, uv_layer, cx, cy, z0, height=7.8, lean=0.0):
-    dx, dy = math.cos(lean) * (height * 0.12), math.sin(lean) * (height * 0.12)
-    p0, p1, p2 = (cx, cy, z0 - 0.4), (cx + dx * 0.6, cy + dy * 0.6, z0 + height * 0.46), (cx + dx, cy + dy, z0 + height * 0.86)
-    ktl.add_strut(bm, uv_layer, p0, p1, radius=0.23, mat_idx=ktl.MAT_RED_PINE, sides=6)
-    ktl.add_strut(bm, uv_layer, p1, p2, radius=0.16, mat_idx=ktl.MAT_RED_PINE, sides=6)
-    for f, r, h in ((0.65, 2.2, 0.9), (0.82, 1.8, 0.8), (0.96, 1.25, 0.65)):
-        ktl.add_tapered_cylinder(bm, uv_layer, cx + dx * f, cy + dy * f, z0 + height * f - 0.3, z0 + height * f + h, r * 0.85, r, r * 0.4, 8, 11)
+def add_pine(bm, uv_layer, cx, cy, z0, height=7.8, lean=0.0, seed=0.0):
+    ktl.add_natural_pine_tree(
+        bm, uv_layer, cx, cy, z0,
+        ktl.MAT_RED_PINE, 11, 12,
+        height=height, lean_ang=lean, seed=seed,
+    )
 
 
 def build_haeinsa_heritage_complex(ter_obj, side_halls):
     mats = ktl.create_trad_pbr_materials()
     mat_leaf = st2.make_mat("GayasanPineFoliage", (0.10, 0.28, 0.13), 0.0, 0.86)
-    mats.append(mat_leaf) # 11
+    mat_leaf_mid = st2.make_mat("GayasanPineFoliageMid", (0.17, 0.41, 0.19), 0.0, 0.84)
+    mats.append(mat_leaf)     # 11
+    mats.append(mat_leaf_mid) # 12
 
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new("UVMap")
@@ -318,16 +319,23 @@ def build_haeinsa_heritage_complex(ter_obj, side_halls):
     # Draped Stone Pilgrim Road ascending from lower entrance past Iljumun (-150,-138) -> Terrace 1 Portal
     add_draped_path(bm, uv, ter_obj, [(-215.0, -210.0), (-149.9, -138.0), hpt(-130.0, 0.0)], half_w=3.5, z_off=0.38)
 
-    # Framing Gayasan Red Pines flanking stone courtyards & entrance road
-    for k in range(28):
-        ang_k = k * 0.65
-        dist = 78.0 + (k % 5) * 24.0
-        px = 10.0 + math.cos(ang_k) * dist * 1.15
-        py = -20.0 + math.sin(ang_k) * dist * 0.95
+    # Framing Gayasan Red Pines flanking stone courtyards & Iljumun entrance road
+    for k in range(54):
+        ang_k = k * 0.58
+        dist = 76.0 + (k % 6) * 24.0
+        px = 10.0 + math.cos(ang_k) * dist * 1.18
+        py = -20.0 + math.sin(ang_k) * dist * 0.98
         if -120.0 <= px <= 80.0 and -75.0 <= py <= 75.0:
             continue
         pz = ray_z(ter_obj, px, py, z2)
-        add_pine(bm, uv, px, py, pz, height=7.4 + (k % 4) * 1.1, lean=ang_k)
+        add_pine(bm, uv, px, py, pz, height=7.4 + (k % 4) * 1.1, lean=ang_k, seed=k * 1.23)
+    for k in range(14):
+        t = k / 13.0
+        side_off = (-1.0 if k % 2 == 0 else 1.0) * (10.5 + (k % 3) * 3.5)
+        px = -215.0 + t * 90.0 - side_off * 0.65
+        py = -210.0 + t * 92.0 + side_off * 0.65
+        pz = ray_z(ter_obj, px, py, z1)
+        add_pine(bm, uv, px, py, pz, height=7.8 + (k % 3) * 1.2, lean=k * 0.85, seed=50.0 + k * 1.17)
 
     bm.normal_update()
     mesh = bpy.data.meshes.new("HaeinsaHeritageMesh")
