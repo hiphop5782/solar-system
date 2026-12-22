@@ -972,7 +972,7 @@ def add_arched_wooden_bridge(bm, uv_layer, p0, p1, z0, z1, arch_lift=1.8, width=
 
 
 def paint_terrain_biomes(ter_obj, pick_rgb_fn):
-    """Repaints terrain loop vertex colors (e.g., clay courtyard soil, river sandbars, pine turf, cliff stone) to eliminate dark urban asphalt tiles."""
+    """Repaints terrain per-vertex with neighbor smoothing and smooth polygon normals to eliminate flat grid tiles."""
     if not ter_obj or not ter_obj.data:
         return
     mesh = ter_obj.data
@@ -980,19 +980,47 @@ def paint_terrain_biomes(ter_obj, pick_rgb_fn):
     if not col_attr:
         return
     verts = mesh.vertices
-    cols = col_attr.data
+    n_verts = len(verts)
+    vert_cols = [None] * n_verts
+    neighbors = [set() for _ in range(n_verts)]
+    is_wet = [False] * n_verts
+
     for poly in mesh.polygons:
+        poly.use_smooth = True
         v_ids = poly.vertices
         n_v = len(v_ids)
-        cx = sum(verts[i].co.x for i in v_ids) / n_v
-        cy = sum(verts[i].co.y for i in v_ids) / n_v
         zs = [verts[i].co.z for i in v_ids]
-        avg_z = sum(zs) / n_v
         z_span = max(zs) - min(zs)
-        rgba = pick_rgb_fn(cx, cy, avg_z, z_span)
-        if rgba is not None:
-            for li in poly.loop_indices:
-                cols[li].color = rgba
+        for k, vi in enumerate(v_ids):
+            neighbors[vi].add(v_ids[(k + 1) % n_v])
+            neighbors[vi].add(v_ids[(k - 1) % n_v])
+            if vert_cols[vi] is None:
+                co = verts[vi].co
+                rgba = pick_rgb_fn(co.x, co.y, co.z, z_span)
+                vert_cols[vi] = tuple(rgba) if rgba is not None else (0.16, 0.36, 0.17, 1.0)
+                if rgba is not None and rgba[2] > rgba[0] * 1.6 and rgba[0] < 0.12:
+                    is_wet[vi] = True
+
+    for _ in range(2):
+        nxt = list(vert_cols)
+        for vi in range(n_verts):
+            c = vert_cols[vi]
+            if c is None or is_wet[vi] or not neighbors[vi]:
+                continue
+            ar = ag = ab = cnt = 0.0
+            for ni in neighbors[vi]:
+                nc = vert_cols[ni]
+                if nc is not None and not is_wet[ni]:
+                    ar += nc[0]; ag += nc[1]; ab += nc[2]; cnt += 1.0
+            if cnt > 0.0:
+                nxt[vi] = (c[0] * 0.55 + (ar / cnt) * 0.45, c[1] * 0.55 + (ag / cnt) * 0.45, c[2] * 0.55 + (ab / cnt) * 0.45, c[3])
+        vert_cols = nxt
+
+    cols = col_attr.data
+    for poly in mesh.polygons:
+        for vi, li in zip(poly.vertices, poly.loop_indices):
+            if vert_cols[vi] is not None:
+                cols[li].color = vert_cols[vi]
     mesh.update()
 
 

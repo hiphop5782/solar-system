@@ -30,6 +30,7 @@ from seoul_arch_lib import (
     resample_polyline_2d,
     drape_osm_highways,
     compute_shoreline_terrain_color,
+    paint_smooth_terrain_bmesh,
     add_natural_city_tree,
     _bm_box,
     _pt_in_poly,
@@ -459,19 +460,16 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
             row.append(bm_ter.verts.new((x, y, z)))
         vgrid.append(row)
     bm_ter.verts.ensure_lookup_table()
-    for j in range(gy - 1):
-        for i in range(gx - 1):
-            v00, v10, v11, v01 = vgrid[j][i], vgrid[j][i + 1], vgrid[j + 1][i + 1], vgrid[j + 1][i]
-            f = bm_ter.faces.new((v00, v10, v11, v01))
-            avg_z = (v00.co.z + v10.co.z + v11.co.z + v01.co.z) * 0.25
-            max_z = max(v00.co.z, v10.co.z, v11.co.z, v01.co.z)
-            cx_f = 0.25 * (v00.co.x + v10.co.x + v11.co.x + v01.co.x)
-            cy_f = 0.25 * (v00.co.y + v10.co.y + v11.co.y + v01.co.y)
-            n = 0.015 * math.sin(i * 1.7 + j * 2.3)
-            is_park = any(_pt_in_poly(cx_f, cy_f, p) for p in park_polys)
-            vc = compute_shoreline_terrain_color(sample_wf(cx_f, cy_f), avg_z, max_z, water_z, is_coastal, is_park, n)
-            for loop in f.loops:
-                loop[col_layer] = vc
+    paint_smooth_terrain_bmesh(
+        bm_ter,
+        col_layer,
+        vgrid,
+        sample_wf,
+        lambda px, py, _pz: any(_pt_in_poly(px, py, p) for p in park_polys),
+        water_z,
+        is_coastal,
+        blur_passes=2,
+    )
     ter_mesh = bpy.data.meshes.new(key + "_TerrainMesh")
     bm_ter.to_mesh(ter_mesh)
     bm_ter.free()

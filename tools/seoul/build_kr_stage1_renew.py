@@ -24,6 +24,7 @@ from seoul_arch_lib import (
     resample_polyline_2d,
     drape_osm_highways,
     compute_shoreline_terrain_color,
+    paint_smooth_terrain_bmesh,
     add_natural_city_tree,
     _bm_box,
     _pt_in_poly,
@@ -221,24 +222,32 @@ def build_stage1_renew_city(key, glb_name, x_min=-1060.0, x_max=1060.0, y_min=-1
             row.append(bm_ter.verts.new((x, y, z)))
         vgrid.append(row)
     bm_ter.verts.ensure_lookup_table()
-    for j in range(gy - 1):
-        for i in range(gx - 1):
-            v00, v10, v11, v01 = vgrid[j][i], vgrid[j][i + 1], vgrid[j + 1][i + 1], vgrid[j + 1][i]
-            f = bm_ter.faces.new((v00, v10, v11, v01))
-            avg_z = (v00.co.z + v10.co.z + v11.co.z + v01.co.z) * 0.25
-            max_z = max(v00.co.z, v10.co.z, v11.co.z, v01.co.z)
-            cx_f = 0.25 * (v00.co.x + v10.co.x + v11.co.x + v01.co.x)
-            cy_f = 0.25 * (v00.co.y + v10.co.y + v11.co.y + v01.co.y)
-            n = 0.015 * math.sin(i * 1.7 + j * 2.3)
-            if is_coastal and avg_z < 1.8 and key == "kr_jeju_seongsan" and max_z >= water_z + 0.02:
-                vc = (0.34 + n, 0.32 + n, 0.30 + n, 1.0)
-            elif key == "kr_jeju_seongsan" and avg_z > 8.0:
-                vc = (0.15 + n, 0.40 + n, 0.16 + n, 1.0)
-            else:
-                is_park = any(_pt_in_poly(cx_f, cy_f, p) for p in park_polys)
-                vc = compute_shoreline_terrain_color(sample_wf(cx_f, cy_f), avg_z, max_z, water_z, is_coastal, is_park, n)
-            for loop in f.loops:
-                loop[col_layer] = vc
+
+    def _seongsan_override(x, y, z, wf, n):
+        if key == "kr_jeju_seongsan":
+            if wf >= 0.18:
+                return None
+            if z < 2.2:
+                t_c = max(0.0, min(1.0, (z - 0.6) / 1.6))
+                r = 0.34 * (1.0 - t_c) + 0.15 * t_c + n
+                g = 0.32 * (1.0 - t_c) + 0.40 * t_c + n
+                b = 0.30 * (1.0 - t_c) + 0.16 * t_c + n
+                return (max(0.02, r), max(0.03, g), max(0.03, b), 1.0)
+            if z > 8.0:
+                return (0.15 + n, 0.40 + n, 0.16 + n, 1.0)
+        return None
+
+    paint_smooth_terrain_bmesh(
+        bm_ter,
+        col_layer,
+        vgrid,
+        sample_wf,
+        lambda px, py, _pz: any(_pt_in_poly(px, py, p) for p in park_polys),
+        water_z,
+        is_coastal,
+        blur_passes=2,
+        color_override_fn=_seongsan_override,
+    )
     ter_mesh = bpy.data.meshes.new(key + "_TerrainMesh")
     bm_ter.to_mesh(ter_mesh)
     bm_ter.free()
