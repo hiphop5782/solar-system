@@ -198,12 +198,13 @@ const FRAG_SURFACE = /* glsl */ `
     col = mix(col, wDayCol, water);
     sGlow = vec3(0.0);
 
-    // 밤: 은은한 시가지 창 불빛 점점이, 큰길은 눈부시지 않은 따뜻한 가로등 나트륨 톤
-    if (uNight > 0.5) {
+    // 밤: 은은한 시가지 창 불빛 점점이, 큰길은 눈부시지 않은 따뜻한 가로등 나트륨 톤 (연속 uNight 보간)
+    float nightLightsT = smoothstep(0.30, 0.88, uNight);
+    if (nightLightsT > 0.002) {
       float urbanAmt = (1.0 - forest) * (1.0 - water) * (1.0 - park * 0.8) * (1.0 - seam.a);
       float lights = step(0.87, hash(floor(vec2(bx, by) / 14.0))) * (0.55 + 0.45 * hash(floor(vec2(bx, by) / 14.0) + 7.0));
       lights = mix(0.10, lights, detail);
-      sGlow += vec3(0.76, 0.52, 0.26) * lights * urbanAmt * 0.12 + vec3(0.74, 0.46, 0.20) * road * (1.0 - seam.a) * 0.055;
+      sGlow += (vec3(0.76, 0.52, 0.26) * lights * urbanAmt * 0.12 + vec3(0.74, 0.46, 0.20) * road * (1.0 - seam.a) * 0.055) * nightLightsT;
     }
 
     sAlbedo = col;
@@ -258,7 +259,7 @@ export function createSeoulBackdrop() {
     polygonOffsetUnits: 4
   });
   material.onBeforeCompile = (shader) => patchShader(shader, uniforms);
-  material.customProgramCacheKey = () => 'seoul-backdrop-v8';
+  material.customProgramCacheKey = () => 'seoul-backdrop-v9';
 
   let mesh = null;
   let proxyBldgs = null;
@@ -419,7 +420,7 @@ export function createSeoulBackdrop() {
           roughness: 0.88,
           metalness: 0.12
         });
-        proxyMat.customProgramCacheKey = () => 'seoul-proxy-bldgs-v2';
+        proxyMat.customProgramCacheKey = () => 'seoul-proxy-bldgs-v3';
         proxyMat.onBeforeCompile = (shader) => {
           shader.uniforms.uRects = uniforms.uRects;
           shader.uniforms.uRectCount = uniforms.uRectCount;
@@ -450,8 +451,9 @@ export function createSeoulBackdrop() {
             varying float vProxyH;
           ` + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
             #include <emissivemap_fragment>
-            if (uNight > 0.5) {
-              float _winGlow = smoothstep(0.15, 0.85, vProxyH) * 0.22;
+            float _pNightT = smoothstep(0.30, 0.88, uNight);
+            if (_pNightT > 0.002) {
+              float _winGlow = smoothstep(0.15, 0.85, vProxyH) * 0.22 * _pNightT;
               totalEmissiveRadiance += vec3(0.75, 0.62, 0.36) * _winGlow;
             }
           `);
@@ -678,9 +680,11 @@ export function createSeoulBackdrop() {
         scheduleSeam();
       }
     },
-    setTime(mode) {
-      const night = mode === 'night';
-      uniforms.uNight.value = night ? 1 : 0;
+    setTime(modeOrBlend) {
+      const val = typeof modeOrBlend === 'number'
+        ? Math.min(1, Math.max(0, modeOrBlend))
+        : (modeOrBlend === 'night' ? 1 : 0);
+      uniforms.uNight.value = val;
     },
     tick(dt) {
       uniforms.uTime.value += dt;

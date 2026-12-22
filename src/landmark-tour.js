@@ -2,7 +2,7 @@
 // - 테마별(전체·전통 유산·대한민국 도시·세계 9대 명소) 순회 지원 & 주소창(?tour=landmark&group=...&id=...) 상태 유지
 // - 각 명소 진입 시 GLB 로드 완료까지 부드러운 암전 전환 후, 주요 포인트들을 드론 궤도 비행하며 야경/설명 자막 연출
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=226';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=228';
 
 export const LANDMARK_TOUR_COLLECTIONS = [
   { id: 'all', label: '🌐 전체', fullLabel: '세계·한국 전체 명소' },
@@ -44,21 +44,36 @@ const TRAD_IDS = [
   'seoul-tower'
 ];
 
-// 야경 조명이 빛나는 도시는 마지막 스폿에서 자동으로 밤(야경) 전환 연출
+// 낮 → 황혼/블루아워 → 야경(및 밤 → 여명 → 낮) 조명 연출이 잘 어울리는 명소
 const NIGHT_SCENIC_IDS = new Set([
   'seoul-tower',
   'kr-gyeongju-bulguksa',
+  'kr-gyeongju-historic',
+  'kr-suwon-hwaseong',
+  'kr-andong-hahoe',
+  'kr-andong-wolyeong',
+  'kr-hapcheon-haeinsa',
+  'kr-buyeo-gungnamji',
+  'kr-jeonju-hanok',
   'kr-busan-haeundae',
   'kr-busan-nampodong',
+  'kr-incheon-songdo',
   'kr-yeosu-expo',
   'kr-daejeon-expo',
+  'kr-daegu-83tower',
   'kr-pohang-yeongildae',
+  'kr-gangneung-gyeongpo',
+  'kr-gwangju-acc',
+  'kr-ulsan-taehwagang',
+  'kr-sejong-lake',
+  'kr-chuncheon-lake',
   'paris-eiffel',
   'london-bigben',
   'tokyo-tower',
   'sydney-opera',
   'ny-liberty',
-  'rome-colosseum'
+  'rome-colosseum',
+  'agra-tajmahal'
 ]);
 
 const SEOUL_SPOTS_DEFAULT = ['summit', 'sejong', 'banpo-sevit', 'lotte-tower'];
@@ -137,6 +152,9 @@ export function createLandmarkTour({
   let wakeLock = null;
   let savedDamping = true;
   let savedAutoSpin = false;
+  let landmarkStartedNight = false;
+  let singleSpotFlipped = false;
+  let lastStatusKey = '';
 
   const fromPos = new THREE.Vector3();
   const fromTarget = new THREE.Vector3();
@@ -210,14 +228,29 @@ export function createLandmarkTour({
     }, 3400);
   }
 
+  function describeTimeOfDay(blend) {
+    const dirToNight = !landmarkStartedNight;
+    if (blend < 0.20) return { key: 'day', text: '☀️ 낮', pillMark: '', btnIcon: '🌙' };
+    if (blend < 0.52) return { key: dirToNight ? 'dusk' : 'dawn', text: dirToNight ? '🌇 해질녘' : '🌅 여명', pillMark: dirToNight ? ' · 🌇 해질녘' : ' · 🌅 여명', btnIcon: dirToNight ? '🌙' : '☀️' };
+    if (blend < 0.84) return { key: dirToNight ? 'blue' : 'morning', text: dirToNight ? '🌆 블루아워' : '🌅 아침 햇살', pillMark: dirToNight ? ' · 🌆 블루아워' : ' · 🌅 아침', btnIcon: dirToNight ? '🌙' : '☀️' };
+    return { key: 'night', text: '🌙 야경', pillMark: ' · 🌙 야경', btnIcon: '☀️' };
+  }
+
   function updateStatusUi() {
     const colDef = LANDMARK_TOUR_COLLECTIONS.find((c) => c.id === group) || LANDMARK_TOUR_COLLECTIONS[0];
     const lm = playlist[lmIdx];
-    const tod = cityController.getTimeOfDay?.() === 'night' ? '🌙 야경' : '☀️ 낮';
+    const blend = cityController.getNightBlend?.() ?? (cityController.getTimeOfDay?.() === 'night' ? 1 : 0);
+    const tod = describeTimeOfDay(blend);
+    lastStatusKey = `${colDef.id}:${lmIdx}:${paused ? 1 : 0}:${tod.key}:${subIdx}`;
     statusBadgeEl.textContent = `${colDef.label} · ${lmIdx + 1}/${playlist.length}${paused ? ' · ⏸ 일시정지' : ''}`;
-    statusSubEl.textContent = lm ? tod : ''; // 이름은 가운데 제목에 이미 있음
+    statusSubEl.textContent = lm ? tod.text : '';
     if (pauseBtn) pauseBtn.textContent = paused ? '▶' : '⏸';
-    if (timeBtn) timeBtn.textContent = cityController.getTimeOfDay?.() === 'night' ? '☀️' : '🌙';
+    if (timeBtn) timeBtn.textContent = tod.btnIcon;
+    const spot = subSpots[subIdx];
+    const pillEl = cardEl.querySelector('.lt-spot-pill');
+    if (pillEl && spot) {
+      pillEl.textContent = spot.label ? `📍 ${spot.label}${tod.pillMark}` : '';
+    }
     groupsEl.querySelectorAll('.lt-group-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.group === group);
     });
@@ -234,10 +267,15 @@ export function createLandmarkTour({
       titleEl.querySelector('span').textContent = `${lm.city} · ${lm.country}`;
       titleEl.classList.add('show');
       cardEl.querySelector('p').textContent = cleanDesc(lm.desc);
-      const spot = subSpots[subIdx];
-      cardEl.querySelector('.lt-spot-pill').textContent = spot?.label ? `📍 ${spot.label}` : '';
+      updateStatusUi();
       cardEl.classList.add('show');
     }, 350);
+  }
+
+  function targetBlendForSpot(spotIdx, totalSpots, startedNight) {
+    if (totalSpots <= 1 || spotIdx === 0) return startedNight ? 1 : 0;
+    const progress = spotIdx / (totalSpots - 1);
+    return startedNight ? 1 - progress : progress;
   }
 
   function enterSpot(spotIdx, snapCamera = false) {
@@ -247,11 +285,10 @@ export function createLandmarkTour({
     const spot = subSpots[subIdx];
     if (!lm || !spot) return;
 
-    // Night illumination finale on luminous skylines/heritage sights when advancing onto last spot
-    if (subSpots.length >= 2 && subIdx === subSpots.length - 1 && NIGHT_SCENIC_IDS.has(lm.id)) {
-      cityController.setTimeOfDay('night');
-    } else if (subIdx === 0) {
-      cityController.setTimeOfDay('day');
+    // Gradual sky & illumination progression timed cleanly with the camera glide between spots
+    if ((NIGHT_SCENIC_IDS.has(lm.id) || landmarkStartedNight) && subSpots.length >= 2) {
+      const targetBlend = targetBlendForSpot(subIdx, subSpots.length, landmarkStartedNight);
+      cityController.setNightBlend?.(targetBlend, snapCamera ? 0 : 6.4);
     }
 
     if (snapCamera) {
@@ -263,11 +300,6 @@ export function createLandmarkTour({
       fromTarget.copy(controls.target);
       cityController.setActiveSpotId?.(spot.id);
     }
-    const pillEl = cardEl.querySelector('.lt-spot-pill');
-    if (pillEl) {
-      const todMark = cityController.getTimeOfDay() === 'night' ? ' · 🌙 야경' : '';
-      pillEl.textContent = spot.label ? `📍 ${spot.label}${todMark}` : '';
-    }
     updateStatusUi();
   }
 
@@ -278,10 +310,17 @@ export function createLandmarkTour({
     phaseT = 0;
     subIdx = 0;
     subT = 0;
+    singleSpotFlipped = false;
     fadeEl.classList.add('on');
     titleEl.classList.remove('show');
     cardEl.classList.remove('show');
-    cityController.setTimeOfDay('day');
+    const prevWasNight = (cityController.getNightBlend?.() ?? 0) >= 0.55;
+    landmarkStartedNight = prevWasNight;
+    if (cityController.setNightBlend) {
+      cityController.setNightBlend(landmarkStartedNight ? 1 : 0, 0);
+    } else {
+      cityController.setTimeOfDay(landmarkStartedNight ? 'night' : 'day');
+    }
     enterCity(lm);
     subSpots = pickSpotsForLandmark(lm);
     updateStatusUi();
@@ -366,6 +405,9 @@ export function createLandmarkTour({
 
     if (paused) {
       cityController.syncCameraVisuals?.();
+      const tod = describeTimeOfDay(cityController.getNightBlend?.() ?? 0);
+      const nextKey = `${group}:${lmIdx}:1:${tod.key}:${subIdx}`;
+      if (nextKey !== lastStatusKey) updateStatusUi();
       return;
     }
 
@@ -379,6 +421,15 @@ export function createLandmarkTour({
 
     // phase === 'touring'
     subT += dt;
+    if (subSpots.length === 1 && !singleSpotFlipped && subT >= 2.6 && (NIGHT_SCENIC_IDS.has(lm.id) || landmarkStartedNight)) {
+      singleSpotFlipped = true;
+      cityController.setNightBlend?.(landmarkStartedNight ? 0 : 1, 7.0);
+    }
+    {
+      const tod = describeTimeOfDay(cityController.getNightBlend?.() ?? 0);
+      const nextKey = `${group}:${lmIdx}:0:${tod.key}:${subIdx}`;
+      if (nextKey !== lastStatusKey) updateStatusUi();
+    }
     const spot = subSpots[subIdx];
     if (!spot) {
       phase = 'fadingOut';
@@ -427,6 +478,7 @@ export function createLandmarkTour({
         ?.request('screen')
         .then((l) => (wakeLock = l))
         .catch(() => {});
+      cityController.setNightBlend?.(0, 0);
     }
 
     const startIdx = startId ? playlist.findIndex((lm) => lm.id === startId) : 0;
@@ -503,8 +555,10 @@ export function createLandmarkTour({
   });
   timeBtn.addEventListener('click', (e) => {
     e.currentTarget.blur();
-    const next = cityController.getTimeOfDay() === 'night' ? 'day' : 'night';
-    cityController.setTimeOfDay(next);
+    const curBlend = cityController.getNightBlend?.() ?? (cityController.getTimeOfDay() === 'night' ? 1 : 0);
+    const toNight = curBlend < 0.5;
+    landmarkStartedNight = !toNight;
+    cityController.setTimeOfDay(toNight ? 'night' : 'day', 2.8);
     updateStatusUi();
   });
   root.querySelector('.lt-exit').addEventListener('click', () => stop(false));

@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=226';
-import { createSeoulBackdrop } from './seoul-terrain.js?v=226';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=228';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=228';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -376,6 +376,16 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let buildingColliders = [];
   let active = false;
   let currentTimeMode = 'day';
+  let nightBlend = 0;
+  let nightBlendStart = 0;
+  let nightBlendTarget = 0;
+  let nightBlendElapsed = 0;
+  let nightBlendDuration = 0;
+  let osmNightTexOn = false;
+  const _tmpColA = new THREE.Color();
+  const _tmpColB = new THREE.Color();
+  const _tmpColC = new THREE.Color();
+  const _tmpVecA = new THREE.Vector3();
   let activeSpotId = null;
   let droneSpeedScale = 1;
   let animTime = 0;
@@ -2357,30 +2367,40 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       fColAttr.needsUpdate = true;
     }
 
-    function applyNightMode(isNight) {
-      fountainNight = !!isNight;
-      fountainMat.size = isNight ? 8.5 : 5.2;
-      fountainMat.opacity = isNight ? 0.60 : 0.45;
-      headMat.color.setHex(isNight ? 0xf5deb3 : 0xcbd5e1);
-      bulbHaloInst.visible = isNight;
-      poolInst.visible = isNight;
-      headlightMat.color.setHex(isNight ? 0xfaf0d7 : 0x94a3b8);
-      taillightMat.color.setHex(isNight ? 0xd93838 : 0x7f1d1d);
-      beamMesh.visible = isNight;
-      tailGlowMesh.visible = isNight;
-      trainWinMat.emissiveIntensity = isNight ? 0.64 : 0.06;
-      trainWinMat.color.setHex(isNight ? 0xe6d28a : 0x0f172a);
-      trainHlMat.color.setHex(isNight ? 0xfaf0d7 : 0xcbd5e1);
-      trainTlMat.color.setHex(isNight ? 0xd93838 : 0x7f1d1d);
-      trBeamInst.visible = isNight;
-      cWinMat.emissiveIntensity = isNight ? 0.78 : 0.12;
-      wbWinMat.emissiveIntensity = isNight ? 0.72 : 0.12;
-      wbRoofMat.emissiveIntensity = isNight ? 0.42 : 0.10;
-      wakeMat.opacity = isNight ? 0.30 : 0.62;
-    }
+    const applyNightBlend = (blend) => {
+      const b = THREE.MathUtils.clamp(blend, 0, 1);
+      const lightT = THREE.MathUtils.smoothstep(b, 0.30, 0.86);
+      const isNight = b >= 0.45;
+      fountainNight = isNight;
+      fountainMat.size = THREE.MathUtils.lerp(5.2, 8.5, lightT);
+      fountainMat.opacity = THREE.MathUtils.lerp(0.45, 0.60, lightT);
+      headMat.color.copy(_tmpColA.setHex(0xcbd5e1)).lerp(_tmpColB.setHex(0xf5deb3), lightT);
+      bulbHaloInst.visible = lightT > 0.01;
+      poolInst.visible = lightT > 0.01;
+      bulbHaloMat.opacity = lightT;
+      poolMat.opacity = lightT;
+      headlightMat.color.copy(_tmpColA.setHex(0x94a3b8)).lerp(_tmpColB.setHex(0xfaf0d7), lightT);
+      taillightMat.color.copy(_tmpColA.setHex(0x7f1d1d)).lerp(_tmpColB.setHex(0xd93838), lightT);
+      beamMesh.visible = lightT > 0.01;
+      tailGlowMesh.visible = lightT > 0.01;
+      beamMat.opacity = lightT;
+      tailGlowMat.opacity = lightT;
+      trainWinMat.emissiveIntensity = THREE.MathUtils.lerp(0.06, 0.64, lightT);
+      trainWinMat.color.copy(_tmpColA.setHex(0x0f172a)).lerp(_tmpColB.setHex(0xe6d28a), lightT);
+      trainHlMat.color.copy(_tmpColA.setHex(0xcbd5e1)).lerp(_tmpColB.setHex(0xfaf0d7), lightT);
+      trainTlMat.color.copy(_tmpColA.setHex(0x7f1d1d)).lerp(_tmpColB.setHex(0xd93838), lightT);
+      trBeamInst.visible = lightT > 0.01;
+      trainBeamMat.opacity = lightT;
+      cWinMat.emissiveIntensity = THREE.MathUtils.lerp(0.12, 0.78, lightT);
+      wbWinMat.emissiveIntensity = THREE.MathUtils.lerp(0.12, 0.72, lightT);
+      wbRoofMat.emissiveIntensity = THREE.MathUtils.lerp(0.10, 0.42, lightT);
+      wakeMat.opacity = THREE.MathUtils.lerp(0.62, 0.30, lightT);
+    };
+
+    const applyNightMode = (isNight) => applyNightBlend(isNight ? 1 : 0);
 
     updateVehicles(0);
-    return { group, updateVehicles, applyNightMode };
+    return { group, updateVehicles, applyNightMode, applyNightBlend };
   }
 
   function sampleCablePath(t, outVec) {
@@ -3039,63 +3059,121 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     }
   }
 
-  function applyTimeLightingToLandmark(mode) {
-    const isNight = mode === 'night';
+  const SIMPLE_GLOW_SPECS = {
+    TowerShaftGlow: [0x000000, 0xc0447d, 0, 0.65],
+    LobbyGlass: [null, null, 0.14, 0.54],
+    MintGlass: [null, null, 0.14, 0.54],
+    FerryCabinGlass: [null, null, 0.14, 0.54],
+    ArenaGlass: [null, null, 0.14, 0.54],
+    OperaGatRoof: [0x000000, 0x1e293b, 0, 0.20],
+    Parc1Red: [0x000000, 0xb91c1c, 0, 0.42],
+    AssemblyDomeTurq: [0x000000, 0x0d9488, 0, 0.42],
+    BridgeSteelArch: [0x000000, 0x0d9488, 0, 0.42],
+    Granite: [0x000000, 0x3b2f21, 0, 0.22],
+    GraniteLight: [0x000000, 0x3b2f21, 0, 0.22],
+    GraniteWarm: [0x000000, 0x3b2f21, 0, 0.22],
+    GateStone: [0x000000, 0x3b2f21, 0, 0.22],
+    GateFortress: [0x000000, 0x3b2f21, 0, 0.22],
+    GateDancheongRed: [0x000000, 0x45120e, 0, 0.22],
+    GateDancheongGrn: [0x000000, 0x0f4032, 0, 0.24],
+    GateGold: [0x000000, 0xd97706, 0.08, 0.45],
+    RoyalGold: [0x000000, 0xd97706, 0.08, 0.45],
+    DDPAluminum: [0x000000, 0x475569, 0, 0.22],
+    CathedralBrick: [0x000000, 0x2e1712, 0, 0.18],
+    YiBronze: [null, null, 0.08, 0.42],
+    YiPatinaBronze: [null, null, 0.08, 0.42],
+    HanjiWhite: [0x000000, 0xd99b4e, 0, 0.26],
+    BridgeCedarWood: [0x000000, 0x78350f, 0, 0.26],
+    BridgeLampGlow: [0x000000, 0xd9a24c, 0, 0.82],
+    BridgeRedArch: [0x000000, 0xb91c1c, 0, 0.38],
+    BridgeCyanSteel: [0x000000, 0x0891b2, 0, 0.40],
+    BridgeWhitePylon: [0x000000, 0x64748b, 0, 0.24],
+    BridgeSilverSteel: [0x000000, 0x334155, 0, 0.18],
+    BridgeDarkSteel: [0x000000, 0x334155, 0, 0.18],
+    BridgeGoldCap: [0x000000, 0xd97706, 0.12, 0.44],
+    RainbowCyanGlow: [0x22d3ee, 0x22d3ee, 0.30, 0.78],
+    RainbowPinkGlow: [0xf472b6, 0xf472b6, 0.28, 0.76],
+    SeoulMountainForestMat: [0x000000, 0x0c1c10, 0, 0.16],
+    DesertTerrainMat: [0x000000, 0x000000, 0, 0],
+    EiffelGlow: [0xd69b3a, 0xd69b3a, 0.14, 0.68],
+    ClockFace: [0xd69b3a, 0xd69b3a, 0.14, 0.68],
+    ColosseumGlow: [0xd69b3a, 0xd69b3a, 0.14, 0.68],
+    TorchFlame: [0xe06d24, 0xe06d24, 1.10, 1.18],
+    EiffelIron: [0x000000, 0xa35a12, 0, 0.18],
+    Travertine: [0x000000, 0xb57b24, 0, 0.18],
+    Soapstone: [0x000000, 0xb57b24, 0, 0.18],
+    Limestone: [0x000000, 0xb57b24, 0, 0.18],
+    OperaShell: [0x000000, 0x94b8db, 0, 0.24],
+    WhiteMarble: [0x000000, 0x9fb0c4, 0, 0.24],
+    TowerRed: [0x000000, 0xb92b2b, 0, 0.45],
+    TowerWhite: [0x000000, 0xc7ad6f, 0, 0.40],
+    DeckGlass: [0x000000, 0x2b8ec2, 0, 0.40],
+    EyePod: [0x000000, 0x2b8ec2, 0, 0.65],
+    TradDancheong: [0x000000, 0x92400e, 0, 0.14],
+    TradPagodaGranite: [0x000000, 0xd6c49a, 0, 0.09],
+    TradBulgukGranite: [0x000000, 0xd6c49a, 0, 0.09],
+    TradBronzeGilt: [0x000000, 0xc97b1e, 0.05, 0.24]
+  };
+
+  function _applyEmissiveBlend(m, dayHex, nightHex, dayI, nightI, lightT) {
+    if (dayHex !== null && nightHex !== null) {
+      if (dayHex === 0x000000) {
+        m.emissive.setHex(lightT > 0.002 ? nightHex : 0x000000);
+      } else {
+        m.emissive.copy(_tmpColA.setHex(dayHex)).lerp(_tmpColB.setHex(nightHex), lightT);
+      }
+    }
+    m.emissiveIntensity = dayHex === 0x000000
+      ? nightI * lightT
+      : THREE.MathUtils.lerp(dayI, nightI, lightT);
+  }
+
+  function _applyWindowFadeWithMap(m, blend, thresh, dayHex, dayI, nightHex, nightI, mapGetter) {
+    const useNightMap = blend >= thresh;
+    const prevState = m.userData?._nightMapState;
+    if (prevState !== useNightMap) {
+      m.emissiveMap = useNightMap ? mapGetter(m) : null;
+      m.userData = { ...(m.userData || {}), _nightMapState: useNightMap };
+      m.needsUpdate = true;
+    }
+    if (!useNightMap) {
+      const kDay = Math.max(0, 1 - blend / Math.max(0.01, thresh));
+      m.emissive.setHex(dayHex);
+      m.emissiveIntensity = dayI * kDay;
+    } else {
+      const kNight = THREE.MathUtils.smoothstep(blend, thresh, 0.90);
+      m.emissive.setHex(nightHex);
+      m.emissiveIntensity = nightI * kNight;
+    }
+  }
+
+  function applyTimeBlendToLandmark(blend) {
     if (!landmarkGroup) return;
+    const b = THREE.MathUtils.clamp(blend, 0, 1);
+    const lightT = THREE.MathUtils.smoothstep(b, 0.28, 0.88);
     landmarkGroup.traverse((obj) => {
       if (!obj.isMesh || !obj.material) return;
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const m of mats) {
         const mn = m.name || '';
-        if (mn === 'TowerShaftGlow') {
-          if (isNight) {
-            m.emissive.setHex(0xc0447d);
-            m.emissiveIntensity = 0.65;
-          } else {
-            m.emissive.setHex(0x000000);
-            m.emissiveIntensity = 0;
-          }
-        } else if (mn.startsWith('Neon') || mn === 'BeaconRed' || mn === 'FerryNeonCyan') {
-          m.emissiveIntensity = isNight ? 0.85 : 0.25;
+        const spec = SIMPLE_GLOW_SPECS[mn];
+        if (spec) {
+          _applyEmissiveBlend(m, spec[0], spec[1], spec[2], spec[3], lightT);
+          continue;
+        }
+        if (mn.startsWith('Neon') || mn === 'BeaconRed' || mn === 'FerryNeonCyan') {
+          m.emissiveIntensity = THREE.MathUtils.lerp(0.25, 0.85, lightT);
         } else if (mn === 'ObsGlass') {
-          if (isNight) {
-            m.emissive.setHex(0x2884b8);
-            m.emissiveMap = createNightWindowEmissiveMap('CityBuildingCyan', m.map);
-            m.emissiveIntensity = 0.52;
-          } else {
-            m.emissive.setHex(0x1e3a8a);
-            m.emissiveMap = null;
-            m.emissiveIntensity = 0.12;
-          }
-          m.needsUpdate = true;
+          _applyWindowFadeWithMap(m, b, 0.28, 0x1e3a8a, 0.12, 0x2884b8, 0.52, (mat) => createNightWindowEmissiveMap('CityBuildingCyan', mat.map));
         } else if (mn === 'Seoul63Gold') {
-          if (isNight) {
-            m.emissive.setHex(0xc98a2c);
-            m.emissiveMap = createNightWindowEmissiveMap('CityBuildingCopper', m.map);
-            m.emissiveIntensity = 0.56;
-          } else {
-            m.emissive.setHex(0x92400e);
-            m.emissiveMap = null;
-            m.emissiveIntensity = 0.14;
-          }
-          m.needsUpdate = true;
-        } else if (mn === 'LobbyGlass' || mn === 'MintGlass' || mn === 'FerryCabinGlass' || mn === 'ArenaGlass') {
-          m.emissiveIntensity = isNight ? 0.54 : 0.14;
+          _applyWindowFadeWithMap(m, b, 0.28, 0x92400e, 0.14, 0xc98a2c, 0.56, (mat) => createNightWindowEmissiveMap('CityBuildingCopper', mat.map));
+        } else if (mn === 'TradHanjiLattice') {
+          _applyWindowFadeWithMap(m, b, 0.25, 0xfbbf24, 0.05, 0xd99b4e, 0.52, (mat) => mat.map || null);
         } else if (mn === 'BotanicETFE') {
           m.transparent = true;
-          m.opacity = isNight ? 0.62 : 0.46;
+          m.opacity = THREE.MathUtils.lerp(0.46, 0.62, lightT);
           m.depthWrite = false;
-          m.emissive.setHex(isNight ? 0x10b981 : 0x0f766e);
-          m.emissiveIntensity = isNight ? 0.36 : 0.14;
-        } else if (mn === 'OperaGatRoof') {
-          m.emissive.setHex(isNight ? 0x1e293b : 0x000000);
-          m.emissiveIntensity = isNight ? 0.20 : 0;
-        } else if (mn === 'Parc1Red') {
-          m.emissive.setHex(isNight ? 0xb91c1c : 0x000000);
-          m.emissiveIntensity = isNight ? 0.42 : 0.0;
-        } else if (mn === 'AssemblyDomeTurq' || mn === 'BridgeSteelArch') {
-          m.emissive.setHex(isNight ? 0x0d9488 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.42 : 0;
+          _applyEmissiveBlend(m, 0x0f766e, 0x10b981, 0.14, 0.36, lightT);
         } else if (mn === 'HanRiverWater' || m.userData?.waterPatched) {
           m.roughness = 0.15;
           m.metalness = 0.30;
@@ -3111,191 +3189,166 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           m.roughness = 0.14;
           m.metalness = 0.28;
           m.transparent = true;
-          m.opacity = isNight ? 0.96 : 0.92;
-          m.emissive.setHex(isNight ? 0x072236 : 0x051c30);
-          m.emissiveIntensity = isNight ? 0.22 : 0.10;
+          m.opacity = THREE.MathUtils.lerp(0.92, 0.96, lightT);
+          _applyEmissiveBlend(m, 0x051c30, 0x072236, 0.10, 0.22, lightT);
           m.polygonOffset = true;
           m.polygonOffsetFactor = -1;
           m.polygonOffsetUnits = -2;
-        } else if (mn === 'Granite' || mn === 'GraniteLight' || mn === 'GraniteWarm' || mn === 'GateStone' || mn === 'GateFortress') {
-          m.emissive.setHex(isNight ? 0x3b2f21 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.22 : 0;
-        } else if (mn === 'GateDancheongRed') {
-          m.emissive.setHex(isNight ? 0x45120e : 0x000000);
-          m.emissiveIntensity = isNight ? 0.22 : 0;
-        } else if (mn === 'GateDancheongGrn') {
-          m.emissive.setHex(isNight ? 0x0f4032 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.24 : 0;
-        } else if (mn === 'GateGold' || mn === 'RoyalGold') {
-          m.emissive.setHex(isNight ? 0xd97706 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.45 : 0.08;
-        } else if (mn === 'DDPAluminum') {
-          m.emissive.setHex(isNight ? 0x475569 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.22 : 0;
-        } else if (mn === 'CathedralBrick') {
-          m.emissive.setHex(isNight ? 0x2e1712 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.18 : 0;
-        } else if (mn === 'YiBronze' || mn === 'YiPatinaBronze') {
-          m.emissiveIntensity = isNight ? 0.42 : 0.08;
-        } else if (mn === 'HanjiWhite' || mn === 'BridgeCedarWood') {
-          m.emissive.setHex(isNight ? (mn === 'BridgeCedarWood' ? 0x78350f : 0xd99b4e) : 0x000000);
-          m.emissiveIntensity = isNight ? 0.26 : 0;
-        } else if (mn === 'BridgeLampGlow') {
-          m.emissive.setHex(isNight ? 0xd9a24c : 0x000000);
-          m.emissiveIntensity = isNight ? 0.82 : 0;
-        } else if (mn === 'BridgeRedArch') {
-          m.emissive.setHex(isNight ? 0xb91c1c : 0x000000);
-          m.emissiveIntensity = isNight ? 0.38 : 0;
-        } else if (mn === 'BridgeCyanSteel') {
-          m.emissive.setHex(isNight ? 0x0891b2 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.40 : 0;
-        } else if (mn === 'BridgeWhitePylon') {
-          m.emissive.setHex(isNight ? 0x64748b : 0x000000);
-          m.emissiveIntensity = isNight ? 0.24 : 0;
-        } else if (mn === 'BridgeSilverSteel' || mn === 'BridgeDarkSteel') {
-          m.emissive.setHex(isNight ? 0x334155 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.18 : 0;
-        } else if (mn === 'BridgeGoldCap') {
-          m.emissive.setHex(isNight ? 0xd97706 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.44 : 0.12;
-        } else if (mn === 'RainbowCyanGlow') {
-          m.emissive.setHex(0x22d3ee);
-          m.emissiveIntensity = isNight ? 0.78 : 0.30;
-        } else if (mn === 'RainbowPinkGlow') {
-          m.emissive.setHex(0xf472b6);
-          m.emissiveIntensity = isNight ? 0.76 : 0.28;
-        } else if (mn === 'SeoulMountainForestMat') {
-          m.emissive.setHex(isNight ? 0x0c1c10 : 0x000000);
-          m.emissiveIntensity = isNight ? 0.16 : 0;
-        } else if (mn === 'DesertTerrainMat') {
-          m.emissive.setHex(0x000000);
-          m.emissiveIntensity = 0;
-        } else if (mn === 'EiffelGlow' || mn === 'ClockFace' || mn === 'ColosseumGlow' || mn === 'TorchFlame') {
-          m.emissive.setHex(mn === 'TorchFlame' ? 0xe06d24 : 0xd69b3a);
-          m.emissiveIntensity = isNight ? (mn === 'TorchFlame' ? 1.18 : 0.68) : (mn === 'TorchFlame' ? 1.1 : 0.14);
-        } else if (mn === 'EiffelIron' || mn === 'Travertine' || mn === 'OperaShell' || mn === 'WhiteMarble' || mn === 'Soapstone' || mn === 'Limestone') {
-          m.emissive.setHex(
-            isNight
-              ? mn === 'OperaShell' ? 0x94b8db : mn === 'EiffelIron' ? 0xa35a12 : mn === 'WhiteMarble' ? 0x9fb0c4 : 0xb57b24
-              : 0x000000
-          );
-          m.emissiveIntensity = isNight ? (mn === 'OperaShell' || mn === 'WhiteMarble' ? 0.24 : 0.18) : 0;
-        } else if (mn === 'TowerRed' || mn === 'TowerWhite' || mn === 'DeckGlass' || mn === 'EyePod') {
-          m.emissive.setHex(
-            isNight
-              ? mn === 'TowerRed' ? 0xb92b2b : mn === 'EyePod' || mn === 'DeckGlass' ? 0x2b8ec2 : 0xc7ad6f
-              : 0x000000
-          );
-          m.emissiveIntensity = isNight ? (mn === 'EyePod' ? 0.65 : mn === 'TowerRed' ? 0.45 : 0.40) : 0;
-        } else if (mn === 'TradHanjiLattice') {
-          // Use Hanji paper-lattice texture as emissiveMap so wooden muntins stay dark while paper panes glow softly like candlelight
-          m.emissive.setHex(isNight ? 0xd99b4e : 0xfbbf24);
-          m.emissiveMap = isNight ? (m.map || null) : null;
-          m.emissiveIntensity = isNight ? 0.52 : 0.05;
-          m.needsUpdate = true;
-        } else if (mn === 'TradDancheong') {
-          m.emissive.setHex(isNight ? 0x92400e : 0x000000);
-          m.emissiveIntensity = isNight ? 0.14 : 0;
-        } else if (mn === 'TradPagodaGranite' || mn === 'TradBulgukGranite') {
-          m.emissive.setHex(isNight ? 0xd6c49a : 0x000000);
-          m.emissiveIntensity = isNight ? 0.09 : 0;
-        } else if (mn === 'TradBronzeGilt') {
-          m.emissive.setHex(isNight ? 0xc97b1e : 0x000000);
-          m.emissiveIntensity = isNight ? 0.24 : 0.05;
         } else if (mn.startsWith('CityBuilding') && mn !== 'CityBuildingRoof' && mn !== 'CityBuildingHanokRoof') {
-          if (isNight) {
-            m.emissive.setHex(0xffffff);
-            m.emissiveMap = createNightWindowEmissiveMap(mn, m.map);
-            m.emissiveIntensity =
-              (mn === 'CityBuildingObsidian' || mn === 'CityBuildingGoldCurtain') ? 0.46
-                : mn === 'CityBuildingRetailGround' ? 0.50
-                  : mn === 'CityBuildingSkyGlass' ? 0.44
-                    : mn === 'CityBuildingHanok' ? 0.38
-                      : mn === 'CityBuildingIndustrial' ? 0.38
-                        : 0.42;
-          } else {
-            m.emissive.setHex(0x000000);
-            m.emissiveMap = null;
-            m.emissiveIntensity = 0;
-          }
-          m.needsUpdate = true;
+          const maxI = (mn === 'CityBuildingObsidian' || mn === 'CityBuildingGoldCurtain') ? 0.46
+            : mn === 'CityBuildingRetailGround' ? 0.50
+              : mn === 'CityBuildingSkyGlass' ? 0.44
+                : (mn === 'CityBuildingHanok' || mn === 'CityBuildingIndustrial') ? 0.38
+                  : 0.42;
+          _applyWindowFadeWithMap(m, b, 0.25, 0x000000, 0, 0xffffff, maxI, (mat) => createNightWindowEmissiveMap(mn, mat.map));
         }
       }
     });
-    if (seoulTraffic) seoulTraffic.applyNightMode(isNight);
+    if (seoulTraffic) {
+      if (seoulTraffic.applyNightBlend) seoulTraffic.applyNightBlend(b);
+      else seoulTraffic.applyNightMode(b >= 0.5);
+    }
   }
 
-  function setTimeOfDay(mode) {
-    const resolved = mode === 'night' ? 'night' : 'day';
-    currentTimeMode = resolved;
-    envShaderUniforms.uCityNight.value = resolved === 'night' ? 1.0 : 0.0;
-    if (!root) return;
-    seoulBackdrop.setTime(resolved);
-    if (resolved === 'day') {
-      skyMesh.material.color.setHex(0x38bdf8);
-      sunLight.color.setHex(0xfffbeb);
-      sunLight.intensity = 1.85;
-      sunLight.position.set(320 + sunLight.target.position.x, 780, 260 + sunLight.target.position.z);
-      sunLight.castShadow = true;
-      fillLight.intensity = 0.55;
-      ambientLight.color.setHex(0xffffff);
-      ambientLight.intensity = 0.72;
-      nightSpot.intensity = 0;
-      if (seoulMonumentLight1) seoulMonumentLight1.intensity = 0;
-      if (seoulMonumentLight2) seoulMonumentLight2.intensity = 0;
-      if (seoulGateLightSouth) seoulGateLightSouth.intensity = 0;
-      if (seoulGateLightEast) seoulGateLightEast.intensity = 0;
-      buildingDayMat.map = dayFacadeTex;
-      buildingAltMat.map = dayFacadeTex;
-      buildingGlassMat.map = dayFacadeTex;
-      buildingDayMat.emissive.setHex(0x000000);
-      buildingAltMat.emissive.setHex(0x000000);
-      buildingGlassMat.emissive.setHex(0x000000);
-      buildingDayMat.emissiveMap = null;
-      buildingAltMat.emissiveMap = null;
-      buildingGlassMat.emissiveMap = null;
-      buildingDayMat.emissiveIntensity = 0;
-      buildingAltMat.emissiveIntensity = 0;
-      buildingGlassMat.emissiveIntensity = 0;
-      lampBulbMat.color.setHex(0x94a3b8);
-      // 서울은 바탕 지형 덕에 멀리 북한산까지 보이도록 옅은 안개, 전국 명소도 외곽 지평선·산세가 자연스레 이어지게 완화
-      scene.fog = new THREE.FogExp2(0x7dd3fc, currentLandmarkId === 'seoul-tower' ? 0.0001 : 0.00026);
-      buildingDayMat.needsUpdate = true;
-      buildingAltMat.needsUpdate = true;
-      buildingGlassMat.needsUpdate = true;
+  function applyTimeLightingToLandmark(modeOrBlend) {
+    const b = typeof modeOrBlend === 'number'
+      ? modeOrBlend
+      : (modeOrBlend === 'night' ? 1 : 0);
+    applyTimeBlendToLandmark(b);
+  }
+
+  function sampleSunOffset(t, out) {
+    if (t < 0.44) {
+      const p = THREE.MathUtils.smoothstep(t, 0, 0.44);
+      out.set(
+        THREE.MathUtils.lerp(320, 440, p),
+        THREE.MathUtils.lerp(780, 290, p),
+        THREE.MathUtils.lerp(260, -30, p)
+      );
     } else {
-      skyMesh.material.color.setHex(0x0d1b36);
-      sunLight.color.setHex(0x93c5fd);
-      sunLight.intensity = 0.56;
-      sunLight.position.set(220 + sunLight.target.position.x, 540, -240 + sunLight.target.position.z);
-      sunLight.castShadow = true;
-      fillLight.intensity = 0.38;
-      ambientLight.color.setHex(0x3b4d6b);
-      ambientLight.intensity = 0.48;
-      nightSpot.intensity = 1.2;
-      if (seoulMonumentLight1) seoulMonumentLight1.intensity = currentLandmarkId === 'seoul-tower' ? 3.8 : 0;
-      if (seoulMonumentLight2) seoulMonumentLight2.intensity = currentLandmarkId === 'seoul-tower' ? 3.8 : 0;
-      if (seoulGateLightSouth) seoulGateLightSouth.intensity = currentLandmarkId === 'seoul-tower' ? 4.2 : 0;
-      if (seoulGateLightEast) seoulGateLightEast.intensity = currentLandmarkId === 'seoul-tower' ? 4.2 : 0;
-      buildingDayMat.map = nightFacadeTex;
-      buildingAltMat.map = nightFacadeTex;
-      buildingGlassMat.map = nightFacadeTex;
-      buildingDayMat.emissive.setHex(0xffffff);
-      buildingAltMat.emissive.setHex(0xffffff);
-      buildingGlassMat.emissive.setHex(0xffffff);
-      buildingDayMat.emissiveMap = createNightWindowEmissiveMap('CityBuildingStone', nightFacadeTex);
-      buildingAltMat.emissiveMap = createNightWindowEmissiveMap('CityBuildingCyan', nightFacadeTex);
-      buildingGlassMat.emissiveMap = createNightWindowEmissiveMap('CityBuildingObsidian', nightFacadeTex);
-      buildingDayMat.emissiveIntensity = 0.42;
-      buildingAltMat.emissiveIntensity = 0.46;
-      buildingGlassMat.emissiveIntensity = 0.48;
-      lampBulbMat.color.setHex(0xd9b36c);
-      scene.fog = new THREE.FogExp2(0x0d1b36, currentLandmarkId === 'seoul-tower' ? 0.00010 : 0.00024);
+      const p = THREE.MathUtils.smoothstep(t, 0.44, 1.0);
+      out.set(
+        THREE.MathUtils.lerp(440, 220, p),
+        THREE.MathUtils.lerp(290, 540, p),
+        THREE.MathUtils.lerp(-30, -240, p)
+      );
+    }
+  }
+
+  function applyNightBlendNow(t) {
+    const b = THREE.MathUtils.clamp(t, 0, 1);
+    nightBlend = b;
+    envShaderUniforms.uCityNight.value = b;
+    if (!root) return;
+    seoulBackdrop.setTime(b);
+
+    // 3-stop atmospheric progression: Crisp Day (0.0) -> Cool Rose-Violet Twilight (0.38) -> Cobalt Blue Hour (0.68) -> Night (1.0)
+    if (b < 0.38) {
+      const p = b / 0.38;
+      skyMesh.material.color.copy(_tmpColA.setHex(0x38bdf8)).lerp(_tmpColB.setHex(0x74779e), p);
+      _tmpColC.copy(_tmpColA.setHex(0x7dd3fc)).lerp(_tmpColB.setHex(0x8884a6), p);
+      sunLight.color.copy(_tmpColA.setHex(0xfffbeb)).lerp(_tmpColB.setHex(0xffd4a3), p);
+      sunLight.intensity = THREE.MathUtils.lerp(1.85, 1.08, p);
+      ambientLight.color.copy(_tmpColA.setHex(0xffffff)).lerp(_tmpColB.setHex(0x989eb8), p);
+      ambientLight.intensity = THREE.MathUtils.lerp(0.72, 0.59, p);
+      fillLight.intensity = THREE.MathUtils.lerp(0.55, 0.45, p);
+    } else if (b < 0.68) {
+      const p = (b - 0.38) / 0.30;
+      skyMesh.material.color.copy(_tmpColA.setHex(0x74779e)).lerp(_tmpColB.setHex(0x1f3666), p);
+      _tmpColC.copy(_tmpColA.setHex(0x8884a6)).lerp(_tmpColB.setHex(0x1e3562), p);
+      sunLight.color.copy(_tmpColA.setHex(0xffd4a3)).lerp(_tmpColB.setHex(0x9ab8ee), p);
+      sunLight.intensity = THREE.MathUtils.lerp(1.08, 0.72, p);
+      ambientLight.color.copy(_tmpColA.setHex(0x989eb8)).lerp(_tmpColB.setHex(0x52678b), p);
+      ambientLight.intensity = THREE.MathUtils.lerp(0.59, 0.52, p);
+      fillLight.intensity = THREE.MathUtils.lerp(0.45, 0.40, p);
+    } else {
+      const p = (b - 0.68) / 0.32;
+      skyMesh.material.color.copy(_tmpColA.setHex(0x1f3666)).lerp(_tmpColB.setHex(0x0d1b36), p);
+      _tmpColC.copy(_tmpColA.setHex(0x1e3562)).lerp(_tmpColB.setHex(0x0d1b36), p);
+      sunLight.color.copy(_tmpColA.setHex(0x9ab8ee)).lerp(_tmpColB.setHex(0x93c5fd), p);
+      sunLight.intensity = THREE.MathUtils.lerp(0.72, 0.56, p);
+      ambientLight.color.copy(_tmpColA.setHex(0x52678b)).lerp(_tmpColB.setHex(0x3b4d6b), p);
+      ambientLight.intensity = THREE.MathUtils.lerp(0.52, 0.48, p);
+      fillLight.intensity = THREE.MathUtils.lerp(0.40, 0.38, p);
+    }
+
+    sampleSunOffset(b, _tmpVecA);
+    sunLight.position.set(
+      _tmpVecA.x + sunLight.target.position.x,
+      _tmpVecA.y,
+      _tmpVecA.z + sunLight.target.position.z
+    );
+    sunLight.castShadow = true;
+
+    const lightT = THREE.MathUtils.smoothstep(b, 0.28, 0.88);
+    nightSpot.intensity = 1.2 * lightT;
+    const isSeoul = currentLandmarkId === 'seoul-tower';
+    if (seoulMonumentLight1) seoulMonumentLight1.intensity = (isSeoul ? 3.8 : 0) * lightT;
+    if (seoulMonumentLight2) seoulMonumentLight2.intensity = (isSeoul ? 3.8 : 0) * lightT;
+    if (seoulGateLightSouth) seoulGateLightSouth.intensity = (isSeoul ? 4.2 : 0) * lightT;
+    if (seoulGateLightEast) seoulGateLightEast.intensity = (isSeoul ? 4.2 : 0) * lightT;
+
+    const useNightOsm = b >= 0.30;
+    if (useNightOsm !== osmNightTexOn) {
+      osmNightTexOn = useNightOsm;
+      const facadeTex = useNightOsm ? nightFacadeTex : dayFacadeTex;
+      buildingDayMat.map = facadeTex;
+      buildingAltMat.map = facadeTex;
+      buildingGlassMat.map = facadeTex;
+      if (useNightOsm) {
+        buildingDayMat.emissive.setHex(0xffffff);
+        buildingAltMat.emissive.setHex(0xffffff);
+        buildingGlassMat.emissive.setHex(0xffffff);
+        buildingDayMat.emissiveMap = createNightWindowEmissiveMap('CityBuildingStone', nightFacadeTex);
+        buildingAltMat.emissiveMap = createNightWindowEmissiveMap('CityBuildingCyan', nightFacadeTex);
+        buildingGlassMat.emissiveMap = createNightWindowEmissiveMap('CityBuildingObsidian', nightFacadeTex);
+      } else {
+        buildingDayMat.emissive.setHex(0x000000);
+        buildingAltMat.emissive.setHex(0x000000);
+        buildingGlassMat.emissive.setHex(0x000000);
+        buildingDayMat.emissiveMap = null;
+        buildingAltMat.emissiveMap = null;
+        buildingGlassMat.emissiveMap = null;
+      }
       buildingDayMat.needsUpdate = true;
       buildingAltMat.needsUpdate = true;
       buildingGlassMat.needsUpdate = true;
     }
-    applyTimeLightingToLandmark(resolved);
+    const osmK = useNightOsm ? THREE.MathUtils.smoothstep(b, 0.30, 0.90) : 0;
+    buildingDayMat.emissiveIntensity = 0.42 * osmK;
+    buildingAltMat.emissiveIntensity = 0.46 * osmK;
+    buildingGlassMat.emissiveIntensity = 0.48 * osmK;
+    lampBulbMat.color.copy(_tmpColA.setHex(0x94a3b8)).lerp(_tmpColB.setHex(0xd9b36c), lightT);
+
+    const fogDensity = THREE.MathUtils.lerp(
+      isSeoul ? 0.00010 : 0.00026,
+      isSeoul ? 0.00010 : 0.00024,
+      b
+    );
+    if (!scene.fog || !scene.fog.isFogExp2) {
+      scene.fog = new THREE.FogExp2(0x7dd3fc, fogDensity);
+    }
+    scene.fog.color.copy(_tmpColC);
+    scene.fog.density = fogDensity;
+
+    applyTimeBlendToLandmark(b);
+  }
+
+  function setNightBlend(targetBlend, transitionSec = 0) {
+    const clamped = THREE.MathUtils.clamp(Number(targetBlend) || 0, 0, 1);
+    currentTimeMode = clamped >= 0.5 ? 'night' : 'day';
+    nightBlendStart = nightBlend;
+    nightBlendTarget = clamped;
+    nightBlendElapsed = 0;
+    nightBlendDuration = transitionSec > 0.02 ? transitionSec : 0;
+    if (nightBlendDuration === 0 || !root) {
+      applyNightBlendNow(clamped);
+    }
+  }
+
+  function setTimeOfDay(mode, transitionSec = 0) {
+    const resolved = mode === 'night' ? 'night' : 'day';
+    setNightBlend(resolved === 'night' ? 1 : 0, transitionSec);
   }
 
   function updateDioramaPerimeterAndHorizon(id) {
@@ -3375,7 +3428,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=226`,
+      `./src/assets/models/${id}.glb?v=228`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -3424,7 +3477,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           populateMountainForest(model, 3600);
           seoulTraffic = buildSeoulStreetlightsAndTraffic(model);
           updateSeoulChunkStreaming(true);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=226', (bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=228', (bGltf) => {
             if (!active || seq !== loadSeq) return;
             const bModel = bGltf.scene;
             bModel.scale.copy(model.scale);
@@ -3438,9 +3491,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             });
             enhanceCityBuildingMaterials(bModel);
             landmarkGroup.add(bModel);
-            applyTimeLightingToLandmark(currentTimeMode);
+            applyTimeLightingToLandmark(nightBlend);
           });
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=226', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=228', (wGltf) => {
             if (!active || seq !== loadSeq) return;
             const wModel = wGltf.scene;
             wModel.scale.copy(model.scale);
@@ -3454,7 +3507,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             });
             enhanceCityBuildingMaterials(wModel);
             landmarkGroup.add(wModel);
-            applyTimeLightingToLandmark(currentTimeMode);
+            applyTimeLightingToLandmark(nightBlend);
           });
         } else if (id.startsWith('kr-') || OVERSEAS_DIORAMA_IDS.has(id)) {
           if (id === 'london-bigben') {
@@ -3468,13 +3521,13 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             populateMountainForest(model, id.startsWith('kr-') ? 4200 : 1800);
           }
         }
-        applyTimeLightingToLandmark(currentTimeMode);
+        applyTimeLightingToLandmark(nightBlend);
 
         // Load non-Seoul fixed extra chunks if any
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=226`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=228`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -3493,7 +3546,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
               landmarkGroup.add(cModel);
               updateDioramaPerimeterAndHorizon(id);
               populateMountainForest(cModel, 1400);
-              applyTimeLightingToLandmark(currentTimeMode);
+              applyTimeLightingToLandmark(nightBlend);
             });
           });
         }
@@ -3631,7 +3684,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=226`,
+        `./src/assets/models/${chunk.id}.glb?v=228`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;
@@ -3655,7 +3708,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             lastUsed: animTime,
             dist: item.dist
           });
-          applyTimeLightingToLandmark(currentTimeMode);
+          applyTimeLightingToLandmark(nightBlend);
           updateSeoulChunkStreaming(true);
         },
         undefined,
@@ -3704,11 +3757,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       if (groundMesh && currentLandmarkId === 'seoul-tower') groundMesh.position.set(controls.target.x, -48.0, controls.target.z);
       if (sunLight) {
         sunLight.target.position.set(controls.target.x, 0, controls.target.z);
-        if (currentTimeMode === 'day') {
-          sunLight.position.set(320 + controls.target.x, 780, 260 + controls.target.z);
-        } else {
-          sunLight.position.set(220 + controls.target.x, 540, -240 + controls.target.z);
-        }
+        sampleSunOffset(nightBlend, _tmpVecA);
+        sunLight.position.set(_tmpVecA.x + controls.target.x, _tmpVecA.y, _tmpVecA.z + controls.target.z);
         sunLight.shadow.camera.updateProjectionMatrix();
       }
     }
@@ -3773,7 +3823,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       fetchAndBuildOsmCity(landmark.lat, landmark.lon);
       glbLoadedSeq = seq;
     }
-    setTimeOfDay(currentTimeMode);
+    setNightBlend(nightBlendTarget, 0);
 
     applyOverviewCamera();
     syncCityCameraFrustum();
@@ -3806,6 +3856,13 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     syncCityCameraFrustum();
     animTime += dt;
     envShaderUniforms.uCityTime.value = animTime;
+    if (nightBlendDuration > 0 && Math.abs(nightBlendTarget - nightBlend) > 0.0005) {
+      nightBlendElapsed += dt;
+      const p = Math.min(1, nightBlendElapsed / nightBlendDuration);
+      const s = 0.5 - 0.5 * Math.cos(Math.PI * p);
+      applyNightBlendNow(nightBlendStart + (nightBlendTarget - nightBlendStart) * s);
+      if (p >= 1) nightBlendDuration = 0;
+    }
     if (londonWheel) {
       londonWheel.rotation.z -= dt * 0.14;
     }
@@ -3841,11 +3898,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       if (groundMesh && currentLandmarkId === 'seoul-tower') groundMesh.position.set(controls.target.x, -48.0, controls.target.z);
       if (sunLight && Math.hypot(controls.target.x - sunLight.target.position.x, controls.target.z - sunLight.target.position.z) > 180) {
         sunLight.target.position.set(controls.target.x, 0, controls.target.z);
-        if (currentTimeMode === 'day') {
-          sunLight.position.set(320 + controls.target.x, 780, 260 + controls.target.z);
-        } else {
-          sunLight.position.set(220 + controls.target.x, 540, -240 + controls.target.z);
-        }
+        sampleSunOffset(nightBlend, _tmpVecA);
+        sunLight.position.set(_tmpVecA.x + controls.target.x, _tmpVecA.y, _tmpVecA.z + controls.target.z);
         sunLight.shadow.camera.updateProjectionMatrix();
       }
     }
@@ -3901,6 +3955,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     enter,
     exit,
     setTimeOfDay,
+    setNightBlend,
     update,
     teleportToSpot,
     syncCameraVisuals,
@@ -3916,6 +3971,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     },
     getDroneSpeedScale: () => droneSpeedScale,
     isActive: () => active,
-    getTimeOfDay: () => currentTimeMode
+    getTimeOfDay: () => currentTimeMode,
+    getNightBlend: () => nightBlend
   };
 }
