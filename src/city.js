@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=221';
-import { createSeoulBackdrop } from './seoul-terrain.js?v=221';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=226';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=226';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -363,6 +363,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let seoulGateLightSouth = null;
   let seoulGateLightEast = null;
   let groundMesh = null;
+  let horizonLandMat = null;
+  let horizonOceanMat = null;
+  let horizonBasicMat = null;
+  let horizonCurrentDesert = false;
   let waterMesh = null;
   let landmarkGroup = null;
   let buildingsGroup = null;
@@ -394,7 +398,14 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let mountainTreeAssets = null;
   const envShaderUniforms = {
     uCityTime: { value: 0 },
-    uCityNight: { value: 0 }
+    uCityNight: { value: 0 },
+    uDioramaCenter: { value: new THREE.Vector2(0, 0) },
+    uDioramaHalf: { value: new THREE.Vector2(1200, 1200) },
+    uDioramaEdgeY: { value: -0.35 },
+    uCircularMask: { value: 0.0 },
+    uHorizonHillAmp: { value: 185.0 },
+    uHorizonInnerR: { value: 920.0 },
+    uIsOceanHorizon: { value: 0.0 }
   };
 
   const _CITY_NOISE_GLSL = /* glsl */ `
@@ -411,15 +422,39 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     float _cFbm2(vec2 p) {
       return _cNoise2(p) * 0.55 + _cNoise2(p * 2.13 + 7.3) * 0.30 + _cNoise2(p * 4.41 + 19.7) * 0.15;
     }
+    float _dioramaRad(vec2 xz, vec2 ctr, vec2 halfExt) {
+      vec2 rel = (xz - ctr) / max(halfExt, vec2(1.0));
+      float _ar = max(halfExt.x, halfExt.y) / max(1.0, min(halfExt.x, halfExt.y));
+      float _l2 = length(rel);
+      float _l4 = pow(pow(abs(rel.x), 4.0) + pow(abs(rel.y), 4.0) + 1e-6, 0.25);
+      float _base = mix(_l2, _l4, smoothstep(1.25, 1.85, _ar));
+      float w = (_cFbm2(xz * 0.0014 + 3.7) - 0.5) * 0.11 + (_cNoise2(xz * 0.0038) - 0.5) * 0.025;
+      return _base + w;
+    }
   `;
 
-  function _attachWorldPosVertex(shader, swayMode = false, passNormal = false) {
+  function _attachWorldPosVertex(shader, swayMode = false, passNormal = false, edgeTaper = false) {
     shader.uniforms.uCityTime = envShaderUniforms.uCityTime;
     shader.uniforms.uCityNight = envShaderUniforms.uCityNight;
+    shader.uniforms.uDioramaCenter = envShaderUniforms.uDioramaCenter;
+    shader.uniforms.uDioramaHalf = envShaderUniforms.uDioramaHalf;
+    shader.uniforms.uDioramaEdgeY = envShaderUniforms.uDioramaEdgeY;
+    shader.uniforms.uCircularMask = envShaderUniforms.uCircularMask;
+    shader.uniforms.uHorizonHillAmp = envShaderUniforms.uHorizonHillAmp;
+    shader.uniforms.uHorizonInnerR = envShaderUniforms.uHorizonInnerR;
+    shader.uniforms.uIsOceanHorizon = envShaderUniforms.uIsOceanHorizon;
     shader.vertexShader = `
       uniform float uCityTime;
+      uniform vec2 uDioramaCenter;
+      uniform vec2 uDioramaHalf;
+      uniform float uDioramaEdgeY;
+      uniform float uCircularMask;
+      uniform float uHorizonHillAmp;
+      uniform float uHorizonInnerR;
+      uniform float uIsOceanHorizon;
       varying vec3 vCityWorldPos;
       ${passNormal ? 'varying vec3 vCityWorldNorm;' : ''}
+      ${_CITY_NOISE_GLSL}
     ` + shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
       vec4 _cWp0 = vec4(transformed, 1.0);
@@ -427,11 +462,6 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         _cWp0 = instanceMatrix * _cWp0;
       #endif
       _cWp0 = modelMatrix * _cWp0;
-      vCityWorldPos = _cWp0.xyz;
-      ${passNormal ? `
-        vec3 _wn0 = mat3(modelMatrix) * objectNormal;
-        vCityWorldNorm = length(_wn0) > 1e-4 ? normalize(_wn0) : vec3(0.0, 1.0, 0.0);
-      ` : ''}
       ${swayMode ? `
         #ifdef USE_INSTANCING
           float _swayMask = smoothstep(2.0, 7.2, position.y);
@@ -440,28 +470,80 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           transformed.z += cos(uCityTime * 1.08 + _swayPh * 1.3) * 0.11 * _swayMask;
         #endif
       ` : ''}
+      ${passNormal ? `
+        vec3 _wn0 = mat3(modelMatrix) * objectNormal;
+        vCityWorldNorm = length(_wn0) > 1e-4 ? normalize(_wn0) : vec3(0.0, 1.0, 0.0);
+      ` : ''}
+    `).replace('#include <project_vertex>', edgeTaper === 'horizon' ? `
+      vec4 _hWp = modelMatrix * vec4(transformed, 1.0);
+      float _hDist = length(_hWp.xz - uDioramaCenter);
+      float _hRamp = smoothstep(uHorizonInnerR, uHorizonInnerR * 2.5, _hDist);
+      float _hElev = (_cFbm2(_hWp.xz * 0.00046) * 0.68 + _cFbm2(_hWp.xz * 0.0014 + 5.1) * 0.32) * uHorizonHillAmp * _hRamp;
+      _hWp.y += _hElev;
+      vCityWorldPos = _hWp.xyz;
+      vec4 mvPosition = viewMatrix * _hWp;
+      gl_Position = projectionMatrix * mvPosition;
+    ` : edgeTaper ? `
+      vec4 _dWp = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        _dWp = instanceMatrix * _dWp;
+      #endif
+      _dWp = modelMatrix * _dWp;
+      if (uCircularMask > 0.5) {
+        float _dR = _dioramaRad(_dWp.xz, uDioramaCenter, uDioramaHalf);
+        float _tTap = smoothstep(0.73, 0.95, _dR);
+        float _tapTargetY = mix(uDioramaEdgeY, min(_dWp.y, uDioramaEdgeY - 3.5), uIsOceanHorizon);
+        _dWp.y = mix(_dWp.y, _tapTargetY, _tTap);
+      }
+      vCityWorldPos = _dWp.xyz;
+      vec4 mvPosition = viewMatrix * _dWp;
+      gl_Position = projectionMatrix * mvPosition;
+    ` : `
+      vCityWorldPos = _cWp0.xyz;
+      vec4 mvPosition = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        mvPosition = instanceMatrix * mvPosition;
+      #endif
+      mvPosition = modelViewMatrix * mvPosition;
+      gl_Position = projectionMatrix * mvPosition;
     `);
   }
 
-  function patchTerrainShader(mat, matName = '') {
+  function patchTerrainShader(mat, matName = '', opts = {}) {
     if (!mat || mat.userData?.terrainPatched) return;
-    const isDesert = matName === 'DesertTerrainMat';
+    const isHorizon = !!opts.isHorizon;
+    const isDesert = matName === 'DesertTerrainMat' || !!opts.isDesert;
     mat.userData = { ...(mat.userData || {}), terrainPatched: true };
     mat.roughness = Math.max(mat.roughness || 0.9, 0.95);
     mat.metalness = 0.0;
-    mat.customProgramCacheKey = () => (isDesert ? 'city-terrain-desert-v1' : 'city-terrain-v1');
+    mat.customProgramCacheKey = () => `city-terrain-${isHorizon ? 'hor' : 'dio'}-${isDesert ? 'des' : 'grn'}-v5`;
     mat.onBeforeCompile = (shader) => {
-      _attachWorldPosVertex(shader, false, true);
+      _attachWorldPosVertex(shader, false, true, isHorizon ? 'horizon' : true);
       shader.fragmentShader = `
         uniform float uCityNight;
+        uniform vec2 uDioramaCenter;
+        uniform vec2 uDioramaHalf;
+        uniform float uDioramaEdgeY;
+        uniform float uCircularMask;
+        uniform float uHorizonHillAmp;
+        uniform float uHorizonInnerR;
+        uniform float uIsOceanHorizon;
         varying vec3 vCityWorldPos;
         varying vec3 vCityWorldNorm;
         ${_CITY_NOISE_GLSL}
       ` + shader.fragmentShader
         .replace('#include <color_fragment>', `
           #include <color_fragment>
+          ${!isHorizon ? `
+            float _dRadTer = 0.0;
+            float _hSeaT = vCityWorldPos.y - uDioramaEdgeY;
+            if (uCircularMask > 0.5) {
+              _dRadTer = _dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf);
+              if (uIsOceanHorizon > 0.5 && _hSeaT < 0.25 && _dRadTer > 0.82) discard;
+              if (_dRadTer > 0.955) discard;
+            }
+          ` : ''}
           vec2 _tw = vCityWorldPos.xz;
-          // Domain warp breaks any lingering mesh axis alignment completely
           vec2 _twW = _tw + vec2(_cNoise2(_tw * 0.015), _cNoise2(_tw * 0.015 + 19.3)) * 22.0;
           float _tMacro = _cFbm2(_twW * 0.018);
           float _tMed = _cFbm2(_twW * 0.095);
@@ -478,12 +560,45 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             float _earthVar = mix(0.90, 1.10, _tMacro * 0.45 + _tMed * 0.35 + _tMicro * 0.20);
             diffuseColor.rgb *= mix(vec3(_earthVar), _turfVar * (0.94 + _tMicro * 0.12), _isGreen);
 
-            // Organic weathered stone/earth on steep slopes & embankments
             float _slope = smoothstep(0.93, 0.52, abs(normalize(vCityWorldNorm).y)) * (1.0 - _isWater);
             float _strata = _cNoise2(vec2(_twW.x * 0.05 + _twW.y * 0.04, vCityWorldPos.y * 0.32));
             vec3 _rockCol = mix(vec3(0.24, 0.22, 0.19), vec3(0.35, 0.32, 0.28), _strata * 0.7 + _tMed * 0.3);
             diffuseColor.rgb = mix(diffuseColor.rgb, _rockCol, _slope * 0.52);
+
+            ${!isHorizon ? `
+              if (uIsOceanHorizon > 0.5) {
+                vec3 _seabedCol = vec3(0.018, 0.085, 0.145);
+                if (_hSeaT < 0.35) {
+                  diffuseColor.rgb = mix(_seabedCol, diffuseColor.rgb, smoothstep(-0.6, 0.35, _hSeaT) * 0.45);
+                }
+                if (uCircularMask > 0.5 && _dRadTer > 0.68) {
+                  vec3 _edgeCoast = mix(_seabedCol, vec3(0.10, 0.24, 0.12) * _turfVar, smoothstep(1.2, 6.0, _hSeaT));
+                  diffuseColor.rgb = mix(diffuseColor.rgb, _edgeCoast, smoothstep(0.68, 0.88, _dRadTer));
+                }
+              } else if (uCircularMask > 0.5 && _dRadTer > 0.64) {
+                vec3 _edgeMeadow = vec3(0.12, 0.28, 0.13) * _turfVar;
+                diffuseColor.rgb = mix(diffuseColor.rgb, _edgeMeadow, smoothstep(0.64, 0.84, _dRadTer));
+              }
+            ` : `
+              float _hHillShade = smoothstep(14.0, 160.0, vCityWorldPos.y);
+              vec3 _ridgeTarget = mix(diffuseColor.rgb * 0.80, vec3(0.10, 0.25, 0.11) * _turfVar, _isGreen);
+              diffuseColor.rgb = mix(diffuseColor.rgb, _ridgeTarget, _hHillShade * 0.55);
+            `}
           `}
+        `)
+        .replace('#include <normal_fragment_maps>', `
+          #include <normal_fragment_maps>
+          ${isHorizon ? `
+            vec2 _hp = vCityWorldPos.xz;
+            float _hEps = 35.0;
+            float _h0 = (_cFbm2(_hp * 0.00046) * 0.68 + _cFbm2(_hp * 0.0014 + 5.1) * 0.32);
+            float _hx = (_cFbm2((_hp + vec2(_hEps, 0.0)) * 0.00046) * 0.68 + _cFbm2((_hp + vec2(_hEps, 0.0)) * 0.0014 + 5.1) * 0.32);
+            float _hz = (_cFbm2((_hp + vec2(0.0, _hEps)) * 0.00046) * 0.68 + _cFbm2((_hp + vec2(0.0, _hEps)) * 0.0014 + 5.1) * 0.32);
+            float _hDistF = length(_hp - uDioramaCenter);
+            float _hGain = smoothstep(uHorizonInnerR, uHorizonInnerR * 2.4, _hDistF) * (uHorizonHillAmp / _hEps);
+            vec3 _hN = normalize(vec3((_h0 - _hx) * _hGain, 1.0, (_h0 - _hz) * _hGain));
+            normal = normalize((viewMatrix * vec4(_hN, 0.0)).xyz);
+          ` : ''}
         `)
         .replace('#include <roughnessmap_fragment>', `
           #include <roughnessmap_fragment>
@@ -497,16 +612,20 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function patchFoliageShader(mat) {
     if (!mat || mat.userData?.foliagePatched) return;
     mat.userData = { ...(mat.userData || {}), foliagePatched: true };
-    mat.customProgramCacheKey = () => 'city-foliage-v1';
+    mat.customProgramCacheKey = () => 'city-foliage-v4';
     mat.onBeforeCompile = (shader) => {
       _attachWorldPosVertex(shader, true);
       shader.fragmentShader = `
         uniform float uCityNight;
+        uniform vec2 uDioramaCenter;
+        uniform vec2 uDioramaHalf;
+        uniform float uCircularMask;
         varying vec3 vCityWorldPos;
         ${_CITY_NOISE_GLSL}
       ` + shader.fragmentShader
         .replace('#include <color_fragment>', `
           #include <color_fragment>
+          if (uCircularMask > 0.5 && _dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf) > 0.79) discard;
           float _lf1 = _cFbm2(vCityWorldPos.xz * 0.65 + vec2(vCityWorldPos.y * 0.48, -vCityWorldPos.y * 0.35));
           float _lf2 = _cNoise2(vCityWorldPos.xz * 2.15 + vCityWorldPos.y * 1.45);
           float _distF = length(vCityWorldPos - cameraPosition);
@@ -528,26 +647,38 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     mat.needsUpdate = true;
   }
 
-  function patchWaterShader(mat) {
+  function patchWaterShader(mat, opts = {}) {
     if (!mat || mat.userData?.waterPatched) return;
+    const isHorizon = !!opts.isHorizon;
     mat.userData = { ...(mat.userData || {}), waterPatched: true };
-    mat.transparent = true;
-    mat.opacity = 0.92;
+    mat.transparent = false;
+    mat.opacity = 1.0;
     mat.depthWrite = true;
+    mat.roughness = 0.15;
+    mat.metalness = 0.30;
+    mat.emissive?.setHex(0x000000);
+    mat.emissiveIntensity = 0;
     mat.polygonOffset = true;
-    mat.polygonOffsetFactor = -1;
-    mat.polygonOffsetUnits = -2;
-    mat.customProgramCacheKey = () => 'city-water-v1';
+    mat.polygonOffsetFactor = isHorizon ? 1 : -1;
+    mat.polygonOffsetUnits = isHorizon ? 2 : -2;
+    mat.customProgramCacheKey = () => (isHorizon ? 'city-water-hor-v4' : 'city-water-v4');
     mat.onBeforeCompile = (shader) => {
       _attachWorldPosVertex(shader, false);
       shader.fragmentShader = `
         uniform float uCityTime;
         uniform float uCityNight;
+        uniform vec2 uDioramaCenter;
+        uniform vec2 uDioramaHalf;
+        uniform float uCircularMask;
+        uniform float uIsOceanHorizon;
         varying vec3 vCityWorldPos;
         ${_CITY_NOISE_GLSL}
       ` + shader.fragmentShader
         .replace('#include <color_fragment>', `
           #include <color_fragment>
+          ${!isHorizon ? `
+            if (uCircularMask > 0.5 && uIsOceanHorizon < 0.5 && _dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf) > 0.935) discard;
+          ` : ''}
           vec2 _wp = vCityWorldPos.xz;
           float _wt = uCityTime * 0.55;
           float _str1 = _cFbm2(vec2(_wp.x * 0.032 - _wt * 0.14, _wp.y * 0.055 + _wt * 0.05));
@@ -557,7 +688,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           vec3 _streamCol = mix(_deepAzure, _shallowTeal, _str1 * 0.65);
           float _foam = smoothstep(0.68, 0.90, _str1 * 0.55 + _str2 * 0.45);
           _streamCol += mix(vec3(0.07, 0.14, 0.16), vec3(0.015, 0.030, 0.055), uCityNight) * _foam;
-          diffuseColor.rgb = mix(diffuseColor.rgb, _streamCol, 0.72);
+          _streamCol *= mix(1.0, 0.44, uCityNight);
+          diffuseColor.rgb = _streamCol;
         `)
         .replace('#include <roughnessmap_fragment>', `
           #include <roughnessmap_fragment>
@@ -580,6 +712,89 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     mat.needsUpdate = true;
   }
 
+  const _dioramaClipDepthMats = new Map();
+  function getDioramaClipDepthMaterial(cutR = 0.75) {
+    const key = String(cutR);
+    if (_dioramaClipDepthMats.has(key)) return _dioramaClipDepthMats.get(key);
+    const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    dm.customProgramCacheKey = () => `city-diorama-depth-${key}-v2`;
+    dm.onBeforeCompile = (shader) => {
+      _attachWorldPosVertex(shader, false);
+      shader.fragmentShader = `
+        uniform vec2 uDioramaCenter;
+        uniform vec2 uDioramaHalf;
+        uniform float uCircularMask;
+        varying vec3 vCityWorldPos;
+        ${_CITY_NOISE_GLSL}
+      ` + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
+        #include <clipping_planes_fragment>
+        if (uCircularMask > 0.5 && _dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf) > ${cutR.toFixed(3)}) discard;
+      `);
+    };
+    _dioramaClipDepthMats.set(key, dm);
+    return dm;
+  }
+
+  function patchDioramaClip(mat, matName = '') {
+    if (!mat || mat.userData?.dioramaClipPatched) return;
+    const isVeh = /^(Car|TourBus|Vehicle)/i.test(matName) || matName === 'GraniteLight' || matName === 'PlazaLawn';
+    const isArchWall = matName === 'DarkSteel' || matName === 'SilverSteel' || matName === 'FortressStone' || matName.startsWith('Gate');
+    const cutR = isVeh ? '0.725' : matName === 'FortressStone' || matName.startsWith('Gate') ? '0.92' : isArchWall ? '0.84' : '0.82';
+    mat.userData = { ...(mat.userData || {}), dioramaClipPatched: true };
+    mat.customProgramCacheKey = () => `city-clip-${matName}-v3`;
+    mat.onBeforeCompile = (shader) => {
+      _attachWorldPosVertex(shader, false);
+      shader.fragmentShader = `
+        uniform vec2 uDioramaCenter;
+        uniform vec2 uDioramaHalf;
+        uniform float uCircularMask;
+        varying vec3 vCityWorldPos;
+        ${_CITY_NOISE_GLSL}
+      ` + shader.fragmentShader.replace('#include <color_fragment>', `
+        #include <color_fragment>
+        if (uCircularMask > 0.5 && _dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf) > ${cutR}) discard;
+      `);
+    };
+    mat.needsUpdate = true;
+  }
+
+  function patchRoadEdgeShader(mat, matName = '') {
+    if (!mat || mat.userData?.roadEdgePatched) return;
+    const isParking = matName === 'ParkingAsphalt' || matName === 'RoadMarking';
+    const isBridge = matName === 'BridgeDeck';
+    const fadeStart = isParking ? '0.55' : '0.62';
+    const fadeEnd = isParking ? '0.72' : '0.78';
+    const cutLim = isParking ? '0.725' : isBridge ? '0.99' : '0.785';
+    mat.userData = { ...(mat.userData || {}), roadEdgePatched: true };
+    mat.customProgramCacheKey = () => `city-road-edge-${matName}-v4`;
+    mat.onBeforeCompile = (shader) => {
+      _attachWorldPosVertex(shader, false, false, true);
+      shader.fragmentShader = `
+        uniform vec2 uDioramaCenter;
+        uniform vec2 uDioramaHalf;
+        uniform float uCircularMask;
+        uniform float uDioramaEdgeY;
+        uniform float uIsOceanHorizon;
+        varying vec3 vCityWorldPos;
+        ${_CITY_NOISE_GLSL}
+      ` + shader.fragmentShader.replace('#include <color_fragment>', `
+        #include <color_fragment>
+        if (uCircularMask > 0.5) {
+          float _dRr = _dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf);
+          float _effCut = ${isBridge ? '(uIsOceanHorizon > 0.5 ? 0.995 : 0.89)' : cutLim};
+          if (_dRr > _effCut) discard;
+          if (_dRr > ${fadeStart}) {
+            float _fadeR = smoothstep(${fadeStart}, ${fadeEnd}, _dRr);
+            float _hSeaR = vCityWorldPos.y - uDioramaEdgeY;
+            vec3 _edgeColR = mix(vec3(0.12, 0.28, 0.13), vec3(0.06, 0.11, 0.14), uIsOceanHorizon * (1.0 - smoothstep(1.5, 5.0, _hSeaR)));
+            diffuseColor.rgb = mix(diffuseColor.rgb, _edgeColR, _fadeR * ${isBridge ? '(1.0 - uIsOceanHorizon)' : '1.0'});
+          }
+        }
+      `);
+    };
+    mat.needsUpdate = true;
+  }
+
   function patchBuildingShader(mat, matName) {
     if (!mat || mat.userData?.bldgPatched) return;
     const isRoof = matName === 'CityBuildingRoof' || matName === 'RooftopEquipment';
@@ -588,11 +803,14 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       'CityBuildingSilverGrid', 'CityBuildingSkyGlass', 'CityBuildingGoldCurtain', 'ObsGlass'
     ].includes(matName);
     mat.userData = { ...(mat.userData || {}), bldgPatched: true };
-    mat.customProgramCacheKey = () => (isRoof ? 'city-roof-v1' : isGlass ? 'city-bldg-glass-v1' : 'city-bldg-v1');
+    mat.customProgramCacheKey = () => (isRoof ? 'city-roof-v2' : isGlass ? 'city-bldg-glass-v2' : 'city-bldg-v2');
     mat.onBeforeCompile = (shader) => {
       _attachWorldPosVertex(shader, false);
       shader.fragmentShader = `
         uniform float uCityNight;
+        uniform vec2 uDioramaCenter;
+        uniform vec2 uDioramaHalf;
+        uniform float uCircularMask;
         varying vec3 vCityWorldPos;
         ${_CITY_NOISE_GLSL}
       ` + shader.fragmentShader.replace('#include <color_fragment>', `
@@ -600,6 +818,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         vec2 _bCell = floor(vCityWorldPos.xz / 15.0);
         float _bH1 = _cHash2(_bCell);
         float _bH2 = _cHash2(_bCell + 17.3);
+        if (uCircularMask > 0.5) {
+          float _dRb = _dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf);
+          if (_dRb > 0.66 + _bH1 * 0.10) discard;
+        }
         ${isRoof ? `
           // Diverse Korean waterproof urethane (green), slate grey, warm concrete, and dark stone roofs
           vec3 _roofVar = _bH1 < 0.24 ? vec3(0.20, 0.34, 0.28)
@@ -984,6 +1206,14 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         if (py < -22) continue;
         if (isSeoul && Math.hypot(px, pz) < 115 && py > 180) continue;
         if (isBlocked(px, pz)) continue;
+        if (envShaderUniforms.uCircularMask.value > 0.5) {
+          const wx = px * (chunkModel.scale?.x || 1) + (chunkModel.position?.x || 0);
+          const wz = pz * (chunkModel.scale?.z || 1) + (chunkModel.position?.z || 0);
+          const dRx = (wx - envShaderUniforms.uDioramaCenter.value.x) / Math.max(1, envShaderUniforms.uDioramaHalf.value.x);
+          const dRz = (wz - envShaderUniforms.uDioramaCenter.value.y) / Math.max(1, envShaderUniforms.uDioramaHalf.value.y);
+          const dR = Math.hypot(dRx, dRz) + (hash2(wx, wz, 29) - 0.5) * 0.14;
+          if (dR > 0.79) continue;
+        }
 
         const hSel = hash2(px, pz, 9);
         const sc = 1.05 + hash2(px, pz, 11) * 1.00;
@@ -1192,17 +1422,26 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           patchFoliageShader(m);
           continue;
         }
-        if (mn === 'RoadAsphalt' || mn === 'RoadMarking' || mn === 'TrailPath' || mn === 'TrailDirt' || mn === 'ParkingAsphalt' || mn === 'BridgeDeck') {
+        if (mn === 'RoadAsphalt' || mn === 'RoadMarking' || mn === 'TrailPath' || mn === 'TrailDirt' || mn === 'ParkingAsphalt' || mn === 'BridgeDeck' || mn === 'RailBallast' || mn === 'RailSleeper' || mn === 'RailSteel' || mn === 'PlatformConcrete' || mn === 'PlatformYellowLine' || mn === 'CatenarySteel') {
           m.polygonOffset = true;
           m.polygonOffsetFactor = mn === 'RoadMarking' ? -3 : -2;
           m.polygonOffsetUnits = mn === 'RoadMarking' ? -6 : -4;
+          patchRoadEdgeShader(m, mn);
           continue;
         }
-        if (mn === 'RooftopEquipment') {
+        if (mn === 'RooftopEquipment' || mn === 'DarkSteel') {
           patchBuildingShader(m, mn);
           continue;
         }
-        if (!mn.startsWith('CityBuilding') || m.userData?.pbrEnhanced) continue;
+        if (mn === 'TreeTrunk' || mn === 'ParkTreeTrunk') {
+          patchFoliageShader(m);
+          continue;
+        }
+        if (!mn.startsWith('CityBuilding')) {
+          patchDioramaClip(m, mn);
+          continue;
+        }
+        if (m.userData?.pbrEnhanced) continue;
         const maps = getBuildingPbrMaps(mn, m.map);
         if (maps.map && !m.map) m.map = maps.map;
         if (maps.roughnessMap) {
@@ -2267,14 +2506,59 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     seoulGateLightEast.position.set(1916, 36, -2210);
     root.add(seoulGateLightEast);
 
-    groundMesh = new THREE.Mesh(
-      new THREE.CircleGeometry(20000, 48),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.92 })
-    );
-    groundMesh.rotation.x = -Math.PI / 2;
-    groundMesh.position.y = -0.35;
-    groundMesh.receiveShadow = true;
-    root.add(groundMesh);
+    {
+      // Multi-ring radial horizon skirt so distant hills/ocean stretch organically without square borders
+      const rings = 44;
+      const segs = 96;
+      const maxR = 28000;
+      const positions = [];
+      const normals = [];
+      const indices = [];
+      for (let r = 0; r <= rings; r++) {
+        const t = r / rings;
+        const rad = r === 0 ? 0 : Math.pow(t, 2.35) * maxR;
+        for (let s = 0; s <= segs; s++) {
+          const ang = (s / segs) * Math.PI * 2;
+          positions.push(Math.cos(ang) * rad, 0, Math.sin(ang) * rad);
+          normals.push(0, 1, 0);
+        }
+      }
+      const stride = segs + 1;
+      for (let r = 0; r < rings; r++) {
+        for (let s = 0; s < segs; s++) {
+          const a = r * stride + s;
+          const b = a + stride;
+          const c = a + 1;
+          const d = b + 1;
+          indices.push(a, c, b, b, c, d);
+        }
+      }
+      const hGeo = new THREE.BufferGeometry();
+      hGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      hGeo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+      hGeo.setIndex(indices);
+
+      horizonLandMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color().setRGB(0.12, 0.28, 0.13, THREE.LinearSRGBColorSpace),
+        roughness: 0.95,
+        metalness: 0.0
+      });
+      patchTerrainShader(horizonLandMat, 'KoreaTerrainMat', { isHorizon: true });
+
+      horizonOceanMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color().setRGB(0.03, 0.16, 0.30, THREE.LinearSRGBColorSpace),
+        roughness: 0.16,
+        metalness: 0.32
+      });
+      patchWaterShader(horizonOceanMat, { isHorizon: true });
+
+      horizonBasicMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.92 });
+      groundMesh = new THREE.Mesh(hGeo, horizonBasicMat);
+      groundMesh.position.y = -0.35;
+      groundMesh.receiveShadow = true;
+      groundMesh.frustumCulled = false;
+      root.add(groundMesh);
+    }
 
     waterMesh = new THREE.Mesh(
       new THREE.RingGeometry(80, 1500, 48),
@@ -2812,7 +3096,18 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         } else if (mn === 'AssemblyDomeTurq' || mn === 'BridgeSteelArch') {
           m.emissive.setHex(isNight ? 0x0d9488 : 0x000000);
           m.emissiveIntensity = isNight ? 0.42 : 0;
-        } else if (mn === 'HanRiverWater' || mn === 'NeonPlazaWater' || /PondWater|Water$/i.test(mn)) {
+        } else if (mn === 'HanRiverWater' || m.userData?.waterPatched) {
+          m.roughness = 0.15;
+          m.metalness = 0.30;
+          m.transparent = false;
+          m.opacity = 1.0;
+          m.depthWrite = true;
+          m.emissive.setHex(0x000000);
+          m.emissiveIntensity = 0;
+          m.polygonOffset = true;
+          m.polygonOffsetFactor = -1;
+          m.polygonOffsetUnits = -2;
+        } else if (mn === 'NeonPlazaWater' || /PondWater|Water$/i.test(mn)) {
           m.roughness = 0.14;
           m.metalness = 0.28;
           m.transparent = true;
@@ -2963,8 +3258,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       buildingAltMat.emissiveIntensity = 0;
       buildingGlassMat.emissiveIntensity = 0;
       lampBulbMat.color.setHex(0x94a3b8);
-      // 서울은 바탕 지형 덕에 멀리 북한산까지 보이도록 옅은 안개
-      scene.fog = new THREE.FogExp2(0x7dd3fc, currentLandmarkId === 'seoul-tower' ? 0.0001 : 0.00055);
+      // 서울은 바탕 지형 덕에 멀리 북한산까지 보이도록 옅은 안개, 전국 명소도 외곽 지평선·산세가 자연스레 이어지게 완화
+      scene.fog = new THREE.FogExp2(0x7dd3fc, currentLandmarkId === 'seoul-tower' ? 0.0001 : 0.00026);
       buildingDayMat.needsUpdate = true;
       buildingAltMat.needsUpdate = true;
       buildingGlassMat.needsUpdate = true;
@@ -2995,7 +3290,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       buildingAltMat.emissiveIntensity = 0.46;
       buildingGlassMat.emissiveIntensity = 0.48;
       lampBulbMat.color.setHex(0xd9b36c);
-      scene.fog = new THREE.FogExp2(0x0d1b36, currentLandmarkId === 'seoul-tower' ? 0.00010 : 0.00042);
+      scene.fog = new THREE.FogExp2(0x0d1b36, currentLandmarkId === 'seoul-tower' ? 0.00010 : 0.00024);
       buildingDayMat.needsUpdate = true;
       buildingAltMat.needsUpdate = true;
       buildingGlassMat.needsUpdate = true;
@@ -3003,9 +3298,84 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     applyTimeLightingToLandmark(resolved);
   }
 
+  function updateDioramaPerimeterAndHorizon(id) {
+    const isOcean = isOceanDiorama(id);
+    const isDiorama = id.startsWith('kr-') || OVERSEAS_DIORAMA_IDS.has(id);
+    if (!isDiorama || id === 'seoul-tower') {
+      envShaderUniforms.uCircularMask.value = 0.0;
+      return;
+    }
+    const worldBox = new THREE.Box3();
+    let waterMaxY = null;
+    const edgeLandYs = [];
+    const tmpV = new THREE.Vector3();
+    landmarkGroup.updateMatrixWorld(true);
+    landmarkGroup.traverse((o) => {
+      if (!o.isMesh || !o.geometry || o.userData?.sharedTreeAsset) return;
+      const nm = o.name || '';
+      const hasWaterMat = (Array.isArray(o.material) ? o.material : [o.material]).some((m) => /Water/i.test(m?.name || ''));
+      if (/Water/i.test(nm) || hasWaterMat) {
+        const wb = new THREE.Box3().setFromObject(o);
+        waterMaxY = waterMaxY === null ? wb.max.y : Math.max(waterMaxY, wb.max.y);
+      }
+      if (!/Tree|Vehicle|Person|People|Car|Boat|Train|CableCar/i.test(nm)) {
+        worldBox.union(new THREE.Box3().setFromObject(o));
+      }
+    });
+    if (worldBox.isEmpty()) return;
+    const cx = (worldBox.min.x + worldBox.max.x) * 0.5;
+    const cz = (worldBox.min.z + worldBox.max.z) * 0.5;
+    const hx = Math.max(80, (worldBox.max.x - worldBox.min.x) * 0.5);
+    const hz = Math.max(80, (worldBox.max.z - worldBox.min.z) * 0.5);
+    landmarkGroup.traverse((o) => {
+      if (!o.isMesh || !o.geometry || !/Terrain/i.test(o.name || '')) return;
+      const pa = o.geometry.getAttribute('position');
+      if (!pa) return;
+      const step = Math.max(1, Math.floor(pa.count / 900));
+      for (let i = 0; i < pa.count; i += step) {
+        tmpV.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld);
+        const rx = Math.abs(tmpV.x - cx) / hx;
+        const rz = Math.abs(tmpV.z - cz) / hz;
+        if (Math.max(rx, rz) > 0.84) edgeLandYs.push(tmpV.y);
+      }
+    });
+    edgeLandYs.sort((a, b) => a - b);
+    const lowEdgeY = edgeLandYs.length > 0 ? edgeLandYs[Math.floor(edgeLandYs.length * 0.20)] : worldBox.min.y;
+    const edgeBaseY = isOcean
+      ? (waterMaxY !== null ? waterMaxY : worldBox.min.y)
+      : (waterMaxY !== null ? Math.min(lowEdgeY, waterMaxY + 0.3) : lowEdgeY);
+
+    envShaderUniforms.uDioramaCenter.value.set(cx, cz);
+    envShaderUniforms.uDioramaHalf.value.set(hx, hz);
+    envShaderUniforms.uDioramaEdgeY.value = edgeBaseY;
+    envShaderUniforms.uCircularMask.value = 1.0;
+    envShaderUniforms.uHorizonInnerR.value = Math.min(hx, hz) * 0.82;
+    envShaderUniforms.uHorizonHillAmp.value = isOcean ? 0.0 : (id === 'giza-pyramid' ? 68.0 : 185.0);
+
+    if (groundMesh) {
+      groundMesh.position.set(cx, isOcean ? edgeBaseY : edgeBaseY - 0.08, cz);
+      envShaderUniforms.uIsOceanHorizon.value = isOcean ? 1.0 : 0.0;
+      if (isOcean) {
+        groundMesh.material = horizonOceanMat;
+      } else {
+        groundMesh.material = horizonLandMat;
+        horizonLandMat.color.setRGB(
+          id === 'giza-pyramid' ? 0.62 : 0.12,
+          id === 'giza-pyramid' ? 0.49 : 0.28,
+          id === 'giza-pyramid' ? 0.30 : 0.13,
+          THREE.LinearSRGBColorSpace
+        );
+      }
+    }
+  }
+
+  function isOceanDiorama(id) {
+    return id === 'kr-busan-haeundae' || id === 'kr-busan-nampodong' || id === 'kr-yeosu-expo' || id === 'kr-jeju-seongsan' || id === 'kr-gangneung-gyeongpo' || id === 'kr-pohang-yeongildae' || id === 'kr-incheon-songdo' || id === 'sydney-opera' || id === 'ny-liberty';
+  }
+
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=221`,
+      `./src/assets/models/${id}.glb?v=226`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -3031,47 +3401,58 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const center = new THREE.Vector3();
         box.getCenter(center);
         model.position.set(-center.x, -box.min.y, -center.z);
+        const isDiorama = id !== 'seoul-tower' && (id.startsWith('kr-') || OVERSEAS_DIORAMA_IDS.has(id));
         model.traverse((obj) => {
-          if (obj.isMesh) {
-            obj.castShadow = true;
-            obj.receiveShadow = true;
+          if (!obj.isMesh) return;
+          const isGround = /Terrain|Water|Roads|Trails|Parking|ParkingLines/i.test(obj.name || '');
+          obj.castShadow = !isGround;
+          obj.receiveShadow = true;
+          if (isDiorama && !isGround) {
+            const isHero = /Halls|Landmarks|Bridge/i.test(obj.name || '');
+            obj.customDepthMaterial = getDioramaClipDepthMaterial(isHero ? 0.91 : 0.75);
           }
         });
         enhanceCityBuildingMaterials(model);
         landmarkGroup.add(model);
+        updateDioramaPerimeterAndHorizon(id);
         glbLoadedSeq = seq;
         if (id === 'seoul-tower') {
+          envShaderUniforms.uCircularMask.value = 0.0;
           seoulRefModel = model;
           seoulBackdrop.attach(model);
           seoulBackdrop.addChunk(id, model);
           populateMountainForest(model, 3600);
           seoulTraffic = buildSeoulStreetlightsAndTraffic(model);
           updateSeoulChunkStreaming(true);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=221', (bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=226', (bGltf) => {
             if (!active || seq !== loadSeq) return;
             const bModel = bGltf.scene;
             bModel.scale.copy(model.scale);
             bModel.position.copy(model.position);
             bModel.traverse((obj) => {
               if (obj.isMesh) {
-                obj.castShadow = true;
+                const isGround = /Terrain|Water|Roads|Trails|Parking|ParkingLines/i.test(obj.name || '');
+                obj.castShadow = !isGround;
                 obj.receiveShadow = true;
               }
             });
+            enhanceCityBuildingMaterials(bModel);
             landmarkGroup.add(bModel);
             applyTimeLightingToLandmark(currentTimeMode);
           });
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=221', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=226', (wGltf) => {
             if (!active || seq !== loadSeq) return;
             const wModel = wGltf.scene;
             wModel.scale.copy(model.scale);
             wModel.position.copy(model.position);
+            wModel.position.y += 0.08;
             wModel.traverse((obj) => {
               if (obj.isMesh) {
                 obj.castShadow = false;
                 obj.receiveShadow = true;
               }
             });
+            enhanceCityBuildingMaterials(wModel);
             landmarkGroup.add(wModel);
             applyTimeLightingToLandmark(currentTimeMode);
           });
@@ -3093,18 +3474,25 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=221`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=226`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
               cModel.position.copy(model.position);
               cModel.traverse((obj) => {
-                if (obj.isMesh) {
-                  obj.castShadow = true;
-                  obj.receiveShadow = true;
+                if (!obj.isMesh) return;
+                const isGround = /Terrain|Water|Roads|Trails|Parking|ParkingLines/i.test(obj.name || '');
+                obj.castShadow = !isGround;
+                obj.receiveShadow = true;
+                if (!isGround) {
+                  const isHero = /Halls|Landmarks|Bridge/i.test(obj.name || '');
+                  obj.customDepthMaterial = getDioramaClipDepthMaterial(isHero ? 0.91 : 0.75);
                 }
               });
+              enhanceCityBuildingMaterials(cModel);
               landmarkGroup.add(cModel);
+              updateDioramaPerimeterAndHorizon(id);
+              populateMountainForest(cModel, 1400);
               applyTimeLightingToLandmark(currentTimeMode);
             });
           });
@@ -3220,29 +3608,30 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const offZ = seoulRefModel.position.z || 0;
     const seq = loadSeq;
 
-    // 1. Prioritize nearby chunks within loadR (max 3 concurrent loads)
+    // 1. Prioritize nearby chunks within expanded circular range (max 8 concurrent loads)
+    const camAltBoost = Math.min(6200, Math.max(0, camera.position.y - 90) * 3.8);
     const needed = [];
     for (const chunk of SEOUL_STREAM_CHUNKS) {
       const wx = chunk.cx * scX + offX;
       const wz = chunk.cz * scX + offZ;
-      // 보는 곳(target)과 카메라 자리 중 가까운 쪽 기준 — 멀리 바라봐도 발밑 청크가 올라오게
       const dist = Math.min(Math.hypot(wx - tx, wz - tz), Math.hypot(wx - camera.position.x, wz - camera.position.z));
+      const effLoadR = chunk.loadR * 1.55 + camAltBoost;
       const entry = seoulStreamMap.get(chunk.id);
       if (entry && entry.status === 'loaded') {
-        if (dist <= chunk.loadR + 800) entry.lastUsed = animTime;
+        if (dist <= effLoadR + 1200) entry.lastUsed = animTime;
         entry.dist = dist;
-      } else if (!entry && dist <= chunk.loadR) {
+      } else if (!entry && dist <= effLoadR) {
         needed.push({ chunk, dist });
       }
     }
     needed.sort((a, b) => a.dist - b.dist);
     for (const item of needed) {
-      if (seoulInFlight >= 3) break;
+      if (seoulInFlight >= 8) break;
       const { chunk } = item;
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=221`,
+        `./src/assets/models/${chunk.id}.glb?v=226`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;
@@ -3251,7 +3640,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           cModel.position.copy(seoulRefModel.position);
           cModel.traverse((obj) => {
             if (obj.isMesh) {
-              obj.castShadow = true;
+              const isGround = /Terrain|Water|Roads|Trails|Parking|ParkingLines/i.test(obj.name || '');
+              obj.castShadow = !isGround;
               obj.receiveShadow = true;
             }
           });
@@ -3266,6 +3656,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             dist: item.dist
           });
           applyTimeLightingToLandmark(currentTimeMode);
+          updateSeoulChunkStreaming(true);
         },
         undefined,
         () => {
@@ -3275,13 +3666,13 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       );
     }
 
-    // 2. LRU Evict distant chunks (> 5800m) when > 14 extra chunks are loaded
+    // 2. LRU Evict distant chunks (> 9500m) when > 32 extra chunks are loaded
     const loadedEntries = [...seoulStreamMap.entries()].filter(([, v]) => v.status === 'loaded');
-    if (loadedEntries.length > 14) {
+    if (loadedEntries.length > 32) {
       loadedEntries.sort((a, b) => b[1].dist - a[1].dist);
       for (const [cid, entry] of loadedEntries) {
-        if (loadedEntries.length <= 12) break;
-        if (entry.dist > 5800) {
+        if (loadedEntries.length <= 28) break;
+        if (entry.dist > 9500) {
           landmarkGroup.remove(entry.group);
           disposeObjTree(entry.group);
           seoulStreamMap.delete(cid);
@@ -3310,7 +3701,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     if (currentLandmarkId === 'seoul-tower' || currentLandmarkId.startsWith('kr-') || OVERSEAS_DIORAMA_IDS.has(currentLandmarkId)) {
       if (currentLandmarkId === 'seoul-tower') updateSeoulChunkStreaming(true);
       if (skyMesh) skyMesh.position.set(controls.target.x, 0, controls.target.z);
-      if (groundMesh) groundMesh.position.set(controls.target.x, currentLandmarkId === 'seoul-tower' ? -48.0 : -0.35, controls.target.z);
+      if (groundMesh && currentLandmarkId === 'seoul-tower') groundMesh.position.set(controls.target.x, -48.0, controls.target.z);
       if (sunLight) {
         sunLight.target.position.set(controls.target.x, 0, controls.target.z);
         if (currentTimeMode === 'day') {
@@ -3347,13 +3738,25 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const seq = ++loadSeq;
 
     const gType = landmark.ground || 'city';
-    const isOceanArena = landmark.id === 'kr-busan-haeundae' || landmark.id === 'kr-busan-nampodong' || landmark.id === 'kr-yeosu-expo' || landmark.id === 'kr-jeju-seongsan' || landmark.id === 'kr-gangneung-gyeongpo' || landmark.id === 'kr-pohang-yeongildae' || landmark.id === 'sydney-opera' || landmark.id === 'ny-liberty';
+    const isOceanArena = isOceanDiorama(landmark.id);
     waterMesh.visible = false;
-    groundMesh.material.color.setHex(
-      isOceanArena ? 0x0c4a6e : gType === 'desert' ? 0xd97706 : gType === 'garden' ? 0x15803d : gType === 'mountain' ? 0x166534 : 0x334155
-    );
-
-    groundMesh.position.y = landmark.id === 'seoul-tower' ? -48.0 : -0.35;
+    envShaderUniforms.uCircularMask.value = 0.0;
+    envShaderUniforms.uIsOceanHorizon.value = isOceanArena ? 1.0 : 0.0;
+    if (groundMesh) {
+      groundMesh.material = landmark.id === 'seoul-tower'
+        ? horizonBasicMat
+        : isOceanArena
+          ? horizonOceanMat
+          : (landmark.id.startsWith('kr-') || OVERSEAS_DIORAMA_IDS.has(landmark.id))
+            ? horizonLandMat
+            : horizonBasicMat;
+      if (groundMesh.material === horizonBasicMat) {
+        horizonBasicMat.color.setHex(
+          isOceanArena ? 0x0c4a6e : gType === 'desert' ? 0xd97706 : gType === 'garden' ? 0x15803d : gType === 'mountain' ? 0x166534 : 0x334155
+        );
+      }
+      groundMesh.position.set(0, landmark.id === 'seoul-tower' ? -48.0 : -0.35, 0);
+    }
     sunLight.target.position.set(landmark.id === 'seoul-tower' ? 0 : 0, 0, landmark.id === 'seoul-tower' ? -800 : 0);
     sunLight.shadow.camera.updateProjectionMatrix();
     buildLandmarkModel(landmark.id);
@@ -3435,7 +3838,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       }
       // Dynamically center sky dome & shadow frustum on camera target across Korea!
       if (skyMesh) skyMesh.position.set(controls.target.x, 0, controls.target.z);
-      if (groundMesh) groundMesh.position.set(controls.target.x, currentLandmarkId === 'seoul-tower' ? -48.0 : -0.35, controls.target.z);
+      if (groundMesh && currentLandmarkId === 'seoul-tower') groundMesh.position.set(controls.target.x, -48.0, controls.target.z);
       if (sunLight && Math.hypot(controls.target.x - sunLight.target.position.x, controls.target.z - sunLight.target.position.z) > 180) {
         sunLight.target.position.set(controls.target.x, 0, controls.target.z);
         if (currentTimeMode === 'day') {
