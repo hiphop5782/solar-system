@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=210';
-import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, dressSkin, loadCreatureModels, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=210';
-import * as DECOR from './ocean-decor.js?v=210';
-import { createOceanAudio } from './ocean-audio.js?v=210';
-import { LITE } from './ocean-textures.js?v=210';
-import { createBehavior } from './ocean-behavior.js?v=210';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=210';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=210';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=210';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=211';
+import { CREATURE_BUILDERS, creatureModelsReady, disposeObject, dressSkin, loadCreatureModels, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=211';
+import * as DECOR from './ocean-decor.js?v=211';
+import { createOceanAudio } from './ocean-audio.js?v=211';
+import { LITE } from './ocean-textures.js?v=211';
+import { createBehavior } from './ocean-behavior.js?v=211';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=211';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=211';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=211';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -1730,7 +1730,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       const ev = stage.current;
       const info = EVENT_INFO[ev.kind];
       const aim = aimAt(ev.focus);
-      if (!pointer) steer(aim.yaw, aim.pitch, 2, dt);
+      if (!pointer) steer(aim.yaw, aim.pitch, 1.3, dt, true);
       tmp.copy(ev.focus).sub(pos);
       tmp.y = 0;
       const d = Math.max(tmp.length(), 0.01);
@@ -1753,7 +1753,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       const p = c.model.group.position;
       const aim = aimAt(p);
       // 카메라는 생물을 따라 돌림
-      if (!pointer) steer(aim.yaw, aim.pitch, 2.6, dt);
+      if (!pointer) steer(aim.yaw, aim.pitch, 1.6, dt, true);
       const seek = watch.pinned || watch.tour; // 멀리 있어도 찾아감
       const keep = seek ? THREE.MathUtils.clamp(c.data.see * 0.26, 1.3, 8) : THREE.MathUtils.clamp(c.data.see * 0.38, 2.2, 9);
       tmp.copy(p).sub(pos);
@@ -2686,10 +2686,17 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     }
   }
 
-  function steer(goalYaw, goalPitch, rate, dt) {
+  function steer(goalYaw, goalPitch, rate, dt, gentle = false) {
     const k = 1 - Math.exp(-rate * dt);
-    yaw += wrapAngle(goalYaw - yaw) * k;
-    pitch += (goalPitch - pitch) * k;
+    let dy = wrapAngle(goalYaw - yaw) * k;
+    let dp = (goalPitch - pitch) * k;
+    if (gentle) {
+      // 자동으로 헤엄칠 때는 뒤쪽 친구를 찾아도 고개를 휙 돌리지 않게 도는 빠르기에 상한을 둠
+      dy = THREE.MathUtils.clamp(dy, -0.5 * dt, 0.5 * dt);
+      dp = THREE.MathUtils.clamp(dp, -0.3 * dt, 0.3 * dt);
+    }
+    yaw += dy;
+    pitch += dp;
   }
 
   let syncTimer = 4;

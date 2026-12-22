@@ -2414,7 +2414,7 @@ body.landmark-show .landmark-tour {
   inset: 0;
   background: #040814;
   opacity: 0;
-  transition: opacity 0.65s ease;
+  transition: opacity 1.4s ease;
   pointer-events: none;
 }
 .landmark-tour-fade.on {
@@ -2570,4 +2570,42 @@ body.landmark-cursor .landmark-tour-controls,
   .landmark-tour-title strong {
     white-space: normal;
   }
+}
+
+/* 우주·명소 순회: 오른쪽 위 🙈·👀 메뉴 숨기기/보이기 (바닷속과 같은 모양) */
+.tour-ui-btn {
+  position: absolute;
+  right: 2.2vw;
+  top: 2.6vh;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 184, 255, 0.28);
+  background: rgba(8, 15, 34, 0.56);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 0.55;
+  transition: opacity 0.3s ease;
+}
+.tour-ui-btn:hover,
+.tour-ui-btn:focus-visible,
+body.landmark-cursor .tour-ui-btn {
+  opacity: 1;
+}
+/* 버튼 자리만큼 다른 메뉴를 왼쪽으로 */
+body.space-show .space-tour-exit,
+body.landmark-show .landmark-tour-controls {
+  right: calc(2.2vw + 50px);
+}
+body.space-ui-hidden .space-tour-news,
+body.space-ui-hidden .space-tour-exit,
+body.landmark-ui-hidden .landmark-tour-status,
+body.landmark-ui-hidden .landmark-tour-controls {
+  opacity: 0 !important;
+  visibility: hidden;
+  transition: opacity 0.6s ease, visibility 0s linear 0.6s;
 }
