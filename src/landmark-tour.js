@@ -2,7 +2,7 @@
 // - 테마별(전체·전통 유산·대한민국 도시·세계 9대 명소) 순회 지원 & 주소창(?tour=landmark&group=...&id=...) 상태 유지
 // - 각 명소 진입 시 GLB 로드 완료까지 부드러운 암전 전환 후, 주요 포인트들을 드론 궤도 비행하며 야경/설명 자막 연출
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=230';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=232';
 
 export const LANDMARK_TOUR_COLLECTIONS = [
   { id: 'all', label: '🌐 전체', fullLabel: '세계·한국 전체 명소' },
@@ -78,32 +78,95 @@ const NIGHT_SCENIC_IDS = new Set([
 
 const SEOUL_SPOTS_DEFAULT = [
   'summit',
-  'myeongdong',
+  'cable-low',
+  'baekbeom',
+  'seoul-st',
+  'sungnyemun',
   'cityhall',
+  'myeongdong',
+  'chungmuro',
+  'yi-sunsin',
   'sejong',
+  'gwanghwamun',
   'gyeongbokgung',
+  'cheongwadae',
+  'changdeok',
+  'dongdaemun',
   'ddp',
+  'cheongnyangni',
   'seongsu',
+  'gwangjin-konkuk',
+  'ttukseom-jabeolle',
+  'olympic-park',
   'lotte-tower',
+  'coex',
   'gangnam',
+  'seocho-arts',
   'banpo-sevit',
-  'yeouido-63'
+  'museum-kr',
+  'war-memorial',
+  'nodeul',
+  'yeouido-63',
+  'yeouido-parc1',
+  'assembly',
+  'hongdae',
+  'sangam-dmc'
 ];
 const SEOUL_SPOTS_TRAD = [
   'summit',
   'chungmuro',
   'sungnyemun',
   'cityhall',
+  'yi-sunsin',
   'sejong',
+  'gwanghwamun',
   'gyeongbokgung',
+  'cheongwadae',
   'changdeok',
   'dongdaemun'
 ];
 
-const MIN_FLY_SEC = 12.0;
+const SEOUL_SPOT_NOTES = {
+  summit: '해발 243m 남산 정상에 우뚝 솟은 N서울타워와 서울 도심 360도 파노라마 전경이에요.',
+  'cable-low': '남산 산자락을 따라 정상과 도심을 잇는 남산 케이블카 하부승강장 일대예요.',
+  baekbeom: '성곽길과 백범광장, 안중근의사기념관이 어우러진 남산 서측 능선이에요.',
+  'seoul-st': '서울의 관문 서울역 철도와 공중 보행로 서울로 7017이 교차하는 도심 핵심이에요.',
+  sungnyemun: '국보 제1호 숭례문(남대문)이 고층 빌딩 숲 사이에서 조선 도성의 위엄을 지키고 있어요.',
+  cityhall: '푸른 잔디 서울광장과 서울시청, 덕수궁 대한문이 마주한 서울 행정의 중심지예요.',
+  myeongdong: '한국 천주교의 상징 명동성당 붉은 벽돌 첨탑과 번화가가 어우러진 명소예요.',
+  chungmuro: '전통 기와 한옥과 정원 계류가 고즈넉하게 보존된 남산골 한옥마을·충무로 일대예요.',
+  'yi-sunsin': '광화문광장 남쪽을 지키는 충무공 이순신 장군 동상과 시원한 분수 광장이에요.',
+  sejong: '훈민정음과 해시계·측우기를 품은 광화문광장 세종대왕 동상 상공을 지납니다.',
+  gwanghwamun: '복원된 월대와 해태상 너머 경복궁 정문 광화문이 장엄하게 열려 있어요.',
+  gyeongbokgung: '조선 법궁 경복궁과 연못 위 누각 경회루, 근정전이 단아한 한옥 군락을 이룹니다.',
+  cheongwadae: '북악산 기슭 푸른 기와 지붕 청와대와 옛 정취가 흐르는 북촌 한옥지구예요.',
+  changdeok: '유네스코 세계유산 창덕궁과 종묘 숲길, 낙산 성곽이 이어지는 유서 깊은 동네예요.',
+  dongdaemun: '조선 한양도성의 동쪽 대문 흥인지문(동대문)과 청계천 오간수교 일대예요.',
+  ddp: '유려한 비정형 곡선이 돋보이는 동대문디자인플라자(DDP)와 야간 패션 타운이에요.',
+  cheongnyangni: '동북부 철도 요충지 청량리역과 초고층 스카이라인 SKY-L65 일대예요.',
+  seongsu: '울창한 도심 숲 서울숲과 붉은 벽돌 공방·초고층 랜드마크가 어우러진 성수동이에요.',
+  'gwangjin-konkuk': '어린이대공원 녹지와 청춘의 열기가 모이는 건국대·광진구 도심이에요.',
+  'ttukseom-jabeolle': '한강 유람선과 뚝섬 자벌레 전망문화콤플렉스가 물가를 따라 펼쳐집니다.',
+  'olympic-park': '88올림픽의 웅장한 평화의 문과 드넓은 잔디 언덕, KSPO돔이 있는 공원이에요.',
+  'lotte-tower': '높이 555m로 서울 스카이라인의 정점을 이루는 잠실 롯데월드타워와 석촌호수예요.',
+  coex: '영동대로 무역센터와 코엑스, 잠실종합운동장이 이어지는 강남 동부의 중심이에요.',
+  gangnam: '높은 마천루와 테헤란로 불빛이 끝없이 펼쳐진 대한민국 대표 도심 강남역이에요.',
+  'seocho-arts': '우면산 자락의 갓 모양 오페라극장과 예술의전당 문화예술 단지예요.',
+  'banpo-sevit': '한강 위에 떠 있는 세 개의 인공섬 세빛섬과 밤마다 춤추는 달빛무지개분수예요.',
+  'museum-kr': '용산 가족공원의 호수 앞에 자리한 한국 대표 박물관 국립중앙박물관이에요.',
+  'war-memorial': '평화의 광장과 호국 영령을 기리는 용산 전쟁기념관 웅장한 본관이에요.',
+  nodeul: '한강대교 가운데 자리해 여의도와 강변 풍경을 품은 음악의 섬 노들섬이에요.',
+  'yeouido-63': '황금빛 유리 외관의 63빌딩과 한강공원이 반짝이는 여의도 동남쪽 스카이라인이에요.',
+  'yeouido-parc1': '더현대 서울과 파크원 붉은 철골 타워가 만든 여의도 신도심의 압도적 풍경이에요.',
+  assembly: '푸른 돔 지붕의 대한민국 국회의사당과 서강대교가 한강 서쪽 관문을 이룹니다.',
+  hongdae: '경의선 숲길을 따라 문화·공연·젊음의 거리가 이어지는 홍대·연남동 일대예요.',
+  'sangam-dmc': '서울월드컵경기장과 미디어 타워들이 모인 디지털미디어시티(DMC)예요.'
+};
+
+const MIN_FLY_SEC = 13.0;
 const MAX_FLY_SEC = 26.0;
-const SETTLE_HOLD_SEC = 10.0;
-const SINGLE_SPOT_SEC = 16.0;
+const SETTLE_HOLD_SEC = 18.0;
+const SINGLE_SPOT_SEC = 20.0;
 const FADE_OUT_SEC = 1.4;
 const CUT_ASCEND_SEC = 3.6;
 const CUT_DESCEND_SEC = 7.2;
@@ -145,9 +208,9 @@ export function createLandmarkTour({
     <div class="landmark-tour-controls" role="toolbar" aria-label="명소 순회 조작">
       <div class="lt-groups"></div>
       <div class="lt-actions">
-        <button type="button" class="lt-btn lt-prev" title="이전 명소 (◀)">◀</button>
+        <button type="button" class="lt-btn lt-prev" title="이전 도시 (◀)">◀</button>
         <button type="button" class="lt-btn lt-pause" title="일시정지 / 재생 (Space)">⏸</button>
-        <button type="button" class="lt-btn lt-next" title="다음 명소 (▶)">▶</button>
+        <button type="button" class="lt-btn lt-next" title="다음 도시 (▶)">▶</button>
         <button type="button" class="lt-btn lt-time" title="낮 / 밤 야경 전환">🌙</button>
         <button type="button" class="lt-btn lt-exit" title="순회 끝내기 (Esc)">✕ 순회 끝내기</button>
       </div>
@@ -177,6 +240,7 @@ export function createLandmarkTour({
   let subIdx = 0;
   let subT = 0;
   let titleTimer = null;
+  let titleHideTimer = null;
   let cursorTimer = null;
   let wakeLock = null;
   let savedDamping = true;
@@ -215,13 +279,20 @@ export function createLandmarkTour({
       const kr = TOURIST_LANDMARKS.filter((lm) => lm.countryId === 'kr');
       const seoul = kr.find((lm) => lm.id === 'seoul-tower');
       const rest = kr.filter((lm) => lm.id !== 'seoul-tower');
-      return seoul ? [rest[0], seoul, ...rest.slice(1)].filter(Boolean) : kr;
+      return seoul ? [seoul, ...rest] : kr;
     }
     if (validGroup === 'world') {
-      return TOURIST_LANDMARKS.filter((lm) => lm.countryId !== 'kr');
+      const world = TOURIST_LANDMARKS.filter((lm) => lm.countryId !== 'kr');
+      const paris = world.find((lm) => lm.id === 'paris-eiffel');
+      const rest = world.filter((lm) => lm.id !== 'paris-eiffel');
+      return paris ? [paris, ...rest] : world;
     }
     const ordered = [];
     const seen = new Set();
+    if (byId.has('seoul-tower')) {
+      seen.add('seoul-tower');
+      ordered.push(byId.get('seoul-tower'));
+    }
     for (const id of ALL_PRIORITY_IDS) {
       const lm = byId.get(id);
       if (lm && !seen.has(id)) {
@@ -238,6 +309,27 @@ export function createLandmarkTour({
     return ordered;
   }
 
+  function orderSpotsSpatially(spots) {
+    if (!spots || spots.length <= 2) return (spots || []).slice();
+    const remaining = spots.slice(1);
+    const ordered = [spots[0]];
+    while (remaining.length > 0) {
+      const cur = ordered[ordered.length - 1];
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < remaining.length; i++) {
+        const cand = remaining[i];
+        const d = Math.hypot(cand.ox - cur.ox, cand.oz - cur.oz);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      ordered.push(remaining.splice(bestIdx, 1)[0]);
+    }
+    return ordered;
+  }
+
   function pickSpotsForLandmark(lm) {
     const allSpots = cityController.getSpotListForId?.(lm.id) || [];
     if (lm.id === 'seoul-tower') {
@@ -245,7 +337,21 @@ export function createLandmarkTour({
       const picked = wantIds.map((sid) => allSpots.find((s) => s.id === sid)).filter(Boolean);
       if (picked.length > 0) return picked;
     }
-    if (allSpots.length > 0) return allSpots.slice(0, 4);
+    if (allSpots.length > 0) {
+      const ordered = lm.id.startsWith('kr-gyeongju-bulguksa') || lm.id.startsWith('kr-hapcheon-') ? allSpots.slice() : orderSpotsSpatially(allSpots);
+      // Compact cities with <= 4 spots add a gentle twilight/night return highlight so each city tour lingers thoroughly
+      if (ordered.length >= 2 && ordered.length <= 4) {
+        const encore = ordered
+          .slice(0, Math.min(2, 6 - ordered.length))
+          .reverse()
+          .map((sp) => ({
+            ...sp,
+            label: `${sp.label} (노을·야경 조명)`
+          }));
+        return [...ordered, ...encore];
+      }
+      return ordered;
+    }
     return [
       {
         id: 'overview-0',
@@ -277,6 +383,24 @@ export function createLandmarkTour({
     return { key: 'night', text: '🌙 야경', pillMark: ' · 🌙 야경', btnIcon: '☀️' };
   }
 
+  function describeSpotComment(lm, spot, idx, total) {
+    if (!spot) return cleanDesc(lm?.desc || '');
+    if (lm?.id === 'seoul-tower' && SEOUL_SPOT_NOTES[spot.id]) {
+      return SEOUL_SPOT_NOTES[spot.id];
+    }
+    const cleanLbl = (spot.label || '').replace(/^[^\w가-힣]+/, '').trim();
+    if (!cleanLbl || total <= 1) return cleanDesc(lm?.desc || '');
+    const cityLabel = lm?.id === 'seoul-tower' ? '서울' : lm?.city || lm?.name || '도시';
+    if (idx === 0) {
+      return `${cleanDesc(lm?.desc || '')}`;
+    }
+    if (/야경 조명\)$/.test(cleanLbl)) {
+      const rawName = cleanLbl.replace(/\s*\(노을·야경 조명\)$/, '').trim();
+      return `조명이 하나둘 밝혀지는 ${cityLabel}의 '${rawName}' 풍경을 한 번 더 천천히 되짚어 봅니다.`;
+    }
+    return `${cityLabel} 일주를 이어가며 ${idx + 1}번째 명소 '${cleanLbl}' 일대를 차분히 둘러보고 있어요.`;
+  }
+
   function updateStatusUi() {
     const colDef = LANDMARK_TOUR_COLLECTIONS.find((c) => c.id === group) || LANDMARK_TOUR_COLLECTIONS[0];
     const lm = playlist[lmIdx];
@@ -284,13 +408,21 @@ export function createLandmarkTour({
     const tod = describeTimeOfDay(blend);
     lastStatusKey = `${colDef.id}:${lmIdx}:${paused ? 1 : 0}:${tod.key}:${subIdx}`;
     statusBadgeEl.textContent = `${colDef.label} · ${lmIdx + 1}/${playlist.length}${paused ? ' · ⏸ 일시정지' : ''}`;
-    statusSubEl.textContent = lm ? tod.text : '';
+    const cityTag = lm ? (lm.id === 'seoul-tower' ? '서울 일주' : lm.city) : '';
+    const spotTotal = subSpots.length;
+    const spotCounter = spotTotal > 1 ? ` · 명소 ${subIdx + 1}/${spotTotal}` : '';
+    statusSubEl.textContent = lm ? `${cityTag}${spotCounter} · ${tod.text}` : '';
     if (pauseBtn) pauseBtn.textContent = paused ? '▶' : '⏸';
     if (timeBtn) timeBtn.textContent = tod.btnIcon;
     const spot = subSpots[subIdx];
     const pillEl = cardEl.querySelector('.lt-spot-pill');
     if (pillEl && spot) {
-      pillEl.textContent = spot.label ? `📍 ${spot.label}${tod.pillMark}` : '';
+      const numTag = spotTotal > 1 ? `${subIdx + 1}/${spotTotal} · ` : '';
+      pillEl.textContent = spot.label ? `📍 ${numTag}${spot.label}${tod.pillMark}` : '';
+    }
+    const cardP = cardEl.querySelector('p');
+    if (cardP && lm && phase === 'touring') {
+      cardP.textContent = describeSpotComment(lm, spot, subIdx, spotTotal);
     }
     groupsEl.querySelectorAll('.lt-group-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.group === group);
@@ -301,26 +433,27 @@ export function createLandmarkTour({
     if (lm.id !== 'seoul-tower') {
       return {
         title: `${lm.emoji} ${lm.name}`,
-        subtitle: `${lm.city} · ${lm.country}`,
+        subtitle: `${lm.city} · ${lm.country} (${subSpots.length}개 명소 순회)`,
         desc: cleanDesc(lm.desc)
       };
     }
     if (group === 'trad') {
       return {
         title: '🏯 서울 고궁·한양도성 일주',
-        subtitle: '대한민국 · 서울 도심 고궁·성곽 항공 순회',
-        desc: '남산에서 남산골 한옥마을·숭례문·서울광장·세종대왕·경복궁·창덕궁·동대문까지 서울의 전통 명소를 끊김 없이 짚어주며 비행합니다.'
+        subtitle: `대한민국 · 서울 도심 고궁·성곽 ${subSpots.length}개 명소 순회`,
+        desc: '남산에서 남산골 한옥마을·숭례문·서울광장·세종대왕·경복궁·창덕궁·동대문까지 서울의 전통 명소를 하나씩 짚어주며 비행합니다.'
       };
     }
     return {
       title: '🏙️ 서울 3D 일주',
-      subtitle: '대한민국 · 남산·도심·강남·한강·여의도 명소 순회',
-      desc: '남산에서 명동·서울광장·광화문·경복궁·동대문·성수·잠실 롯데월드타워·강남·반포 세빛섬·여의도까지 서울 전역을 부드럽게 순회합니다.'
+      subtitle: `대한민국 · 남산·도심·강남·한강·여의도 ${subSpots.length}개 명소 순회`,
+      desc: '남산에서 도심·광화문·고궁·동대문·성수·잠실 롯데월드타워·강남·반포·용산·여의도·홍대·상암까지 서울 곳곳의 명소를 하나씩 짚어주며 길게 순회합니다.'
     };
   }
 
   function showTitleCard(lm) {
     clearTimeout(titleTimer);
+    clearTimeout(titleHideTimer);
     titleEl.classList.remove('show');
     cardEl.classList.remove('show');
     titleTimer = setTimeout(() => {
@@ -333,14 +466,18 @@ export function createLandmarkTour({
       cardEl.querySelector('p').textContent = meta.desc;
       updateStatusUi();
       cardEl.classList.add('show');
+      titleHideTimer = setTimeout(() => {
+        if (!active) return;
+        titleEl.classList.remove('show');
+      }, 6500);
     }, 350);
   }
 
   function seoulWaypointAltitude(id, rawOy) {
     if (id === 'lotte-tower') return Math.max(rawOy, 440);
     if (id === 'summit') return Math.max(rawOy, 330);
-    if (id === 'gangnam' || id === 'yeouido-63') return Math.max(rawOy, 235);
-    if (id === 'seongsu' || id === 'banpo-sevit' || id === 'ddp') return Math.max(rawOy, 175);
+    if (id === 'gangnam' || id === 'yeouido-63' || id === 'yeouido-parc1' || id === 'coex') return Math.max(rawOy, 235);
+    if (id === 'cheongnyangni' || id === 'seongsu' || id === 'banpo-sevit' || id === 'ddp' || id === 'sangam-dmc') return Math.max(rawOy, 180);
     return Math.max(rawOy, 138);
   }
 
@@ -396,7 +533,7 @@ export function createLandmarkTour({
     const ctrlSpan = Math.max(1, camCtrl.length - 1);
     const spotUs = spotCtrlIndices.map((idx) => idx / ctrlSpan);
 
-    const SAMPLES = 420;
+    const SAMPLES = 360;
     const pts = [];
     const tgts = [];
     for (let i = 0; i <= SAMPLES; i++) {
@@ -425,8 +562,7 @@ export function createLandmarkTour({
       let nearestIdx = 0;
       let minSpotDist = Infinity;
       for (let s = 0; s < spotUs.length; s++) {
-        // Highlight each landmark just as it opens into view before passing overhead
-        const du = Math.abs(u - Math.max(0, spotUs[s] - 0.012));
+        const du = Math.abs(u - Math.max(0, spotUs[s] - 0.006));
         if (du < minSpotDist) {
           minSpotDist = du;
           nearestIdx = s;
@@ -436,13 +572,13 @@ export function createLandmarkTour({
       if (i > 0) {
         const ds = pts[i].distanceTo(pts[i - 1]);
         const avgY = 0.5 * (pts[i].y + pts[i - 1].y);
-        // Perspective-matched helicopter speed (~72m/s over downtown rooftops, ~175m/s high over river)
-        let speed = THREE.MathUtils.clamp(0.56 * avgY, 72, 185);
-        // Gentle slow-down as we pass each landmark so its callout pill feels savory
+        // Perspective-matched helicopter speed (~68m/s downtown, ~155m/s high above river)
+        const speed = THREE.MathUtils.clamp(0.50 * avgY, 68, 160);
+        // Deep dwell dip right at every Seoul landmark so each site lingers ~9-11s while called out one by one
         let dwellDip = 1.0;
         for (let s = 0; s < spotUs.length; s++) {
           const du = u - spotUs[s];
-          dwellDip = Math.min(dwellDip, 1.0 - 0.36 * Math.exp(-(du * du) / 0.00055));
+          dwellDip = Math.min(dwellDip, 1.0 - 0.68 * Math.exp(-(du * du) / 0.00018));
         }
         accTime += ds / (speed * dwellDip);
         cumTimes[i] = accTime;
@@ -525,7 +661,7 @@ export function createLandmarkTour({
     if (snapCamera) {
       hopMode = 'glide';
       curFlyDur = 0;
-      curHoldDur = subSpots.length <= 1 ? SINGLE_SPOT_SEC : 14.5;
+      curHoldDur = subSpots.length <= 1 ? SINGLE_SPOT_SEC : SETTLE_HOLD_SEC;
       curFlyArc = 0;
       cityController.teleportToSpot(spot);
       fromPos.copy(camera.position);
@@ -580,6 +716,8 @@ export function createLandmarkTour({
     cutApproachProfile = null;
     cutSwapped = false;
     singleSpotFlipped = false;
+    clearTimeout(titleTimer);
+    clearTimeout(titleHideTimer);
     fadeEl.classList.add('on');
     titleEl.classList.remove('show');
     cardEl.classList.remove('show');
@@ -609,11 +747,11 @@ export function createLandmarkTour({
     loadCurrentLandmark();
   }
 
-  // 명소 순서는 매번 무작위
+  // 첫 대표는 대표 도시에 고정하고, 이후 도시 순서는 매번 무작위
   function shuffledPlaylist(groupId) {
     const a = buildPlaylist(groupId).slice();
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+    for (let i = a.length - 1; i > 1; i--) {
+      const j = 1 + Math.floor(Math.random() * i);
       [a[i], a[j]] = [a[j], a[i]];
     }
     return a;
@@ -644,9 +782,9 @@ export function createLandmarkTour({
     const spinT = t * 0.5 * warm + Math.max(0, t - 3.5) * 0.5;
     curTarget.set(spot.tx, spot.ty, spot.tz);
     baseOffset.set(spot.ox - spot.tx, spot.oy - spot.ty, spot.oz - spot.tz);
-    const sweep = Math.min(0.26, spinT * 0.015);
+    const sweep = Math.min(0.42, spinT * 0.016);
     baseOffset.applyAxisAngle(THREE.Object3D.DEFAULT_UP, sweep);
-    const zoomFactor = 1.0 - Math.min(0.06, spinT * 0.004);
+    const zoomFactor = 1.0 - Math.min(0.08, spinT * 0.004);
     baseOffset.multiplyScalar(zoomFactor);
     desiredTarget.copy(curTarget);
     desiredPos.copy(curTarget).add(baseOffset);
@@ -851,6 +989,7 @@ export function createLandmarkTour({
     paused = false;
     phase = 'idle';
     clearTimeout(titleTimer);
+    clearTimeout(titleHideTimer);
     clearTimeout(cursorTimer);
     fadeEl.classList.remove('on');
     titleEl.classList.remove('show');

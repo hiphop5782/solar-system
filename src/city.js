@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=230';
-import { createSeoulBackdrop } from './seoul-terrain.js?v=230';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=232';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=232';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -174,18 +174,31 @@ const CITY_FAST_SPOTS = {
     { id: 'suraksan-peak', label: '🏔️ 노원·수락산', ox: 8250, oy: 690, oz: -13020, tx: 8650, ty: 605, tz: -13400 }
   ],
   'kr-busan-haeundae': [
-    { id: 'marine-city', label: '🏙️ 마린시티·동백섬', ox: -160, oy: 185, oz: 450, tx: -480, ty: 70, tz: -120 },
-    { id: 'haeundae-lct', label: '🏖️ 해운대·LCT(411m)·달맞이', ox: 1320, oy: 250, oz: -180, tx: 1711, ty: 120, tz: -501 },
-    { id: 'gwangan-bridge', label: '🌉 광안대교·광안리·센텀', ox: -1380, oy: 195, oz: 1340, tx: -1950, ty: 40, tz: 1120 }
+    { id: 'centum-cinema', label: '🎬 센텀시티·영화의전당', ox: -2780, oy: 165, oz: -1020, tx: -3163, ty: 55, tz: -1356 },
+    { id: 'gwangan-bridge', label: '🌉 광안대교·광안리·센텀', ox: -1380, oy: 195, oz: 1340, tx: -1950, ty: 40, tz: 1120 },
+    { id: 'marine-city', label: '🏙️ 마린시티·동백섬', ox: -220, oy: 215, oz: 480, tx: -680, ty: 95, tz: -170 },
+    { id: 'dongbaek-nurimaru', label: '🏛️ 동백섬·누리마루 APEC', ox: 640, oy: 125, oz: 960, tx: 361, ty: 38, tz: 678 },
+    { id: 'haeundae-beach', label: '🏖️ 해운대 해수욕장·백사장', ox: 1450, oy: 205, oz: 160, tx: 1080, ty: 35, tz: -390 },
+    { id: 'haeundae-lct', label: '🏙️ 해운대·LCT(411m)·달맞이', ox: 1980, oy: 310, oz: -260, tx: 2680, ty: 155, tz: -765 }
   ],
   'kr-incheon-songdo': [
-    { id: 'songdo-center', label: '🏙️ 포스코타워·센트럴파크', ox: 80, oy: 190, oz: 440, tx: -420, ty: 75, tz: -120 }
+    { id: 'songdo-center', label: '🏙️ 포스코타워(305m)·송도 도심', ox: 60, oy: 215, oz: 420, tx: -409, ty: 125, tz: -82 },
+    { id: 'songdo-canal', label: '🌉 센트럴파크 수로·보행교', ox: -420, oy: 110, oz: 390, tx: -220, ty: 14, tz: 161 },
+    { id: 'songdo-tribowl', label: '🛸 송도 트라이보울·워터프론트', ox: -290, oy: 85, oz: 420, tx: -72, ty: 16, tz: 178 },
+    { id: 'songdo-park-east', label: '⛵ 센트럴파크·이스트보트', ox: 360, oy: 130, oz: 420, tx: 102, ty: 18, tz: 161 },
+    { id: 'songdo-skyline', label: '🌇 인천대교 방면 스카이라인', ox: 520, oy: 260, oz: -420, tx: -210, ty: 90, tz: 40 }
   ],
   'kr-suwon-hwaseong': [
-    { id: 'hwaseong-main', label: '🏰 화성행궁·성곽', ox: 260, oy: 90, oz: 280, tx: 0, ty: 10, tz: 0 }
+    { id: 'hwaseong-main', label: '🏰 화성행궁·정전 광장', ox: 220, oy: 85, oz: 240, tx: -6, ty: 14, tz: -1 },
+    { id: 'hwaseong-janganmun', label: '🏯 장안문(북문)·성곽길', ox: -230, oy: 95, oz: -180, tx: -6, ty: 20, tz: -411 },
+    { id: 'hwaseong-hwahongmun', label: '🌊 화홍문·방화수류정 수문', ox: 590, oy: 95, oz: -190, tx: 345, ty: 18, tz: -411 },
+    { id: 'hwaseong-walls', label: '🧱 팔달산·수원 화성 성곽 일주', ox: -360, oy: 170, oz: 310, tx: -20, ty: 22, tz: -140 }
   ],
   'kr-gyeongju-historic': [
-    { id: 'cheomseongdae', label: '⛩️ 첨성대·대릉원·월정교', ox: 240, oy: 95, oz: 320, tx: -120, ty: 10, tz: -100 }
+    { id: 'cheomseongdae', label: '⛩️ 첨성대 (국보 제31호)', ox: 175, oy: 68, oz: 210, tx: -18, ty: 19, tz: 5 },
+    { id: 'daereungwon', label: '⛰️ 대릉원 신라 왕릉 고분군', ox: -395, oy: 98, oz: 115, tx: -223, ty: 24, tz: -146 },
+    { id: 'woljeonggyo', label: '🌉 경주 월정교·남천 누각', ox: 150, oy: 82, oz: 690, tx: -135, ty: 19, tz: 472 },
+    { id: 'gyeongju-banwolseong', label: '🌿 월성·계림 유적 전경', ox: 340, oy: 165, oz: 320, tx: -110, ty: 20, tz: 60 }
   ],
   'kr-gyeongju-bulguksa': [
     { id: 'bulguksa-main', label: '🏯 대웅전·다보탑·석가탑', ox: 28, oy: 42, oz: 26, tx: -1, ty: 29, tz: -16 },
@@ -195,9 +208,9 @@ const CITY_FAST_SPOTS = {
   ],
   'kr-andong-hahoe': [
     { id: 'hahoe-village', label: '🏘️ 하회마을 전경·초가·기와집', ox: -215, oy: 118, oz: 210, tx: -10, ty: 14, tz: -15 },
-    { id: 'hahoe-buyongdae', label: '⛰️ 부용대·만송정·낙동강', ox: -145, oy: 82, oz: -520, tx: -85, ty: 14, tz: -165 },
     { id: 'hahoe-samsindang', label: '🌳 삼신당·양반고택·돌담길', ox: 12, oy: 38, oz: -10, tx: -35, ty: 16, tz: -48 },
-    { id: 'hahoe-mansong', label: '🌲 만송정 솔숲·나룻배', ox: -270, oy: 44, oz: -320, tx: -150, ty: 8, tz: -275 }
+    { id: 'hahoe-mansong', label: '🌲 만송정 솔숲·나룻배', ox: -270, oy: 44, oz: -320, tx: -150, ty: 8, tz: -275 },
+    { id: 'hahoe-buyongdae', label: '⛰️ 부용대·만송정·낙동강', ox: -145, oy: 82, oz: -520, tx: -85, ty: 14, tz: -165 }
   ],
   'kr-hapcheon-haeinsa': [
     { id: 'haeinsa-main', label: '🏯 대적광전·구광루·해인사 전경', ox: -58, oy: 134, oz: 48, tx: 16, ty: 100, tz: -24 },
@@ -210,92 +223,129 @@ const CITY_FAST_SPOTS = {
     { id: 'buyeo-nakhwaam', label: '⛰️ 낙화암·백화정·백마강 돛배', ox: -115, oy: 62, oz: -1445, tx: 95, ty: 24, tz: -1295 }
   ],
   'kr-jeju-seongsan': [
-    { id: 'seongsan-crater', label: '🌋 성산일출봉 분화구', ox: -540, oy: 210, oz: 460, tx: 0, ty: 65, tz: 0 }
+    { id: 'seongsan-crater', label: '🌋 성산일출봉 분화구·99봉', ox: -540, oy: 210, oz: 460, tx: 0, ty: 65, tz: 0 },
+    { id: 'seongsan-deck', label: '🪜 분화구 북서쪽 전망 데크', ox: -410, oy: 155, oz: 120, tx: -165, ty: 82, tz: -75 },
+    { id: 'seongsan-village', label: '🏘️ 성산포 해안 마을·성산항', ox: -780, oy: 145, oz: -420, tx: -480, ty: 32, tz: -420 },
+    { id: 'seongsan-coast', label: '🌊 동해·우도 해협 절경', ox: 440, oy: 175, oz: -360, tx: 10, ty: 48, tz: 0 }
   ],
   'kr-daejeon-expo': [
-    { id: 'hanbit-expo', label: '🚀 한빛탑·엑스포다리', ox: 280, oy: 115, oz: 360, tx: 0, ty: 35, tz: -120 }
+    { id: 'hanbit-expo', label: '🚀 한빛탑(93m)·과학공원', ox: 230, oy: 115, oz: 160, tx: -1, ty: 49, tz: -87 },
+    { id: 'expo-bridge', label: '🌉 갑천 엑스포다리 쌍둥이 아치', ox: 280, oy: 95, oz: 410, tx: -1, ty: 25, tz: 168 },
+    { id: 'expo-west', label: '🔭 갑천 수변·대전 도심 조망', ox: -360, oy: 155, oz: 340, tx: -1, ty: 38, tz: 30 }
   ],
   'kr-jeonju-hanok': [
-    { id: 'jeonju-hanok', label: '🏮 한옥마을·경기전', ox: 210, oy: 110, oz: 260, tx: -140, ty: 15, tz: -20 },
-    { id: 'pungnammun', label: '🏯 풍남문 성곽', ox: -320, oy: 85, oz: 220, tx: -540, ty: 12, tz: -50 }
+    { id: 'jeonju-hanok', label: '🏮 전주 한옥마을·경기전', ox: 180, oy: 105, oz: 240, tx: -135, ty: 15, tz: -9 },
+    { id: 'pungnammun', label: '🏯 풍남문(보물) 성곽', ox: -320, oy: 85, oz: 220, tx: -529, ty: 12, tz: -38 },
+    { id: 'jeonju-rooftops', label: '🏘️ 한옥마을 700채 기와 물결', ox: 160, oy: 115, oz: -290, tx: -80, ty: 18, tz: -10 },
+    { id: 'jeonju-jeondong', label: '🌳 태조로·전동 구도심 스카이라인', ox: -340, oy: 145, oz: -250, tx: -210, ty: 18, tz: -20 }
   ],
   'kr-daegu-83tower': [
-    { id: 'daegu-83', label: '🗼 83타워 전망대', ox: 260, oy: 195, oz: 310, tx: 0, ty: 95, tz: 0 }
+    { id: 'daegu-83', label: '🗼 83타워(202m) 전망대', ox: 260, oy: 195, oz: 310, tx: 0, ty: 95, tz: 0 },
+    { id: 'daegu-eworld', label: '🎡 두류공원·이월드 전경', ox: -340, oy: 185, oz: 240, tx: 0, ty: 85, tz: 0 },
+    { id: 'daegu-skyline', label: '🌆 두류산 능선·대구 시가지', ox: -280, oy: 240, oz: -340, tx: -10, ty: 90, tz: 0 }
   ],
   'kr-gangneung-gyeongpo': [
     { id: 'gyeongpo-lake', label: '🏖️ 경포호·동해바다', ox: -160, oy: 135, oz: 420, tx: 220, ty: 12, tz: 0 },
-    { id: 'gyeongpodae', label: '🏯 경포대 누각', ox: -220, oy: 75, oz: 480, tx: -420, ty: 10, tz: 280 }
+    { id: 'gyeongpodae', label: '🏯 경포대 누각(관동팔경)', ox: -220, oy: 75, oz: 480, tx: -415, ty: 12, tz: 286 },
+    { id: 'gyeongpo-beach', label: '🌊 경포해변·송림 해안선', ox: 720, oy: 130, oz: -310, tx: 494, ty: 12, tz: 10 }
   ],
   'kr-gwangju-acc': [
-    { id: 'gwangju-acc', label: '🎭 아시아문화전당·5·18광장', ox: 260, oy: 125, oz: 310, tx: -30, ty: 12, tz: 0 }
+    { id: 'gwangju-acc', label: '🎭 아시아문화전당·빛의숲', ox: 260, oy: 125, oz: 310, tx: -30, ty: 12, tz: 0 },
+    { id: 'gwangju-518', label: '🕯️ 5·18 민주광장 시계탑·분수대', ox: -290, oy: 85, oz: 220, tx: -105, ty: 12, tz: 15 },
+    { id: 'gwangju-sky', label: '🌆 광주 도심·시가지 전경', ox: -260, oy: 165, oz: -320, tx: 0, ty: 15, tz: 0 }
   ],
   'kr-ulsan-taehwagang': [
     { id: 'taehwagang', label: '🎋 십리대숲·은하수다리', ox: -280, oy: 115, oz: 320, tx: -45, ty: 12, tz: -15 },
+    { id: 'ulsan-bamboo', label: '🌿 태화강 국가정원 대숲 파노라마', ox: -620, oy: 140, oz: -160, tx: -280, ty: 12, tz: -180 },
     { id: 'taehwaru', label: '🏯 태화루·스카이워크', ox: 220, oy: 95, oz: -460, tx: 460, ty: 16, tz: -770 }
   ],
   'kr-sejong-lake': [
     { id: 'sejong-ieung', label: '⭕ 이응다리(금강보행교)', ox: 180, oy: 280, oz: 1380, tx: 777, ty: 22, tz: 920 },
+    { id: 'sejong-geumgang', label: '🌉 금강 수변·원형 다리 야경뷰', ox: 1240, oy: 195, oz: 1190, tx: 777, ty: 20, tz: 920 },
     { id: 'sejong-stage', label: '🏞️ 세종호수공원·수상무대', ox: -160, oy: 175, oz: -180, tx: -418, ty: 16, tz: -637 }
   ],
   'kr-pohang-yeongildae': [
     { id: 'pohang-pavilion', label: '🏯 영일대 해상누각', ox: -360, oy: 95, oz: 280, tx: -42, ty: 10, tz: -122 },
+    { id: 'pohang-bay', label: '🌅 영일만 해안·백사장 전경', ox: -380, oy: 165, oz: -360, tx: -40, ty: 12, tz: -120 },
     { id: 'pohang-spacewalk', label: '🎡 환호공원 스페이스워크', ox: 380, oy: 135, oz: -220, tx: 625, ty: 38, tz: -513 }
   ],
   'kr-busan-nampodong': [
-    { id: 'busan-tower', label: '🗼 용두산 부산타워', ox: -1390, oy: 230, oz: 780, tx: -1116, ty: 115, tz: 525 },
     { id: 'yeongdo-bridge', label: '🌉 영도대교·자갈치', ox: -980, oy: 120, oz: 1520, tx: -693, ty: 16, tz: 1256 },
-    { id: 'bukhang-bridge', label: '🌉 북항대교·오페라하우스', ox: 780, oy: 215, oz: 960, tx: 1378, ty: 65, tz: 523 },
-    { id: 'busan-ktx', label: '🚄 부산역(KTX)·북항', ox: -110, oy: 135, oz: -790, tx: -400, ty: 24, tz: -1101 }
+    { id: 'busan-tower', label: '🗼 용두산 부산타워', ox: -1390, oy: 230, oz: 780, tx: -1116, ty: 115, tz: 525 },
+    { id: 'busan-ktx', label: '🚄 부산역(KTX)·북항', ox: -110, oy: 135, oz: -790, tx: -400, ty: 24, tz: -1101 },
+    { id: 'busan-opera', label: '🎭 북항 오페라하우스·워터프론트', ox: 360, oy: 135, oz: -110, tx: 83, ty: 23, tz: -428 },
+    { id: 'bukhang-bridge', label: '🌉 북항대교·북항 주탑', ox: 780, oy: 215, oz: 960, tx: 1378, ty: 65, tz: 523 }
   ],
   'kr-yeosu-expo': [
+    { id: 'yeosu-dolsan', label: '🐢 이순신광장·돌산대교', ox: -1520, oy: 155, oz: 140, tx: -1220, ty: 22, tz: 540 },
     { id: 'yeosu-cablecar', label: '🚡 해상케이블카·거북선대교', ox: -580, oy: 165, oz: 1280, tx: -95, ty: 38, tz: 840 },
     { id: 'yeosu-bigo', label: '⭕ 여수 빅오·오동도', ox: 420, oy: 150, oz: -980, tx: 43, ty: 25, tz: -600 },
-    { id: 'yeosu-dolsan', label: '🐢 이순신광장·돌산대교', ox: -1520, oy: 155, oz: 140, tx: -1220, ty: 22, tz: 540 }
+    { id: 'yeosu-skytower', label: '🏭 여수 엑스포 스카이타워·바다', ox: -280, oy: 145, oz: -1140, tx: -95, ty: 45, tz: -810 }
   ],
   'kr-chuncheon-lake': [
     { id: 'soyang-skywalk', label: '🌊 소양강 스카이워크·처녀상', ox: 640, oy: 115, oz: -780, tx: 325, ty: 18, tz: -429 },
-    { id: 'chuncheon-bridge', label: '⭕ 춘천대교·의암호', ox: -510, oy: 135, oz: -180, tx: -910, ty: 32, tz: 248 }
+    { id: 'soyang-river', label: '🌅 소양2교·봉의산 호반 전망', ox: 260, oy: 155, oz: 280, tx: 100, ty: 22, tz: -140 },
+    { id: 'chuncheon-bridge', label: '⭕ 춘천대교·의암호 원형아치', ox: -510, oy: 135, oz: -180, tx: -910, ty: 32, tz: 248 }
   ],
   'kr-andong-wolyeong': [
     { id: 'wolyeonggyo', label: '🏮 월영교(목책교)·월영정', ox: -320, oy: 95, oz: 420, tx: -59, ty: 14, tz: 98 },
+    { id: 'wolyeong-center', label: '🌊 낙동강 중앙 월영정 정자', ox: 260, oy: 85, oz: 380, tx: -59, ty: 16, tz: 98 },
     { id: 'andong-dam', label: '🏞️ 안동댐·민속촌', ox: 140, oy: 160, oz: 120, tx: 640, ty: 26, tz: -320 }
   ],
   'paris-eiffel': [
-    { id: 'eiffel-main', label: '🗼 에펠탑·샹드마르스', ox: 260, oy: 205, oz: 300, tx: 0, ty: 125, tz: 0 },
-    { id: 'trocadero-seine', label: '🌉 트로카데로·센강', ox: -490, oy: 145, oz: -490, tx: -80, ty: 55, tz: -80 }
+    { id: 'eiffel-main', label: '🗼 에펠탑·샹드마르스 정원', ox: 260, oy: 205, oz: 300, tx: 0, ty: 125, tz: 0 },
+    { id: 'eiffel-top', label: '✨ 에펠탑 상단 전망대·첨탑', ox: -220, oy: 285, oz: 190, tx: 0, ty: 175, tz: 0 },
+    { id: 'trocadero-seine', label: '🌉 트로카데로 광장·센강', ox: -490, oy: 145, oz: -490, tx: -80, ty: 55, tz: -80 },
+    { id: 'paris-seine-bridges', label: '🌇 센강 교량·파리 스카이라인', ox: 360, oy: 165, oz: -440, tx: -30, ty: 65, tz: -40 }
   ],
   'london-bigben': [
-    { id: 'bigben-westminster', label: '🕰️ 빅벤·웨스트민스터', ox: -195, oy: 135, oz: 220, tx: 0, ty: 45, tz: 0 },
-    { id: 'london-eye', label: '🎡 런던아이·템스강', ox: 90, oy: 155, oz: -95, tx: 354, ty: 68, tz: -289 }
+    { id: 'bigben-westminster', label: '🕰️ 빅벤·웨스트민스터 궁전', ox: -195, oy: 135, oz: 220, tx: 0, ty: 45, tz: 0 },
+    { id: 'westminster-bridge', label: '🌉 웨스트민스터 다리·템스강', ox: 185, oy: 105, oz: 210, tx: 20, ty: 35, tz: 10 },
+    { id: 'london-eye', label: '🎡 런던아이 대관람차(135m)', ox: 90, oy: 155, oz: -95, tx: 354, ty: 68, tz: -289 },
+    { id: 'southbank-skyline', label: '🌆 사우스뱅크·런던 도심 야경뷰', ox: 560, oy: 195, oz: -540, tx: 220, ty: 55, tz: -180 }
   ],
   'tokyo-tower': [
-    { id: 'tokyo-tower-main', label: '🗼 도쿄 타워·시바공원', ox: 240, oy: 210, oz: 280, tx: 0, ty: 135, tz: 0 },
-    { id: 'zojoji-minato', label: '⛩️ 조조지·미나토구', ox: 410, oy: 125, oz: -310, tx: 190, ty: 40, tz: -90 }
+    { id: 'tokyo-tower-main', label: '🗼 도쿄 타워(333m)·시바공원', ox: 240, oy: 210, oz: 280, tx: 0, ty: 135, tz: 0 },
+    { id: 'tokyo-deck', label: '✨ 도쿄 타워 특별전망대 상공', ox: -250, oy: 265, oz: 170, tx: 0, ty: 165, tz: 0 },
+    { id: 'zojoji-minato', label: '⛩️ 조조지·미나토구 시가지', ox: 410, oy: 125, oz: -310, tx: 190, ty: 40, tz: -90 },
+    { id: 'minato-skyline', label: '🏙️ 도쿄 도심 고층 빌딩숲', ox: -360, oy: 215, oz: -340, tx: 0, ty: 95, tz: 0 }
   ],
   'sydney-opera': [
-    { id: 'opera-house', label: '🎭 오페라하우스·베넬롱포인트', ox: 250, oy: 115, oz: -240, tx: 0, ty: 32, tz: 0 },
-    { id: 'harbour-bridge', label: '🌉 시드니 하버브리지', ox: -95, oy: 175, oz: -165, tx: -415, ty: 65, tz: -495 }
+    { id: 'opera-house', label: '🎭 오페라하우스 조개껍질 지붕', ox: 250, oy: 115, oz: -240, tx: 0, ty: 32, tz: 0 },
+    { id: 'bennelong-quay', label: '⛵ 베넬롱포인트·서큘러키 항구', ox: 290, oy: 105, oz: 240, tx: 0, ty: 30, tz: 0 },
+    { id: 'harbour-bridge', label: '🌉 시드니 하버브리지 강철 아치', ox: -95, oy: 175, oz: -165, tx: -415, ty: 65, tz: -495 },
+    { id: 'sydney-skyline', label: '🏙️ 시드니 CBD·항만 스카이라인', ox: -520, oy: 235, oz: 280, tx: -120, ty: 75, tz: -140 }
   ],
   'ny-liberty': [
-    { id: 'liberty-statue', label: '🗽 자유의 여신상', ox: 145, oy: 92, oz: 165, tx: 0, ty: 44, tz: 0 },
-    { id: 'liberty-harbor', label: '⛵ 뉴욕항·엘리스섬', ox: 340, oy: 140, oz: -220, tx: -110, ty: 24, tz: -290 }
+    { id: 'liberty-statue', label: '🗽 자유의 여신상(리버티섬)', ox: 145, oy: 92, oz: 165, tx: 0, ty: 44, tz: 0 },
+    { id: 'liberty-torch', label: '🔥 자유의 횃불·칠선 왕관 상공', ox: -135, oy: 115, oz: 115, tx: 0, ty: 58, tz: 0 },
+    { id: 'liberty-fort', label: '⭐ 성형 요새(포트 우드) 기단', ox: -175, oy: 95, oz: -155, tx: 0, ty: 24, tz: 0 },
+    { id: 'liberty-harbor', label: '⛵ 뉴욕항·엘리스섬 해상 조망', ox: 340, oy: 140, oz: -220, tx: -110, ty: 24, tz: -290 }
   ],
   'rome-colosseum': [
     { id: 'colosseum-arena', label: '🏛️ 콜로세움 원형경기장', ox: 230, oy: 125, oz: 220, tx: 0, ty: 24, tz: 0 },
-    { id: 'roman-forum', label: '🏺 로마 포럼·콘스탄티누스문', ox: -360, oy: 120, oz: -195, tx: -175, ty: 24, tz: -85 }
+    { id: 'colosseum-arches', label: '🏟️ 콜로세움 석조 아치·내부 열주', ox: 195, oy: 135, oz: -210, tx: 0, ty: 28, tz: 0 },
+    { id: 'roman-forum', label: '🏺 로마 포럼·콘스탄티누스 개선문', ox: -360, oy: 120, oz: -195, tx: -175, ty: 24, tz: -85 },
+    { id: 'rome-skyline', label: '🌇 고대 로마 시가지 파노라마', ox: -280, oy: 165, oz: 290, tx: -40, ty: 24, tz: -20 }
   ],
   'agra-tajmahal': [
-    { id: 'tajmahal-dome', label: '🕌 타지마할·무굴정원', ox: 165, oy: 115, oz: 290, tx: 0, ty: 35, tz: 0 },
-    { id: 'yamuna-bank', label: '🌊 야무나강 강변', ox: 260, oy: 135, oz: -320, tx: 0, ty: 30, tz: 0 }
+    { id: 'tajmahal-dome', label: '🕌 타지마할 대리석 중앙 돔', ox: 165, oy: 115, oz: 290, tx: 0, ty: 35, tz: 0 },
+    { id: 'tajmahal-garden', label: '🌿 무굴 차르바그 대칭 수로 정원', ox: -190, oy: 95, oz: 320, tx: 0, ty: 24, tz: 35 },
+    { id: 'yamuna-bank', label: '🌊 야무나강 수변·북측 외관', ox: 260, oy: 135, oz: -320, tx: 0, ty: 30, tz: 0 },
+    { id: 'agra-panorama', label: '🌅 타지마할 4대 미나렛 전경', ox: -260, oy: 145, oz: -260, tx: 0, ty: 35, tz: 0 }
   ],
   'giza-pyramid': [
     { id: 'giza-khufu', label: '🔺 쿠푸 대피라미드', ox: 255, oy: 190, oz: 290, tx: 0, ty: 78, tz: 0 },
-    { id: 'giza-sphinx', label: '🦁 대스핑크스·카프레', ox: 525, oy: 120, oz: 625, tx: 165, ty: 48, tz: 410 },
-    { id: 'giza-panorama', label: '🏜️ 3대 피라미드 파노라마', ox: 430, oy: 270, oz: 740, tx: -270, ty: 75, tz: 340 }
+    { id: 'giza-sphinx', label: '🦁 대스핑크스', ox: 535, oy: 105, oz: 635, tx: 324, ty: 32, tz: 440 },
+    { id: 'giza-khafre', label: '🔺 카프레 피라미드', ox: -120, oy: 180, oz: 620, tx: -333, ty: 72, tz: 361 },
+    { id: 'giza-menkaure', label: '🔺 멘카우레 피라미드', ox: -410, oy: 145, oz: 960, tx: -619, ty: 47, tz: 746 },
+    { id: 'giza-panorama', label: '🏜️ 3대 피라미드 사막 파노라마', ox: 430, oy: 270, oz: 740, tx: -270, ty: 75, tz: 340 }
   ],
   'rio-christ': [
     { id: 'christ-summit', label: '✝️ 구세주 예수상·정상', ox: -15, oy: 268, oz: 95, tx: -146, ty: 236, tz: -49 },
-    { id: 'corcovado-ridge', label: '⛰️ 코르코바두 능선·리우', ox: 260, oy: 330, oz: 320, tx: -146, ty: 215, tz: -49 }
+    { id: 'christ-arms', label: '⛰️ 예수상 양팔·코르코바두 절벽', ox: -310, oy: 280, oz: 85, tx: -146, ty: 236, tz: -49 },
+    { id: 'corcovado-ridge', label: '🌿 코르코바두 능선·숲', ox: 260, oy: 330, oz: 320, tx: -146, ty: 215, tz: -49 },
+    { id: 'rio-bay-view', label: '🌊 구아나바라만·리우 시가지 조망', ox: -290, oy: 340, oz: -290, tx: -90, ty: 190, tz: -30 }
   ]
 };
 
@@ -2431,17 +2481,16 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   const tempRight = new THREE.Vector3();
   const tempMove = new THREE.Vector3();
 
-  // 3D obstacle collision cache & clearance helpers (buildings + terrain)
+  // 3D obstacle collision cache & spatial height-grid helpers (buildings + terrain)
   let obstacleCache = null;
   let obstacleCacheChildKey = -1;
   let activeGlide = null;
-  const obstacleRay = new THREE.Raycaster();
-  const obstacleDownDir = new THREE.Vector3(0, -1, 0);
-  const obstacleHDir = new THREE.Vector3();
-  const obstacleRayOrigin = new THREE.Vector3();
-  const obstacleTmpNormal = new THREE.Vector3();
+  const meshEntryCache = new WeakMap();
+  const meshGridCache = new WeakMap();
   const obstacleTmpVec = new THREE.Vector3();
-  const obstacleHits = [];
+  const instTmpMat = new THREE.Matrix4();
+  const instTmpMat2 = new THREE.Matrix4();
+  const instTmpBox = new THREE.Box3();
 
   function invalidateObstacleCache() {
     obstacleCache = null;
@@ -2460,16 +2509,21 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       if (
         nm === 'SeoulStreetlightsAndTraffic' ||
         (obj.userData && (obj.userData.sharedTreeAsset || obj.userData.noCollision || obj.userData.isBackdrop)) ||
-        /^(CableCar|TorchFlame|Beacon|Waterway)/i.test(nm)
+        /^(CableCar|TorchFlame|Beacon|Waterway|LondonEyeWheel)/i.test(nm)
       ) {
         return;
       }
       if (obj.isMesh && obj.geometry) {
-        const box = new THREE.Box3().setFromObject(obj);
-        if (!box.isEmpty()) {
-          const isBuilding = !/Terrain|Ground|Water|Road|Roads|Trail|Trails|Parking|Park|Plaza/i.test(nm);
-          entries.push({ mesh: obj, box, isBuilding });
+        let entry = meshEntryCache.get(obj);
+        if (!entry) {
+          const box = new THREE.Box3().setFromObject(obj);
+          if (!box.isEmpty()) {
+            const isBuilding = !/Terrain|Ground|Water|Road|Roads|Trail|Trails|Parking|Park|Plaza/i.test(nm);
+            entry = { mesh: obj, box, isBuilding };
+            meshEntryCache.set(obj, entry);
+          }
         }
+        if (entry) entries.push(entry);
       }
       const ch = obj.children;
       for (let i = 0; i < ch.length; i++) walkObj(ch[i]);
@@ -2485,6 +2539,124 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     obstacleCache = entries;
     obstacleCacheChildKey = key;
     return obstacleCache;
+  }
+
+  function getOrBuildMeshHeightGrid(entry) {
+    const { mesh, box } = entry;
+    let grid = meshGridCache.get(mesh);
+    if (grid) return grid;
+
+    const spanX = Math.max(1, box.max.x - box.min.x);
+    const spanZ = Math.max(1, box.max.z - box.min.z);
+    const cell = THREE.MathUtils.clamp(Math.max(spanX, spanZ) / 220, 2.0, 10.0);
+    const cols = Math.max(1, Math.ceil(spanX / cell));
+    const rows = Math.max(1, Math.ceil(spanZ / cell));
+    const data = new Float32Array(cols * rows);
+    data.fill(-1e6);
+
+    const minX = box.min.x;
+    const minZ = box.min.z;
+    const invCell = 1 / cell;
+
+    if (mesh.isInstancedMesh) {
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      const gBox = mesh.geometry.boundingBox;
+      if (gBox) {
+        mesh.updateMatrixWorld(true);
+        for (let idx = 0; idx < mesh.count; idx++) {
+          mesh.getMatrixAt(idx, instTmpMat2);
+          instTmpMat.multiplyMatrices(mesh.matrixWorld, instTmpMat2);
+          instTmpBox.copy(gBox).applyMatrix4(instTmpMat);
+          const ix0 = Math.max(0, Math.floor((instTmpBox.min.x - minX) * invCell));
+          const ix1 = Math.min(cols - 1, Math.floor((instTmpBox.max.x - minX) * invCell));
+          const iz0 = Math.max(0, Math.floor((instTmpBox.min.z - minZ) * invCell));
+          const iz1 = Math.min(rows - 1, Math.floor((instTmpBox.max.z - minZ) * invCell));
+          const topY = instTmpBox.max.y;
+          for (let iz = iz0; iz <= iz1; iz++) {
+            const rowOff = iz * cols;
+            for (let ix = ix0; ix <= ix1; ix++) {
+              if (topY > data[rowOff + ix]) data[rowOff + ix] = topY;
+            }
+          }
+        }
+      }
+    } else {
+      const posAttr = mesh.geometry.getAttribute('position');
+      if (posAttr) {
+        mesh.updateMatrixWorld(true);
+        const arr = posAttr.array;
+        const stride = posAttr.itemSize || 3;
+        const indexAttr = mesh.geometry.index;
+        const m = mesh.matrixWorld.elements;
+        const m0 = m[0], m1 = m[1], m2 = m[2];
+        const m4 = m[4], m5 = m[5], m6 = m[6];
+        const m8 = m[8], m9 = m[9], m10 = m[10];
+        const m12 = m[12], m13 = m[13], m14 = m[14];
+        const idxArr = indexAttr ? indexAttr.array : null;
+        const triCount = idxArr ? Math.floor(idxArr.length / 3) : Math.floor(posAttr.count / 3);
+        for (let t = 0; t < triCount; t++) {
+          const i0 = (idxArr ? idxArr[t * 3] : t * 3) * stride;
+          const i1 = (idxArr ? idxArr[t * 3 + 1] : t * 3 + 1) * stride;
+          const i2 = (idxArr ? idxArr[t * 3 + 2] : t * 3 + 2) * stride;
+          const lx0 = arr[i0], ly0 = arr[i0 + 1], lz0 = arr[i0 + 2];
+          const lx1 = arr[i1], ly1 = arr[i1 + 1], lz1 = arr[i1 + 2];
+          const lx2 = arr[i2], ly2 = arr[i2 + 1], lz2 = arr[i2 + 2];
+
+          const ax = m0 * lx0 + m4 * ly0 + m8 * lz0 + m12;
+          const ay = m1 * lx0 + m5 * ly0 + m9 * lz0 + m13;
+          const az = m2 * lx0 + m6 * ly0 + m10 * lz0 + m14;
+
+          const bx = m0 * lx1 + m4 * ly1 + m8 * lz1 + m12;
+          const by = m1 * lx1 + m5 * ly1 + m9 * lz1 + m13;
+          const bz = m2 * lx1 + m6 * ly1 + m10 * lz1 + m14;
+
+          const cx = m0 * lx2 + m4 * ly2 + m8 * lz2 + m12;
+          const cy = m1 * lx2 + m5 * ly2 + m9 * lz2 + m13;
+          const cz = m2 * lx2 + m6 * ly2 + m10 * lz2 + m14;
+
+          const tMinX = Math.min(ax, bx, cx), tMaxX = Math.max(ax, bx, cx);
+          const tMinZ = Math.min(az, bz, cz), tMaxZ = Math.max(az, bz, cz);
+          const tMaxY = Math.max(ay, by, cy), tMinY = Math.min(ay, by, cy);
+
+          const ix0 = Math.max(0, Math.floor((tMinX - minX) * invCell));
+          const ix1 = Math.min(cols - 1, Math.floor((tMaxX - minX) * invCell));
+          const iz0 = Math.max(0, Math.floor((tMinZ - minZ) * invCell));
+          const iz1 = Math.min(rows - 1, Math.floor((tMaxZ - minZ) * invCell));
+
+          const wide = (ix1 - ix0 > 2 || iz1 - iz0 > 2) && tMaxY - tMinY > 1.5;
+          if (!wide) {
+            for (let iz = iz0; iz <= iz1; iz++) {
+              const rowOff = iz * cols;
+              for (let ix = ix0; ix <= ix1; ix++) {
+                if (tMaxY > data[rowOff + ix]) data[rowOff + ix] = tMaxY;
+              }
+            }
+          } else {
+            const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+            if (Math.abs(det) < 1e-6) continue;
+            const invDet = 1 / det;
+            for (let iz = iz0; iz <= iz1; iz++) {
+              const pz = minZ + (iz + 0.5) * cell;
+              const rowOff = iz * cols;
+              for (let ix = ix0; ix <= ix1; ix++) {
+                const px = minX + (ix + 0.5) * cell;
+                const w0 = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) * invDet;
+                const w1 = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) * invDet;
+                const w2 = 1 - w0 - w1;
+                if (w0 >= -0.06 && w1 >= -0.06 && w2 >= -0.06) {
+                  const py = Math.min(tMaxY, Math.max(tMinY, w0 * ay + w1 * by + w2 * cy));
+                  if (py > data[rowOff + ix]) data[rowOff + ix] = py;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    grid = { minX, minZ, invCell, cols, rows, data };
+    meshGridCache.set(mesh, grid);
+    return grid;
   }
 
   function getSurfaceHeightAt(x, z, probeRadius = 0, buildingsOnly = false) {
@@ -2513,23 +2685,18 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     if (candidates.length === 0) return -50;
 
     let maxY = -Infinity;
-    obstacleRay.near = 0;
-    obstacleRay.far = 3200;
-    for (let o = 0; o < offsets.length; o++) {
-      const px = x + offsets[o][0];
-      const pz = z + offsets[o][1];
-      obstacleRayOrigin.set(px, 2400, pz);
-      obstacleRay.set(obstacleRayOrigin, obstacleDownDir);
-      for (let i = 0; i < candidates.length; i++) {
-        const e = candidates[i];
-        const b = e.box;
-        if (px < b.min.x || px > b.max.x || pz < b.min.z || pz > b.max.z) continue;
-        obstacleHits.length = 0;
-        obstacleRay.intersectObject(e.mesh, false, obstacleHits);
-        for (let h = 0; h < obstacleHits.length; h++) {
-          if (obstacleHits[h].point.y > maxY) {
-            maxY = obstacleHits[h].point.y;
-          }
+    for (let i = 0; i < candidates.length; i++) {
+      const e = candidates[i];
+      const grid = getOrBuildMeshHeightGrid(e);
+      const { minX, minZ, invCell, cols, rows, data } = grid;
+      for (let o = 0; o < offsets.length; o++) {
+        const px = x + offsets[o][0];
+        const pz = z + offsets[o][1];
+        const ix = Math.floor((px - minX) * invCell);
+        const iz = Math.floor((pz - minZ) * invCell);
+        if (ix >= 0 && ix < cols && iz >= 0 && iz < rows) {
+          const val = data[iz * cols + ix];
+          if (val > -1e5 && val > maxY) maxY = val;
         }
       }
     }
@@ -2586,41 +2753,6 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const i0 = Math.floor(fk);
     const i1 = Math.min(maxIdx, i0 + 1);
     return THREE.MathUtils.lerp(profile[i0], profile[i1], fk - i0);
-  }
-
-  function raycastHorizontalBuilding(origin, dirX, dirZ, maxDist) {
-    const cache = ensureObstacleCache();
-    if (!cache || cache.length === 0) return null;
-    const minX = Math.min(origin.x, origin.x + dirX * maxDist) - 2;
-    const maxX = Math.max(origin.x, origin.x + dirX * maxDist) + 2;
-    const minZ = Math.min(origin.z, origin.z + dirZ * maxDist) - 2;
-    const maxZ = Math.max(origin.z, origin.z + dirZ * maxDist) + 2;
-    let bestHit = null;
-    obstacleHDir.set(dirX, 0, dirZ).normalize();
-    obstacleRay.near = 0.2;
-    obstacleRay.far = maxDist;
-    const yLevels = origin.y > 6 ? [origin.y, origin.y - 2.2] : [origin.y];
-    for (let yi = 0; yi < yLevels.length; yi++) {
-      const oy = yLevels[yi];
-      obstacleRayOrigin.set(origin.x, oy, origin.z);
-      obstacleRay.set(obstacleRayOrigin, obstacleHDir);
-      for (let i = 0; i < cache.length; i++) {
-        const e = cache[i];
-        if (!e.isBuilding) continue;
-        const b = e.box;
-        if (oy < b.min.y - 0.5 || oy > b.max.y + 0.5) continue;
-        if (b.max.x < minX || b.min.x > maxX || b.max.z < minZ || b.min.z > maxZ) continue;
-        obstacleHits.length = 0;
-        obstacleRay.intersectObject(e.mesh, false, obstacleHits);
-        for (let h = 0; h < obstacleHits.length; h++) {
-          const hit = obstacleHits[h];
-          if (!bestHit || hit.distance < bestHit.distance) {
-            bestHit = hit;
-          }
-        }
-      }
-    }
-    return bestHit;
   }
 
   const gltfLoader = new GLTFLoader();
@@ -3625,7 +3757,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=230`,
+      `./src/assets/models/${id}.glb?v=232`,
       (gltf) => {
         if (!active || seq !== loadSeq) return;
         clearGroup(landmarkGroup);
@@ -3675,7 +3807,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           populateMountainForest(model, 3600);
           seoulTraffic = buildSeoulStreetlightsAndTraffic(model);
           updateSeoulChunkStreaming(true);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=230', (bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=232', (bGltf) => {
             if (!active || seq !== loadSeq) return;
             const bModel = bGltf.scene;
             bModel.scale.copy(model.scale);
@@ -3692,7 +3824,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           });
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=230', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=232', (wGltf) => {
             if (!active || seq !== loadSeq) return;
             const wModel = wGltf.scene;
             wModel.scale.copy(model.scale);
@@ -3727,7 +3859,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=230`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=232`, (cGltf) => {
               if (!active || seq !== loadSeq) return;
               const cModel = cGltf.scene;
               cModel.scale.copy(model.scale);
@@ -3861,17 +3993,17 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const offZ = seoulRefModel.position.z || 0;
     const seq = loadSeq;
 
-    // 1. Prioritize nearby chunks within expanded circular range (max 8 concurrent loads)
-    const camAltBoost = Math.min(6200, Math.max(0, camera.position.y - 90) * 3.8);
+    // 1. Prioritize nearby chunks within bounded circular range (max 5 concurrent loads)
+    const camAltBoost = Math.min(2000, Math.max(0, camera.position.y - 110) * 2.2);
     const needed = [];
     for (const chunk of SEOUL_STREAM_CHUNKS) {
       const wx = chunk.cx * scX + offX;
       const wz = chunk.cz * scX + offZ;
       const dist = Math.min(Math.hypot(wx - tx, wz - tz), Math.hypot(wx - camera.position.x, wz - camera.position.z));
-      const effLoadR = chunk.loadR * 1.55 + camAltBoost;
+      const effLoadR = chunk.loadR * 1.28 + camAltBoost;
       const entry = seoulStreamMap.get(chunk.id);
       if (entry && entry.status === 'loaded') {
-        if (dist <= effLoadR + 1200) entry.lastUsed = animTime;
+        if (dist <= effLoadR + 1000) entry.lastUsed = animTime;
         entry.dist = dist;
       } else if (!entry && dist <= effLoadR) {
         needed.push({ chunk, dist });
@@ -3879,12 +4011,12 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     }
     needed.sort((a, b) => a.dist - b.dist);
     for (const item of needed) {
-      if (seoulInFlight >= 8) break;
+      if (seoulInFlight >= 5) break;
       const { chunk } = item;
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=230`,
+        `./src/assets/models/${chunk.id}.glb?v=232`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) return;
@@ -3920,13 +4052,13 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       );
     }
 
-    // 2. LRU Evict distant chunks (> 9500m) when > 32 extra chunks are loaded
+    // 2. LRU Evict distant chunks (> 6800m) when > 24 extra chunks are loaded
     const loadedEntries = [...seoulStreamMap.entries()].filter(([, v]) => v.status === 'loaded');
-    if (loadedEntries.length > 32) {
+    if (loadedEntries.length > 24) {
       loadedEntries.sort((a, b) => b[1].dist - a[1].dist);
       for (const [cid, entry] of loadedEntries) {
-        if (loadedEntries.length <= 28) break;
-        if (entry.dist > 9500) {
+        if (loadedEntries.length <= 20) break;
+        if (entry.dist > 6800) {
           landmarkGroup.remove(entry.group);
           disposeObjTree(entry.group);
           invalidateObstacleCache();
@@ -4167,25 +4299,14 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       if (fwd !== 0 || strafe !== 0) {
         tempMove.addScaledVector(tempForward, fwd).addScaledVector(tempRight, strafe).normalize().multiplyScalar(oSpeed * dt);
         const wallPad = currentLandmarkMeters <= 160 ? 2.8 : 5.5;
-        let stepLen = Math.hypot(tempMove.x, tempMove.z);
-        if (stepLen > 1e-5) {
-          const hit = raycastHorizontalBuilding(camera.position, tempMove.x / stepLen, tempMove.z / stepLen, stepLen + wallPad);
-          if (hit && hit.face) {
-            obstacleTmpNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
-            obstacleTmpNormal.y = 0;
-            if (obstacleTmpNormal.lengthSq() > 1e-5) {
-              obstacleTmpNormal.normalize();
-              const inward = tempMove.dot(obstacleTmpNormal);
-              if (inward < 0) tempMove.addScaledVector(obstacleTmpNormal, -inward);
-              stepLen = Math.hypot(tempMove.x, tempMove.z);
-              if (stepLen > 1e-5) {
-                const hit2 = raycastHorizontalBuilding(camera.position, tempMove.x / stepLen, tempMove.z / stepLen, stepLen + wallPad);
-                if (hit2) tempMove.set(0, 0, 0);
-              }
-            } else {
-              tempMove.set(0, 0, 0);
-            }
-          }
+        const bldgDestY = getSurfaceHeightAt(camera.position.x + tempMove.x, camera.position.z + tempMove.z, wallPad, true);
+        if (bldgDestY > camera.position.y - 1.5) {
+          // Try wall-sliding smoothly along X or Z axis against taller building structures
+          const canX = tempMove.x !== 0 && getSurfaceHeightAt(camera.position.x + tempMove.x, camera.position.z, wallPad, true) <= camera.position.y - 1.5;
+          const canZ = tempMove.z !== 0 && getSurfaceHeightAt(camera.position.x, camera.position.z + tempMove.z, wallPad, true) <= camera.position.y - 1.5;
+          if (canX && !canZ) tempMove.z = 0;
+          else if (canZ && !canX) tempMove.x = 0;
+          else if (!canX && !canZ) tempMove.set(0, 0, 0);
         }
       }
       const prevCamX = camera.position.x;
