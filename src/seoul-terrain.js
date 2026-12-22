@@ -4,8 +4,8 @@
 // 조명·안개·톤매핑은 청크와 같은 MeshStandardMaterial 을 그대로 써서 경계에서 밝기가 튀지 않게 함.
 // 청크 가장자리 450m 안쪽은 높이와 땅색을 청크 땅에 맞춰 서서히 이어 붙임(이음새 다듬기).
 import * as THREE from 'three';
-import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=238';
-import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=238';
+import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=239';
+import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=239';
 
 const BASE = './src/assets/terrain/';
 const VERTEX_STEP = 3; // 높이 격자 3칸(90m)마다 꼭짓점

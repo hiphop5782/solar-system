@@ -2417,6 +2417,9 @@ body.landmark-show .landmark-tour {
   transition: opacity 1.4s ease;
   pointer-events: none;
 }
+.landmark-tour-fade.cut {
+  transition: opacity 0.16s ease;
+}
 .landmark-tour-fade.on {
   opacity: 1;
 }
@@ -2544,21 +2547,19 @@ body.landmark-cursor .landmark-tour-controls,
   opacity: 1;
   transform: translate(-50%, 0);
 }
+.landmark-tour-card .lt-spot-title {
+  display: block;
+  margin-bottom: 5px;
+  font-size: clamp(16px, 2.0vw, 24px);
+  font-weight: 700;
+  color: #bae6fd;
+  letter-spacing: -0.01em;
+}
 .landmark-tour-card p {
   margin: 0;
-  font-size: clamp(15px, 1.8vw, 22px);
-  line-height: 1.5;
+  font-size: clamp(14px, 1.55vw, 19px);
+  line-height: 1.45;
   color: #f8fafc;
-}
-.landmark-tour-card .lt-spot-pill {
-  display: inline-block;
-  margin-top: 7px;
-  padding: 3px 12px;
-  border-radius: 999px;
-  background: rgba(56, 189, 248, 0.2);
-  border: 1px solid rgba(56, 189, 248, 0.45);
-  font-size: clamp(12px, 1.3vw, 15px);
-  color: #bae6fd;
 }
 @media (max-width: 720px) {
   .landmark-tour-controls {
