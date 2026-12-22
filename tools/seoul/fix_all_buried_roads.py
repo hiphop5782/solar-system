@@ -139,7 +139,17 @@ def fix_glb(glb_path):
 
     if total_lifted > 0:
         tmp_path = glb_path + ".tmp.glb"
-        bpy.ops.export_scene.gltf(filepath=tmp_path, export_format="GLB", export_apply=False)
+        bpy.ops.export_scene.gltf(
+            filepath=tmp_path,
+            export_format="GLB",
+            export_apply=False,
+            export_draco_mesh_compression_enable=True,
+            export_draco_mesh_compression_level=6,
+            export_draco_position_quantization=16,
+            export_draco_normal_quantization=10,
+            export_draco_texcoord_quantization=12,
+            export_draco_color_quantization=10,
+        )
         os.replace(tmp_path, glb_path)
         print(f"FIXED {os.path.basename(glb_path):34s} lifted_verts={total_lifted:5d} size={os.path.getsize(glb_path)}")
     else:

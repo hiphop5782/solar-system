@@ -343,9 +343,12 @@ def build():
     ter_obj = bpy.data.objects.get(f"{trad_key}_Terrain")
     sculpt_hahoe_terrain(ter_obj)
     def _hahoe_biome(cx, cy, avg_z, z_span):
-        if avg_z < WATER_Z + 0.05:
-            return (0.04, 0.16, 0.28, 1.0)
         n = 0.015 * math.sin(cx * 0.05 + cy * 0.07)
+        if avg_z < WATER_Z - 0.85:
+            return (0.04, 0.16, 0.28, 1.0)
+        if avg_z < WATER_Z + 0.65:
+            t_sh = max(0.0, min(1.0, (avg_z - (WATER_Z - 0.85)) / 1.50))
+            return (0.06 + t_sh * 0.58 + n, 0.22 + t_sh * 0.38 + n, 0.28 + t_sh * 0.18 + n, 1.0)
         # Golden-white sandy river beaches along peninsula shores
         if avg_z < WATER_Z + 3.0 and (-380.0 <= cx <= 380.0 and -280.0 <= cy <= 360.0):
             return (0.74 + n, 0.66 + n, 0.50 + n, 1.0)

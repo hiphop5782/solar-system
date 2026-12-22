@@ -8,9 +8,12 @@ import bmesh
 
 SCRATCH = r"C:\Users\PC\.gemini\antigravity\brain\a5a376d1-2ff8-409f-91a1-22400ccad6d5\scratch"
 TOOLS_SEOUL = os.path.abspath(os.path.dirname(__file__))
-for d in (TOOLS_SEOUL, SCRATCH):
+for d in (SCRATCH, TOOLS_SEOUL):
     if d not in sys.path:
         sys.path.insert(0, d)
+if TOOLS_SEOUL in sys.path:
+    sys.path.remove(TOOLS_SEOUL)
+sys.path.insert(0, TOOLS_SEOUL)
 
 from seoul_arch_lib import (
     create_building_palette,
@@ -22,6 +25,9 @@ from seoul_arch_lib import (
     add_railway_track,
     clip_polyline_to_rect,
     resample_polyline_2d,
+    drape_osm_highways,
+    compute_shoreline_terrain_color,
+    add_natural_city_tree,
     _bm_box,
     _pt_in_poly,
 )
@@ -360,14 +366,11 @@ def build_kr_city(key, glb_name, x_min=-1060.0, x_max=1060.0, y_min=-1060.0, y_m
             avg_z = (v00.co.z + v10.co.z + v11.co.z + v01.co.z) * 0.25
             max_z = max(v00.co.z, v10.co.z, v11.co.z, v01.co.z)
             n = 0.015 * math.sin(i * 1.7 + j * 2.3)
-            if has_water_mesh and max_z < water_z + 0.02:
-                vc = (0.04, 0.16, 0.28, 1.0)
-            elif is_coastal and avg_z < 2.6:
-                vc = (0.78 + n, 0.70 + n, 0.54 + n, 1.0)
-            elif key == "kr_daegu_83tower" and avg_z > 25.0:
-                vc = (0.14 + n, 0.36 + n, 0.15 + n, 1.0)
-            else:
-                vc = (0.21 + n, 0.23 + n, 0.25 + n, 1.0)
+            cx_f = 0.25 * (v00.co.x + v10.co.x + v11.co.x + v01.co.x)
+            cy_f = 0.25 * (v00.co.y + v10.co.y + v11.co.y + v01.co.y)
+            w_f = sample_wf(cx_f, cy_f) if has_water_mesh else 0.0
+            is_park = (key == "kr_daegu_83tower" and avg_z > 25.0)
+            vc = compute_shoreline_terrain_color(w_f, avg_z, max_z, water_z, is_coastal, is_park, n)
             for loop in f.loops:
                 loop[col_layer] = vc
     ter_mesh = bpy.data.meshes.new(key + "_TerrainMesh")
@@ -412,10 +415,12 @@ def build_kr_city(key, glb_name, x_min=-1060.0, x_max=1060.0, y_min=-1060.0, y_m
     bm_hero, bm_gate = bmesh.new(), bmesh.new()
     gate_mats = make_gate_materials()
 
+    exp_tree_seed = 0
+
     def add_tree(tx, ty, sc=1.0):
-        tz = safe_z(tx, ty)
-        bm_add_cyl(bm_trunks, tx, ty, tz, 0.36 * sc, 0.24 * sc, 3.4 * sc, segs=7, mat_idx=0)
-        bm_add_sphere(bm_leaves, tx, ty, tz + 4.8 * sc, 2.5 * sc, 2.5 * sc, 2.0 * sc, 8, 6, mat_idx=0)
+        nonlocal exp_tree_seed
+        exp_tree_seed += 1
+        add_natural_city_tree(bm_trunks, bm_leaves, bm_add_cyl, bm_add_sphere, tx, ty, safe_z(tx, ty), sc=sc, seed=exp_tree_seed)
 
     b_count, park_count, bldg_centroids = 0, 0, {}
     for el in osm.get("elements", []):
@@ -424,32 +429,28 @@ def build_kr_city(key, glb_name, x_min=-1060.0, x_max=1060.0, y_min=-1060.0, y_m
         if len(geom) < 2:
             continue
         pts_xy = [latlon_to_xy(g["lat"], g["lon"]) for g in geom]
-        if not any(in_chunk(x, y) for x, y in pts_xy):
-            continue
         rw_tag = tags.get("railway")
         if tags.get("tunnel") == "yes" or (str(tags.get("layer", "0")).startswith("-") and rw_tag != "rail"):
             continue
-        clipped = [(max(x_min, min(x_max, x)), max(y_min, min(y_max, y))) for x, y in pts_xy]
 
-        hw_tag = tags.get("highway") or rw_tag
-        if hw_tag:
-            is_bridge = tags.get("bridge") == "yes"
-            if rw_tag in ("rail", "light_rail"):
-                for sp in clip_polyline_to_rect(pts_xy, x_min, x_max, y_min, y_max):
-                    pts_xyz = [(x, y, safe_z(x, y) + (10.0 if is_bridge else 0.14)) for x, y in resample_polyline_2d(sp, 12.0)]
-                    add_railway_track(bm_rails, pts_xyz, include_ballast=not is_bridge, add_catenary=not tags.get("service"))
-                continue
-            if rw_tag:
-                continue
-            if is_bridge:
-                pts_xyz = [(x, y, max(safe_z(x, y) + 1.5, water_z + 11.5)) for x, y in clipped]
-                add_ribbon(bm_bridges, pts_xyz, 6.0)
-            elif hw_tag in ("footway", "path", "steps", "pedestrian", "track", "cycleway"):
-                add_ribbon(bm_trails, [(x, y, safe_z(x, y) + 0.36) for x, y in clipped], 1.35)
-            else:
-                hw = 7.2 if hw_tag in ("primary", "trunk", "motorway") else (4.8 if hw_tag == "secondary" else (3.4 if hw_tag in ("tertiary", "unclassified", "residential") else 2.4))
-                add_ribbon(bm_roads, [(x, y, safe_z(x, y) + 0.44) for x, y in clipped], hw)
+        if tags.get("highway") and not rw_tag:
+            drape_osm_highways(
+                tags, pts_xy, x_min, x_max, y_min, y_max,
+                safe_z, sample_elev, water_z, add_ribbon,
+                bm_roads, bm_trails, bm_bridges, bridge_min_clearance=11.5,
+            )
             continue
+
+        if rw_tag in ("rail", "light_rail"):
+            is_bridge = tags.get("bridge") == "yes"
+            for sp in clip_polyline_to_rect(pts_xy, x_min, x_max, y_min, y_max):
+                pts_xyz = [(x, y, safe_z(x, y) + (10.0 if is_bridge else 0.14)) for x, y in resample_polyline_2d(sp, 12.0)]
+                add_railway_track(bm_rails, pts_xyz, include_ballast=not is_bridge, add_catenary=not tags.get("service"))
+            continue
+
+        if not any(in_chunk(x, y) for x, y in pts_xy):
+            continue
+        clipped = [(max(x_min, min(x_max, x)), max(y_min, min(y_max, y))) for x, y in pts_xy]
 
         if tags.get("amenity") == "parking" and len(clipped) >= 3:
             poly = clipped[:-1]

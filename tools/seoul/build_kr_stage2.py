@@ -13,6 +13,9 @@ TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
 for p in (SCRATCH, TOOLS_DIR):
     if p not in sys.path:
         sys.path.insert(0, p)
+if TOOLS_DIR in sys.path:
+    sys.path.remove(TOOLS_DIR)
+sys.path.insert(0, TOOLS_DIR)
 
 from seoul_arch_lib import (
     create_building_palette,
@@ -24,6 +27,9 @@ from seoul_arch_lib import (
     add_railway_track,
     clip_polyline_to_rect,
     resample_polyline_2d,
+    drape_osm_highways,
+    compute_shoreline_terrain_color,
+    add_natural_city_tree,
     _bm_box,
     _pt_in_poly,
 )
@@ -123,7 +129,7 @@ def _pt_in_poly_vec(gx, gy, poly):
     return inside
 
 
-def build_stage2_water_mesh(key, x_min, x_max, y_min, y_max, water_z, is_coastal, coast_lines, outer_polys, inner_polys, river_segs, samp_raw_fn, base_elev, mat_sea):
+def build_stage2_water_mesh(key, x_min, x_max, y_min, y_max, water_z, is_coastal, coast_lines, outer_polys, inner_polys, river_segs, samp_raw_fn, base_elev, mat_sea, reclaimed_polys=None, land_pts=None):
     """Build silky 193x193 Marching Squares water mesh supporting multi-island coastal harbors & multipolygon rivers."""
     rw = 193
     xs = np.linspace(x_min, x_max, rw, dtype=np.float32)
@@ -182,6 +188,16 @@ def build_stage2_water_mesh(key, x_min, x_max, y_min, y_max, water_z, is_coastal
                 if 0 <= nr < rw and 0 <= nc < rw and not mask_bool[nr, nc] and not wall[nr, nc] and not land_seed[nr, nc] and not highland[nr, nc]:
                     mask_bool[nr, nc] = True
                     q.append((nr, nc))
+
+        # Reclaimed waterfront piers, quays, port parks, and onshore streets sit on solid harbor fill
+        if reclaimed_polys:
+            for rp in reclaimed_polys:
+                mask_bool &= ~_pt_in_poly_vec(gx, gy, rp)
+        if land_pts:
+            r2_land = 13.5 * 13.5
+            for lx, ly in land_pts:
+                if abs(lx - x_min) < 4000.0:
+                    mask_bool &= (((gx - lx) ** 2 + (gy - ly) ** 2) > r2_land)
 
     for p in outer_polys:
         p_in = _pt_in_poly_vec(gx, gy, p)
@@ -315,10 +331,27 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
         return max(0.0, val) if is_coastal else val
 
     coast_lines, outer_polys, inner_polys, river_segs, park_polys = [], [], [], [], []
+    reclaimed_polys, land_pts = [], []
     for el in osm.get("elements", []):
         t = el.get("tags", {})
         if t.get("natural") == "coastline" and len(el.get("geometry", [])) >= 2:
             coast_lines.append([latlon_to_xy(g["lat"], g["lon"]) for g in el["geometry"]])
+        is_recl = (
+            t.get("man_made") in ("pier", "quay", "breakwater")
+            or t.get("landuse") in ("port", "industrial", "commercial", "residential", "construction", "grass", "flowerbed", "recreation_ground")
+            or t.get("leisure") in ("park", "garden", "pitch")
+        )
+        if is_coastal and is_recl and len(el.get("geometry", [])) >= 4:
+            rpts_p = [latlon_to_xy(g["lat"], g["lon"]) for g in el["geometry"]]
+            if not t.get("leisure") == "marina":
+                reclaimed_polys.append(rpts_p)
+        if is_coastal and (("building" in t) or ("highway" in t and t.get("bridge") not in ("yes", "movable", "viaduct") and t.get("tunnel") != "yes")) and el.get("geometry"):
+            hpts = [latlon_to_xy(g["lat"], g["lon"]) for g in el["geometry"]]
+            step_s = max(1, len(hpts) // 8)
+            for idx_p in range(0, len(hpts), step_s):
+                px, py = hpts[idx_p]
+                if x_min <= px <= x_max and y_min <= py <= y_max:
+                    land_pts.append((px, py))
         is_w = (t.get("natural") == "water" or t.get("waterway") == "riverbank")
         if is_w:
             if el.get("geometry"):
@@ -382,7 +415,8 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
 
     water_field = build_stage2_water_mesh(
         key, x_min, x_max, y_min, y_max, water_z, is_coastal,
-        coast_lines, outer_polys, inner_polys, river_segs, sample_raw_elev, base_elev, mat_sea
+        coast_lines, outer_polys, inner_polys, river_segs, sample_raw_elev, base_elev, mat_sea,
+        reclaimed_polys=reclaimed_polys, land_pts=land_pts,
     )
 
     def sample_wf(x, y):
@@ -427,16 +461,8 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
             cx_f = 0.25 * (v00.co.x + v10.co.x + v11.co.x + v01.co.x)
             cy_f = 0.25 * (v00.co.y + v10.co.y + v11.co.y + v01.co.y)
             n = 0.015 * math.sin(i * 1.7 + j * 2.3)
-            if max_z < water_z + 0.02:
-                vc = (0.04, 0.16, 0.28, 1.0)
-            elif is_coastal and avg_z < 2.2:
-                vc = (0.76 + n, 0.69 + n, 0.54 + n, 1.0)
-            elif any(_pt_in_poly(cx_f, cy_f, p) for p in park_polys):
-                vc = (0.14 + n, 0.42 + n, 0.17 + n, 1.0)
-            elif avg_z > 20.0:
-                vc = (0.14 + n, 0.36 + n, 0.16 + n, 1.0)
-            else:
-                vc = (0.21 + n, 0.23 + n, 0.26 + n, 1.0)
+            is_park = any(_pt_in_poly(cx_f, cy_f, p) for p in park_polys)
+            vc = compute_shoreline_terrain_color(sample_wf(cx_f, cy_f), avg_z, max_z, water_z, is_coastal, is_park, n)
             for loop in f.loops:
                 loop[col_layer] = vc
     ter_mesh = bpy.data.meshes.new(key + "_TerrainMesh")
@@ -487,13 +513,7 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
     def add_tree(x, y, sc=1.0):
         nonlocal rng_seed
         rng_seed += 1
-        tz = safe_z(x, y)
-        h = (3.8 + (rng_seed % 5) * 0.7) * sc
-        bm_add_cyl(bm_trunks, x, y, tz, 0.35 * sc, 0.22 * sc, h * 0.45, segs=6, mat_idx=0)
-        bm_add_sphere(bm_leaves, x, y, tz + h * 0.72, 2.2 * sc, 2.2 * sc, 2.6 * sc, u_segs=7, v_segs=5, mat_idx=0)
-
-    ROAD_W = {"motorway": 8.0, "trunk": 7.5, "primary": 6.5, "secondary": 5.0, "tertiary": 3.8, "residential": 2.8, "unclassified": 2.6, "service": 2.2}
-    TRAIL_T = {"footway", "pedestrian", "path", "steps", "cycleway", "track"}
+        add_natural_city_tree(bm_trunks, bm_leaves, bm_add_cyl, bm_add_sphere, x, y, safe_z(x, y), sc=sc, seed=rng_seed)
 
     for el in osm.get("elements", []):
         if el.get("type") != "way":
@@ -504,25 +524,11 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
         pts2d = [latlon_to_xy(g["lat"], g["lon"]) for g in el["geometry"]]
 
         if "highway" in t:
-            if t.get("tunnel") == "yes" or str(t.get("layer", "0")).startswith("-"):
-                continue
-            hw = t["highway"]
-            segs = clip_polyline_to_rect(pts2d, x_min, x_max, y_min, y_max)
-            is_br = t.get("bridge") == "yes" or t.get("bridge") == "movable"
-            for seg in segs:
-                if len(seg) < 2:
-                    continue
-                seg_r = resample_polyline_2d(seg, 18.0)
-                if hw in ROAD_W:
-                    if is_br:
-                        br_pts = [(x, y, max(water_z + 7.5, sample_elev(x, y) + 1.5)) for x, y in seg_r]
-                        add_ribbon(bm_bridges, br_pts, ROAD_W[hw])
-                    else:
-                        rd_pts = [(x, y, safe_z(x, y) + 0.14) for x, y in seg_r]
-                        add_ribbon(bm_roads, rd_pts, ROAD_W[hw])
-                elif hw in TRAIL_T:
-                    tr_pts = [(x, y, (max(water_z + 6.5, sample_elev(x, y) + 0.9) if is_br else safe_z(x, y) + 0.10)) for x, y in seg_r]
-                    add_ribbon(bm_trails, tr_pts, 1.45)
+            drape_osm_highways(
+                t, pts2d, x_min, x_max, y_min, y_max,
+                safe_z, sample_elev, water_z, add_ribbon,
+                bm_roads, bm_trails, bm_bridges, bridge_min_clearance=7.5,
+            )
 
         if t.get("railway") in ("rail", "light_rail", "monorail", "tram"):
             if t.get("tunnel") == "yes":
