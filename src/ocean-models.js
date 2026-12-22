@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { LITE, oceanTexture } from './ocean-textures.js?v=188';
+import { LITE, oceanTexture } from './ocean-textures.js?v=203';
 
 // 다이버 바닷속 생물 절차적 모델. 모든 모델은 -Z 방향이 앞이고 단위는 m 입니다.
 // 각 build 함수는 { group, animate(t) } 를 돌려줍니다.
@@ -13,7 +13,7 @@ const tmpMatrix = new THREE.Matrix4();
 
 // ---------- 표면 질감 (ocean-textures.js) ----------
 // fx.detail: 'ground' 바닥(모래+바위) · 'rock' 놓인 바위 · 'coral' 산호 · 'skin' 생물
-const DETAIL = { ground: 1, rock: 2, coral: 3, skin: 4 };
+const DETAIL = { ground: 1, rock: 2, coral: 3, skin: 4, leaf: 5 };
 // 비늘이 큰 물고기: [둘레, 길이] 방향으로 비늘 무늬(8칸)를 되풀이하는 수
 const SCALES = {
   napoleon: [5, 5], parrotfish: [4, 4], kobudai: [5, 5], sheephead: [5, 5], garibaldi: [5, 4], grouper: [7, 6], seabass: [7, 6], rockfish: [6, 5],
@@ -40,6 +40,15 @@ const DETAIL_VERT = `
   #endif
   #if OCEAN_DETAIL == 3
     varying float vTip;
+  #endif
+  #if OCEAN_DETAIL >= 4
+    varying vec3 vLeaf;
+  #endif
+  #if OCEAN_ANCHOR
+    attribute float aAnchor;
+  #endif
+  #if OCEAN_FACE
+    attribute vec3 aFace; uniform float uFaceLen;
   #endif`;
 const DETAIL_FRAG = `
   #if OCEAN_DETAIL == 1
@@ -47,6 +56,27 @@ const DETAIL_FRAG = `
   #endif
   #if OCEAN_DETAIL == 3
     varying float vTip;
+  #endif
+  #if OCEAN_DETAIL >= 4
+    varying vec3 vLeaf; uniform sampler2D uDetailTex; uniform float uSkinLen;
+  #endif
+  #if OCEAN_DETAIL == 1 || OCEAN_DETAIL == 3
+    uniform vec4 uShadeA[OCEAN_NEAR]; uniform vec4 uShadeB[OCEAN_NEAR];
+    // 머리 위로 지나가는 큰 동물의 그림자: 햇빛 방향으로 거슬러 올라가 몸 안쪽이면 어둡게
+    float oceanShade(vec3 p) {
+      float s = 0.0;
+      for (int i = 0; i < OCEAN_NEAR; i++) {
+        float up = uShadeA[i].y - p.y;
+        if (uShadeA[i].w <= 0.0 || up < 0.3) continue;
+        vec2 q = p.xz + vec2(0.35, 0.22) * up - uShadeA[i].xz;
+        vec2 f = uShadeB[i].xy;
+        vec2 e = abs(vec2(dot(q, f), dot(q, vec2(-f.y, f.x)))) / uShadeB[i].zw;
+        float soft = 0.12 + up * 0.03; // 높이 떠 있을수록 가장자리가 흐림
+        float d = pow(pow(e.x, 1.5) + pow(e.y, 1.5), 0.667);
+        s = max(s, uShadeA[i].w * (1.0 - smoothstep(1.0 - soft, 1.0 + soft, d)));
+      }
+      return s;
+    }
   #endif
   #if OCEAN_DETAIL >= 1 && OCEAN_DETAIL <= 3
     uniform sampler2D uDetailTex; uniform sampler2D uSandTex;
@@ -99,9 +129,24 @@ const DETAIL_COLOR = `
       #else
         diffuseColor.rgb *= (0.34 + 1.2 * oH) * (0.85 + 0.3 * oMacro);
         // 바위에 붙은 분홍 산호말·이끼
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.42, 0.2, 0.24), vec3(0.2, 0.24, 0.1), step(0.5, oMacro)) * (0.5 + oH), smoothstep(0.55, 0.8, oD.a) * 0.45);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(OCEAN_CRUST, vec3(0.2, 0.24, 0.1), step(0.5, oMacro)) * (0.5 + oH), smoothstep(0.55, 0.8, oD.a) * 0.45);
       #endif
     #endif
+  }
+  #endif
+  #if OCEAN_DETAIL == 5
+  {
+    // 잎맥과 얼룩: 잎이 흔들려도 무늬는 잎에 붙어 있게 잎 자리 좌표로
+    vec4 oL = texture2D(uDetailTex, vec2(vLeaf.x + vLeaf.z, vLeaf.y * 0.6) * 1.7);
+    diffuseColor.rgb *= (0.66 + 0.6 * oL.b) * (0.86 + 0.28 * oL.a);
+  }
+  #endif
+  #if OCEAN_DETAIL == 4
+  {
+    // 살아 있는 살결의 옅은 얼룩 (매끈한 플라스틱 느낌을 없앰)
+    vec3 oQ = vLeaf / uSkinLen;
+    float oMot = texture2D(uDetailTex, vec2(oQ.z * 1.1 + oQ.x * 0.7, oQ.y * 1.9)).a * 0.6 + texture2D(uDetailTex, vec2(oQ.z * 3.7, oQ.y * 5.0 + oQ.x * 2.0)).b * 0.4;
+    diffuseColor.rgb *= 0.82 + 0.34 * oMot;
   }
   #endif
   #if OCEAN_DETAIL == 4 && defined(USE_NORMALMAP)
@@ -112,6 +157,10 @@ const DETAIL_NORMAL = `
     normal = normalize(normal + (viewMatrix * vec4(oGrad, 0.0)).xyz);
   #endif`;
 
+// 해초를 밀치거나 바닥에 그림자를 드리우는 가까운 큰 동물 수
+export const OCEAN_NEAR = LITE ? 2 : 4;
+const NOTHING = { value: Array.from({ length: OCEAN_NEAR }, () => new THREE.Vector4(0, -999, 0, 0)) };
+
 // ---------- 공용 셰이더: 물결 빛(caustics) + 해초 흔들림 + 물고기 몸 흔들기 ----------
 export function patchOceanMaterial(mat, shared, fx = {}) {
   if (mat.userData.oceanPatched) return mat;
@@ -120,9 +169,9 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
   const swim = fx.swim || 0;
   const swimY = fx.swimAxis === 'y' ? 1 : 0;
   const detail = DETAIL[fx.detail] || 0;
-  const head = `#define OCEAN_DETAIL ${detail}\n#define OCEAN_LITE ${LITE ? 1 : 0}\n`;
+  const head = `#define OCEAN_DETAIL ${detail}\n#define OCEAN_LITE ${LITE ? 1 : 0}\n#define OCEAN_NEAR ${OCEAN_NEAR}\n#define OCEAN_ANCHOR ${fx.anchor ? 1 : 0}\n#define OCEAN_FACE ${fx.face ? 1 : 0}\n#define OCEAN_CRUST ${fx.fresh ? 'vec3(0.24, 0.19, 0.1)' : 'vec3(0.42, 0.2, 0.24)'}\n`;
   const flags = head + `#define OCEAN_SWAY ${sway > 0 ? 1 : 0}\n#define OCEAN_SWIM ${swim > 0 ? 1 : 0}\n#define OCEAN_SWIM_Y ${swimY}\n`;
-  mat.customProgramCacheKey = () => `ocean-${sway > 0}-${swim > 0}-${swimY}-${detail}`;
+  mat.customProgramCacheKey = () => `ocean-${sway > 0}-${swim > 0}-${swimY}-${detail}-${!!fx.anchor}-${!!fx.face}-${!!fx.fresh}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = shared.uTime;
     shader.uniforms.uCaustic = shared.uCaustic;
@@ -130,13 +179,19 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
     shader.uniforms.uSwayH = { value: fx.swayH || 1 };
     shader.uniforms.uSwim = { value: swim };
     shader.uniforms.uSwimLen = { value: fx.swimLen || 1 };
-    shader.uniforms.uSwimFreq = { value: fx.swimFreq || 8 };
+    shader.uniforms.uSwimFreq = { value: (fx.swimFreq || 8) * 0.78 }; // 바다는 여유롭게
     // 헤엄 박자·세기·몸 휨: ocean.js 가 빠르기에 맞춰 바꿈. 없으면(사건 속 생물) 시계대로 일정하게
     shader.uniforms.uBeat = fx.motion?.beat || shared.uTime;
     shader.uniforms.uEffort = fx.motion?.effort || { value: 1 };
     shader.uniforms.uBend = fx.motion?.bend || { value: 0 };
     shader.uniforms.uPhase = { value: fx.phase || 0 };
     shader.uniforms.uCausticK = { value: fx.caustic ?? 1 };
+    shader.uniforms.uPush = shared.uPush || NOTHING;
+    shader.uniforms.uShadeA = shared.uShadeA || NOTHING;
+    shader.uniforms.uShadeB = shared.uShadeB || NOTHING;
+    shader.uniforms.uFaceLen = { value: fx.face || 1 };
+    shader.uniforms.uSkinLen = { value: fx.face || fx.swimLen || 1 };
+    if (detail >= 4) shader.uniforms.uDetailTex = { value: oceanTexture('rock') };
     if (detail >= 1 && detail <= 3) {
       shader.uniforms.uDetailTex = { value: oceanTexture(detail === 3 ? 'polyp' : 'rock') };
       if (detail === 1) {
@@ -149,7 +204,7 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
         '#include <common>',
         `#include <common>
         uniform float uTime; uniform float uSway; uniform float uSwayH; uniform float uSwim; uniform float uSwimLen; uniform float uSwimFreq;
-        uniform float uBeat; uniform float uEffort; uniform float uBend; uniform float uPhase;
+        uniform float uBeat; uniform float uEffort; uniform float uBend; uniform float uPhase; uniform vec4 uPush[OCEAN_NEAR];
         varying vec3 vOceanW; varying float vOceanUp;
         ${DETAIL_VERT}`
       )
@@ -171,14 +226,57 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
           #endif
           oBase = modelMatrix * oBase;
           float oPh = oBase.x * 0.37 + oBase.z * 0.29 + oId * 2.39;
+          #if OCEAN_DETAIL >= 4
+            vLeaf = position;
+          #endif
+          mat3 oM = mat3(modelMatrix);
+          #ifdef USE_INSTANCING
+            oM = oM * mat3(instanceMatrix);
+          #endif
+          #if OCEAN_ANCHOR
+            // 키만 길게 늘리고 잎 모양은 안 늘어나게: 잎이 붙은 높이(aAnchor)를 기준으로 되돌림
+            transformed.y = aAnchor + (position.y - aAnchor) * length(oM[0]) / length(oM[1]);
+          #endif
           #if OCEAN_SWAY
             float oH = max(position.y, 0.0) / uSwayH;
+            float oUp = min(oH, 1.0);
             oH *= oH;
             // 너울이 지나가면 다 같이 쓸렸다가 돌아오고, 저마다 잔떨림을 얹음
-            float oSurge = sin(uTime * 0.72 + oBase.x * 0.07 + oBase.z * 0.05);
+            float oSurge = sin(uTime * 0.72 + oBase.x * 0.07 + oBase.z * 0.05 - oUp * 0.9);
             float oGust = 0.65 + 0.35 * sin(uTime * 0.19 + oBase.x * 0.03);
-            transformed.x += uSway * oH * oGust * (oSurge * 0.95 + sin(uTime * 1.7 + oPh) * 0.3);
-            transformed.z += uSway * oH * oGust * (cos(uTime * 0.55 + oBase.x * 0.05) * 0.45 + cos(uTime * 1.35 + oPh * 1.7) * 0.28);
+            vec3 oSwayW = vec3(oSurge * 0.95 + sin(uTime * 1.7 + oPh - oUp * 2.0) * 0.22, 0.0, cos(uTime * 0.55 + oBase.x * 0.05) * 0.45 + cos(uTime * 1.35 + oPh * 1.7) * 0.2) * uSway * oH * oGust;
+            // 가까이 지나가는 동물·다이버에 밀려 비켜남
+            vec3 oAt = oBase.xyz + oM * transformed;
+            for (int i = 0; i < OCEAN_NEAR; i++) {
+              vec3 oTo = oAt - uPush[i].xyz;
+              float oNear = uPush[i].w > 0.0 ? 1.0 - smoothstep(uPush[i].w * 0.3, uPush[i].w, length(oTo)) : 0.0;
+              oSwayW.xz += oTo.xz / max(length(oTo.xz), 0.15) * oNear * uPush[i].w * 0.38 * smoothstep(0.0, 0.5, oUp);
+            }
+            // 물결 방향은 세상 기준: 포기마다 돌려 심어도 다 같은 쪽으로 쓸림
+            transformed += vec3(dot(oM[0], oSwayW) / dot(oM[0], oM[0]), dot(oM[1], oSwayW) / dot(oM[1], oM[1]), dot(oM[2], oSwayW) / dot(oM[2], oM[2]));
+          #endif
+          #if OCEAN_FACE
+          {
+            float oFp = oId * 2.1 + uPhase;
+            float oBreath = sin(uTime * 1.5 + oFp);
+            if (aFace.z < -0.5) {
+              // 눈동자: 한곳을 보다가 다른 데로 스르륵
+              float oSlot = uTime * 0.35 + oFp;
+              float oA = fract(sin(floor(oSlot) * 12.9 + oFp) * 437.5) - 0.5;
+              float oB = fract(sin((floor(oSlot) + 1.0) * 12.9 + oFp) * 437.5) - 0.5;
+              transformed.z += mix(oA, oB, smoothstep(0.8, 1.0, fract(oSlot))) * aFace.x * 0.4;
+            } else {
+              // 숨쉬기: 입이 살짝 열리면 아가미가 뒤따라 벌어짐
+              transformed.y -= aFace.x * uFaceLen * 0.017 * smoothstep(-0.2, 1.0, oBreath);
+              transformed.x += sign(position.x) * aFace.y * uFaceLen * 0.007 * smoothstep(-0.2, 1.0, sin(uTime * 1.5 + oFp - 1.3));
+              // 가슴지느러미: 느릴 때 부채질하며 균형을 잡고, 빨리 갈 땐 몸에 붙임
+              float oFin = max(aFace.z, 0.0);
+              float oRow = sin(uTime * 2.6 + oFp + sign(position.x) * 0.5 - oFin * 1.4) * (1.25 - 0.6 * min(uEffort, 1.4));
+              transformed.z += oFin * uFaceLen * (0.035 * oRow + 0.03 * max(uEffort - 0.8, 0.0));
+              transformed.y += oFin * oFin * uFaceLen * 0.022 * cos(uTime * 2.6 + oFp - oFin * 1.4);
+              transformed.x -= sign(position.x) * oFin * uFaceLen * 0.02 * (0.5 + 0.5 * oRow);
+            }
+          }
           #endif
           #if OCEAN_SWIM
             // 물결이 머리에서 꼬리로 흘러가며 커짐. 머리도 반대로 살짝 흔들림
@@ -236,6 +334,21 @@ ${DETAIL_NORMAL}`)
         `#include <emissivemap_fragment>
         float oC = oceanCaustic(vOceanW.xz * 1.15) * uCaustic * uCausticK
           * smoothstep(-0.35, 0.75, vOceanUp) * exp(vOceanW.y / 16.0);
+        #if OCEAN_DETAIL == 1 || OCEAN_DETAIL == 3
+        {
+          float oS = oceanShade(vOceanW);
+          oC *= 1.0 - oS;
+          diffuseColor.rgb *= 1.0 - oS * 0.62;
+        }
+        #endif
+        #if OCEAN_DETAIL == 5
+        {
+          // 얇은 잎: 해를 등진 잎은 햇빛이 스며 나와 노르스름하게 빛남
+          vec3 oView = normalize(vOceanW - cameraPosition);
+          float oBack = smoothstep(-0.25, 0.95, dot(oView, vec3(0.323, 0.924, 0.203)));
+          totalEmissiveRadiance += diffuseColor.rgb * (diffuseColor.rgb * 1.6 + vec3(0.42, 0.4, 0.12)) * (0.22 + 1.5 * oBack) * uCaustic * exp(vOceanW.y / 22.0);
+        }
+        #endif
         totalEmissiveRadiance += (diffuseColor.rgb * 0.9 + vec3(0.22, 0.28, 0.28)) * oC;
         #if OCEAN_DETAIL == 4
         {
@@ -411,7 +524,13 @@ const RIGGED = [
   'otter', 'urchin', 'humpback', 'moray', 'gardeneel', 'cuttlefish', 'squid', 'nudibranch', 'crab', 'lobster', 'seacucumber',
   'abalone', 'seasquirt', 'marineiguana', 'penguin'
 ];
-const RIGGED_SET = new Set(RIGGED);
+// 남극·강 동물 (tools/ocean-creatures/build_world2.py). 그 장소에 들어갈 때만 받음
+const WORLD2_RIGGED = ['gentoo', 'weddellseal', 'orca', 'riverotter', 'softshell', 'hippo', 'crocodile', 'boto', 'manatee', 'electriceel', 'motoro'];
+const WORLD2 = new Set([
+  'icefish', 'carp', 'mandarinfish', 'catfish', 'palechub', 'tilapia', 'nileperch', 'elephantfish', 'piranha', 'arapaima', 'cardinaltetra', ...WORLD2_RIGGED
+]);
+const MODEL_OF = { nilesoftshell: 'softshell' }; // 같은 모델을 쓰는 친구
+const RIGGED_SET = new Set([...RIGGED, ...WORLD2_RIGGED]);
 // 미리 받아 두고, 받아졌으면 그 모델을, 아직이면 절차적 모델을 씁니다.
 const GLB_CREATURES = [
   'bluetang', 'emperorangel', 'butterfly', 'reefshark', 'whaleshark', 'stripedbeak',
@@ -421,51 +540,112 @@ const GLB_CREATURES = [
   // 물고기가 아닌 생물 (tools/ocean-creatures/build_creatures.py): 움직이는 부위가 이름 붙은 노드로 나뉘어 있음
   ...RIGGED
 ];
-const GLB_VERSION = 5;
+const GLB_VERSION = 6;
 const glbParts = {};
 const glbNodes = {};
 let glbPromise = null;
 let glbDone = false;
 
+const glbJobs = {};
+let glbLoader = null;
+function loadGlb(id) {
+  if (glbJobs[id]) return glbJobs[id];
+  if (!glbLoader) {
+    glbLoader = new GLTFLoader();
+    const draco = new DRACOLoader(); // 물고기 GLB 는 Draco 로 압축돼 있음
+    draco.setDecoderPath('https://unpkg.com/three@0.170.0/examples/jsm/libs/draco/gltf/');
+    glbLoader.setDRACOLoader(draco);
+  }
+  glbJobs[id] = glbLoader
+    .loadAsync(new URL(`./assets/models/ocean/${id}.glb?v=${GLB_VERSION}`, import.meta.url).href)
+    .then((gltf) => {
+      gltf.scene.updateMatrixWorld(true);
+      const parts = [];
+      const nodes = {};
+      const local = new THREE.Matrix4();
+      gltf.scene.traverse((o) => {
+        if (!o.isMesh) return;
+        parts.push({ geometry: o.geometry.clone().applyMatrix4(o.matrixWorld), material: o.material });
+        if (!RIGGED_SET.has(id)) return;
+        // 맨 위 노드(Blender 오브젝트) 기준으로 묶음: 노드 원점이 관절
+        let top = o;
+        while (top.parent && top.parent !== gltf.scene) top = top.parent;
+        const n = nodes[top.name] || (nodes[top.name] = { position: top.getWorldPosition(new THREE.Vector3()), parts: [] });
+        local.copy(top.matrixWorld).invert().multiply(o.matrixWorld);
+        n.parts.push({ geometry: o.geometry.clone().applyMatrix4(local), material: o.material });
+      });
+      if (!RIGGED_SET.has(id)) markFace(id, parts);
+      glbParts[id] = parts;
+      if (RIGGED_SET.has(id)) glbNodes[id] = nodes;
+    })
+    .catch((err) => {
+      delete glbJobs[id];
+      console.warn('[ocean] GLB 생물 모델을 못 불러왔어요:', id, err);
+    });
+  return glbJobs[id];
+}
 export function loadCreatureModels() {
-  if (glbPromise) return glbPromise;
-  const loader = new GLTFLoader();
-  const draco = new DRACOLoader(); // 물고기 GLB 는 Draco 로 압축돼 있음
-  draco.setDecoderPath('https://unpkg.com/three@0.170.0/examples/jsm/libs/draco/gltf/');
-  loader.setDRACOLoader(draco);
-  glbPromise = Promise.all(
-    GLB_CREATURES.map((id) =>
-      loader
-        .loadAsync(new URL(`./assets/models/ocean/${id}.glb?v=${GLB_VERSION}`, import.meta.url).href)
-        .then((gltf) => {
-          gltf.scene.updateMatrixWorld(true);
-          const parts = [];
-          const nodes = {};
-          const local = new THREE.Matrix4();
-          gltf.scene.traverse((o) => {
-            if (!o.isMesh) return;
-            parts.push({ geometry: o.geometry.clone().applyMatrix4(o.matrixWorld), material: o.material });
-            if (!RIGGED_SET.has(id)) return;
-            // 맨 위 노드(Blender 오브젝트) 기준으로 묶음: 노드 원점이 관절
-            let top = o;
-            while (top.parent && top.parent !== gltf.scene) top = top.parent;
-            const n = nodes[top.name] || (nodes[top.name] = { position: top.getWorldPosition(new THREE.Vector3()), parts: [] });
-            local.copy(top.matrixWorld).invert().multiply(o.matrixWorld);
-            n.parts.push({ geometry: o.geometry.clone().applyMatrix4(local), material: o.material });
-          });
-          glbParts[id] = parts;
-          if (RIGGED_SET.has(id)) glbNodes[id] = nodes;
-        })
-        .catch((err) => console.warn('[ocean] GLB 생물 모델을 못 불러왔어요:', id, err))
-    )
-  ).then(() => {
-    glbDone = true;
-  });
+  if (!glbPromise)
+    glbPromise = Promise.all(GLB_CREATURES.map(loadGlb)).then(() => {
+      glbDone = true;
+    });
   return glbPromise;
 }
 export const creatureModelsReady = () => glbDone;
 
+// 이 장소에 새로 받아야 할 모델이 있으면 받음 → 다 받았는지 알려 주는 Promise, 없으면 null
+export function loadSiteModels(ids) {
+  const need = [...new Set(ids.map((id) => MODEL_OF[id] || id))].filter((id) => WORLD2.has(id) && !glbParts[id]);
+  return need.length ? Promise.all(need.map(loadGlb)) : null;
+}
+
 // 생물마다 따로 지울 수 있게 복제본을 줌 (disposeObject 가 지오메트리·재질·질감을 지움)
+// 물고기 얼굴: 부위 이름과 눈 자리로 아래턱·아가미·가슴지느러미·눈동자 꼭짓점을 찾아 aFace 에 적어 둠.
+// skin → x 아래턱, y 아가미 / fin → z 가슴지느러미(뿌리 0 ~ 끝 1) / pupil → z = -1, x = 눈 반지름
+const STIFF_FINS = new Set(['reefshark', 'whaleshark', 'leopardshark', 'hammerhead']); // 상어 가슴지느러미는 비행기 날개처럼 뻗어 있음
+function markFace(id, parts) {
+  const find = (k) => parts.find((p) => p.material.name.endsWith(k));
+  const [skin, fin, iris] = ['_skin', '_fin', '_iris'].map(find);
+  if (!skin || !iris) return;
+  for (const p of parts) p.geometry.computeBoundingBox();
+  const sb = skin.geometry.boundingBox;
+  const eb = iris.geometry.boundingBox;
+  const eyeZ = (eb.min.z + eb.max.z) / 2;
+  const nose = sb.min.z;
+  const len = Math.max(sb.max.z, fin ? fin.geometry.boundingBox.max.z : 0) - nose;
+  const sp = skin.geometry.attributes.position;
+  let ny = 0;
+  let nn = 0;
+  for (let i = 0; i < sp.count; i++) {
+    if (sp.getZ(i) > nose + len * 0.015) continue;
+    ny += sp.getY(i);
+    nn++;
+  }
+  ny /= nn || 1;
+  const smooth = THREE.MathUtils.smoothstep;
+  for (const p of parts) {
+    const pos = p.geometry.attributes.position;
+    const f = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      if (p === skin) {
+        f[i * 3] = (1 - smooth(z, nose, Math.max(eyeZ, nose + len * 0.05))) * (1 - smooth(y, ny - len * 0.025, ny + len * 0.004));
+        f[i * 3 + 1] = Math.exp(-(((z - eyeZ - len * 0.095) / (len * 0.035)) ** 2)) * Math.min(1, Math.abs(x) / (sb.max.x * 0.7));
+      } else if (p === fin && !STIFF_FINS.has(id) && z < nose + len * 0.62) {
+        const root = sb.max.x * 0.62;
+        f[i * 3 + 2] = THREE.MathUtils.clamp((Math.abs(x) - root) / Math.max(1e-4, fin.geometry.boundingBox.max.x - root), 0, 1);
+      } else if (p.material.name.endsWith('_pupil')) {
+        f[i * 3] = (eb.max.z - eb.min.z) / 2;
+        f[i * 3 + 2] = -1;
+      }
+    }
+    p.geometry.setAttribute('aFace', new THREE.BufferAttribute(f, 3));
+    p.geometry.userData.faceLen = len;
+  }
+}
+
 function glbCopy(id) {
   const parts = glbParts[id];
   if (!parts) return null;
@@ -514,15 +694,26 @@ function meshMaterials(obj, skip = /iris|pupil/) {
 }
 
 // 가오리 날갯짓: 메시 꼭짓점을 원래 자리에서 fn(x, z, t) 만큼 위아래로
-function wingFlap(obj, fn) {
+// tail: 이 z 뒤의 가는 꼬리는 막대처럼 뻗지 않고 도는 쪽으로 끌리며 아주 천천히 일렁임 (model.motion.bend 또는 model.trail)
+function wingFlap(obj, fn, tail = Infinity) {
   const list = [];
   obj.traverse((o) => {
     if (o.isMesh) list.push([o.geometry, o.geometry.attributes.position, o.geometry.attributes.position.array.slice()]);
   });
-  return (t) => {
+  return function flap(t) {
+    const bend = this?.motion?.bend.value ?? this?.trail ?? 0;
     for (const [geo, pos, rest] of list) {
       const a = pos.array;
-      for (let i = 0; i < pos.count; i++) a[i * 3 + 1] = rest[i * 3 + 1] + fn(rest[i * 3], rest[i * 3 + 2], t);
+      for (let i = 0; i < pos.count; i++) {
+        const x = rest[i * 3];
+        const z = rest[i * 3 + 2];
+        a[i * 3 + 1] = rest[i * 3 + 1] + fn(x, z, t);
+        if (z > tail && Math.abs(x) < 0.07) {
+          const s = z - tail;
+          a[i * 3] = x - 0.14 * bend * s * s + Math.sin(t * 0.55 - s * 0.9) * 0.035 * s;
+          a[i * 3 + 1] += Math.sin(t * 0.7 - s * 0.8) * 0.04 * s - 0.012 * s * s;
+        }
+      }
       pos.needsUpdate = true;
       geo.computeVertexNormals();
     }
@@ -856,9 +1047,9 @@ function buildTurtle() {
       group,
       animate(t) {
         for (const [front, back, s] of flips) {
-          front.rotation.z = s * Math.sin(t * 1.5) * 0.6;
-          front.rotation.y = s * Math.cos(t * 1.5) * 0.22;
-          back.rotation.y = s * Math.sin(t * 1.5 + 1) * 0.2;
+          front.rotation.z = s * Math.sin(t * 1.05) * 0.55;
+          front.rotation.y = s * Math.cos(t * 1.05) * 0.22;
+          back.rotation.y = s * Math.sin(t * 1.05 + 1) * 0.2;
         }
       }
     };
@@ -886,9 +1077,9 @@ function buildTurtle() {
     group,
     animate(t) {
       for (const [front, back, s] of flippers) {
-        front.rotation.z = s * Math.sin(t * 1.5) * 0.6;
-        front.rotation.y = s * Math.cos(t * 1.5) * 0.22;
-        back.rotation.y = s * Math.sin(t * 1.5 + 1) * 0.2;
+        front.rotation.z = s * Math.sin(t * 1.05) * 0.55;
+        front.rotation.y = s * Math.cos(t * 1.05) * 0.22;
+        back.rotation.y = s * Math.sin(t * 1.05 + 1) * 0.2;
       }
     }
   };
@@ -896,7 +1087,7 @@ function buildTurtle() {
 
 function buildManta() {
   const rig = glbRig('manta');
-  if (rig) return { group: rig.group, animate: wingFlap(rig.group, (x, z, t) => Math.sin(t * 1.3 - z * 0.9) * 0.26 * x * x) };
+  if (rig) return { group: rig.group, animate: wingFlap(rig.group, (x, z, t) => Math.sin(t * 0.85 - z * 0.9) * 0.2 * x * x, 1.15) };
   const group = new THREE.Group();
   const flat = new THREE.PlaneGeometry(4.8, 2.6, 36, 18).rotateX(-Math.PI / 2);
   const shape = flat.attributes.position;
@@ -1029,16 +1220,20 @@ function buildOctopus() {
     const { group, parts: p } = rig;
     const mats = meshMaterials(group);
     const arms = Array.from({ length: 8 }, (_, i) => [p['arm' + i], (i / 8) * Math.PI * 2 + 0.2]);
-    const sand = new THREE.Color('#b8ab90');
+    const sand = new THREE.Color(0.55, 1.5, 1.9); // 붉은 몸빛에 곱하면 회갈색 바위 색
     const white = new THREE.Color('#ffffff');
     return {
       group,
+      shy: 0,
       animate(t) {
-        // 바위 색으로 몸 색을 바꿨다가 돌아옴
-        const k = THREE.MathUtils.smoothstep(Math.sin(t * 0.35), 0.2, 0.9) * 0.8;
+        // 바위 색으로 몸 색을 바꿨다가 돌아옴. 겁나면 감쪽같이 변하며 바위에 납작 붙음
+        const shy = this.shy;
+        const k = Math.max(THREE.MathUtils.smoothstep(Math.sin(t * 0.25), 0.4, 0.95) * 0.5, shy);
         for (const m of mats) m.color.lerpColors(white, sand, k);
-        p.body.scale.setScalar(1 + Math.sin(t * 1.4) * 0.04);
+        const puff = 1 + Math.sin(t * 1.4) * 0.04 * (1 - shy * 0.7);
+        p.body.scale.set(puff * (1 + shy * 0.18), puff * (1 - shy * 0.42), puff * (1 + shy * 0.18));
         for (const [arm, a] of arms) {
+          arm.scale.setScalar(1 - shy * 0.25);
           arm.rotation.y = Math.sin(t * 0.8 + a * 2) * 0.1;
           arm.rotation.x = Math.sin(t * 1.1 + a * 3) * 0.04;
         }
@@ -1255,23 +1450,40 @@ function buildSeahorse() {
   const body = rig ? rig.parts.body : mesh(parts, { roughness: 0.5 });
   const fin = rig ? rig.parts.fin : mesh([paint(finGeo([[0, 0], [0.05, 0.03], [0.04, 0.08], [0, 0.07]], 0.006), '#fde68a', { rot: [0, Math.PI / 2, 0], pos: [0, 0.26, 0.07] })]);
   if (rig) parts.forEach((g) => g.dispose());
-  // 잡고 있는 해초
-  const grass = [];
-  for (let i = 0; i < 6; i++) {
-    const h = 0.6 + i * 0.12;
-    grass.push(paint(new THREE.BoxGeometry(0.025, h, 0.006, 1, 6, 1), '#4d7c0f', { pos: [Math.sin(i * 2) * 0.12, h / 2 - 0.05, 0.05 + Math.cos(i * 2) * 0.1], rot: [0, i, 0] }));
+  // 꼬리로 감고 있는 해초 줄기: 줄기가 흔들리면 해마도 함께 흔들림
+  const grass = [paint(tube([[0, -1.05, 0.05], [0.01, -0.4, 0.05], [0, 0.0, 0.046], [-0.012, 0.35, 0.03], [0.02, 0.75, 0.05], [0.06, 1.05, 0.09]], 0.011, 26, 6), '#5d8a2a')];
+  for (let i = 0; i < 9; i++) {
+    const y = -0.5 + i * 0.17 + (i > 2 ? 0.12 : 0);
+    const L = 0.2 + (i % 3) * 0.06;
+    const leaf = new THREE.PlaneGeometry(0.03, L, 2, 5);
+    const q = leaf.attributes.position;
+    for (let k = 0; k < q.count; k++) {
+      const u = q.getY(k) / L + 0.5;
+      q.setXYZ(k, q.getX(k) * Math.sin(Math.PI * Math.min(1, u * 0.9 + 0.12)), u * L, u * u * 0.09);
+    }
+    leaf.computeVertexNormals();
+    grass.push(paint(leaf, i % 2 ? '#7fae3c' : '#6a9a30', { pos: [0, y, 0.046], rot: [0.75, i * 2.4, 0] }));
   }
-  const weed = mesh(grass);
-  weed.userData.fx = { sway: 0.08, swayH: 0.8 };
+  const coil = [];
+  for (let k = 0; k <= 26; k++) {
+    const u = k / 26;
+    coil.push([Math.cos(u * 14) * 0.024, 0.05 - u * 0.12, 0.046 + Math.sin(u * 14) * 0.024]);
+  }
+  const weed = mesh(grass, { side: THREE.DoubleSide });
+  weed.userData.fx = { detail: 'leaf' };
+  const grip = mesh([paint(tube(coil, 0.012, 60, 7), '#d9a013')], { roughness: 0.5 });
   const horse = new THREE.Group();
   horse.add(body, fin);
   horse.scale.setScalar(1.5);
-  group.add(weed, horse);
+  const hold = new THREE.Group();
+  hold.add(weed, grip, horse);
+  group.add(hold);
   return {
     group,
     animate(t) {
-      horse.position.y = Math.sin(t * 0.8) * 0.03;
-      horse.rotation.z = Math.sin(t * 0.6) * 0.06;
+      hold.rotation.z = Math.sin(t * 0.6) * 0.09;
+      hold.rotation.x = Math.sin(t * 0.43 + 1) * 0.06;
+      horse.rotation.x = Math.sin(t * 0.8) * 0.05;
       if (rig) fin.rotation.y = Math.sin(t * 20) * 0.35;
       else fin.scale.x = 1 + Math.sin(t * 20) * 0.3;
     }
@@ -1355,8 +1567,8 @@ function buildPenguin() {
     return {
       group,
       animate(t) {
-        for (const [f, s] of flips) if (f) f.rotation.z = s * Math.sin(t * 7) * 0.7;
-        group.rotation.z = Math.sin(t * 1.3) * 0.15;
+        for (const [f, s] of flips) if (f) f.rotation.z = s * Math.sin(t * 4.2) * 0.6;
+        group.rotation.z = Math.sin(t * 0.8) * 0.1;
       }
     };
   }
@@ -1375,8 +1587,8 @@ function buildSeaLion() {
     return {
       group,
       animate(t) {
-        for (const [f, s] of flips) f.rotation.z = s * Math.sin(t * 2.4) * 0.55;
-        group.rotation.z = Math.sin(t * 0.7) * 0.6; // 빙글빙글 장난
+        for (const [f, s] of flips) f.rotation.z = s * Math.sin(t * 1.6) * 0.5;
+        group.rotation.z = Math.sin(t * 0.45) * 0.3; // 몸을 갸웃갸웃
       }
     };
   }
@@ -1403,8 +1615,8 @@ function buildSeaLion() {
   return {
     group,
     animate(t) {
-      for (const [f, s] of flippers) f.rotation.z = s * Math.sin(t * 2.4) * 0.55;
-      group.rotation.z = Math.sin(t * 0.7) * 0.6; // 빙글빙글 장난
+      for (const [f, s] of flippers) f.rotation.z = s * Math.sin(t * 1.6) * 0.5;
+      group.rotation.z = Math.sin(t * 0.45) * 0.3; // 몸을 갸웃갸웃
     }
   };
 }
@@ -1891,8 +2103,8 @@ function buildRay({ id, span, length, color, spot = null, spotK = 0.7, round = f
       group: rig.group,
       animate: wingFlap(rig.group, (x, z, t) => {
         const u = x / half;
-        return Math.sin(t * (round ? 2.2 : 1.4) - z * (round ? 6 : 1.4)) * (round ? 0.03 : 0.22 * span * 0.25) * u * u;
-      })
+        return Math.sin(t * (round ? 1.6 : 1) - z * (round ? 6 : 1.4)) * (round ? 0.03 : 0.22 * span * 0.25) * u * u;
+      }, length * 0.5)
     };
   }
   const group = new THREE.Group();
@@ -1933,15 +2145,68 @@ function buildRay({ id, span, length, color, spot = null, spotK = 0.7, round = f
   };
 }
 
+// 청소새우: 빨간 등에 하얀 줄, 긴 하얀 더듬이 (약 5cm)
+function cleanerShrimp() {
+  const parts = [
+    paint(ball(10, 7), '#e8b98a', { pos: [0, 0.012, 0], scale: [0.007, 0.008, 0.019], belly: '#fff3e2' }),
+    paint(ball(8, 6), '#d8261c', { pos: [0, 0.0165, 0.002], scale: [0.0058, 0.005, 0.02] }),
+    paint(ball(6, 5), '#ffffff', { pos: [0, 0.0198, 0.002], scale: [0.0018, 0.0026, 0.02] }),
+    paint(ball(6, 5), '#d8261c', { pos: [0, 0.009, 0.026], scale: [0.006, 0.002, 0.008] }),
+    ...eyes(0.004, 0.017, -0.018, 0.0022)
+  ];
+  for (const s of [-1, 1]) {
+    parts.push(paint(tube([[s * 0.003, 0.016, -0.018], [s * 0.022, 0.032, -0.042], [s * 0.05, 0.034, -0.05]], 0.0007, 6, 3), '#ffffff'));
+    parts.push(paint(tube([[s * 0.003, 0.014, -0.018], [s * 0.012, 0.02, -0.05], [s * 0.03, 0.012, -0.075]], 0.0007, 6, 3), '#ffffff'));
+    for (let i = 0; i < 4; i++) {
+      const z = -0.012 + i * 0.007;
+      parts.push(paint(tube([[s * 0.004, 0.009, z], [s * 0.013, 0.012, z - 0.002], [s * 0.017, 0, z]], 0.0009, 4, 3), '#ffe9d2'));
+    }
+  }
+  return mesh(parts, { roughness: 0.4 });
+}
+
 function buildMoray() {
   const rig = glbRig('moray');
   if (rig) {
     const eel = rig.parts.eel;
+    const meshes = [];
+    eel.traverse((o) => o.isMesh && meshes.push(o));
+    const mouth = meshes.find((o) => o.material.name.endsWith('_mouth'));
+    const cleaners = [];
+    if (mouth) {
+      // 아래턱 꼭짓점을 표시해 두면 셰이더(OCEAN_FACE)가 숨 쉬듯 입을 열고 닫음
+      mouth.geometry.computeBoundingBox();
+      const mb = mouth.geometry.boundingBox;
+      const my = (mb.min.y + mb.max.y) / 2;
+      for (const o of meshes) {
+        const pos = o.geometry.attributes.position;
+        const f = new Float32Array(pos.count * 3);
+        for (let i = 0; i < pos.count; i++) {
+          if (pos.getY(i) < my) f[i * 3] = THREE.MathUtils.smoothstep(mb.max.z + 0.02 - pos.getZ(i), 0, 0.1);
+        }
+        o.geometry.setAttribute('aFace', new THREE.BufferAttribute(f, 3));
+        o.geometry.userData.faceLen = 1.7;
+      }
+      // 입안과 머리 위를 돌아다니는 청소새우 두 마리
+      for (const [x, y, z, ry] of [[0.012, my - 0.004, mb.min.z + 0.012, 0.5], [-0.012, my + 0.098, mb.min.z + 0.1, 2.4]]) {
+        const s = cleanerShrimp();
+        s.position.set(x, y, z);
+        s.rotation.y = ry;
+        eel.add(s);
+        cleaners.push([s, x, z, ry]);
+      }
+    }
     return {
       group: rig.group,
       animate(t) {
-        eel.rotation.y = Math.sin(t * 0.5) * 0.25;
-        eel.rotation.x = Math.sin(t * 1.7) * 0.03;
+        eel.rotation.y = Math.sin(t * 0.35) * 0.18;
+        eel.rotation.x = Math.sin(t * 1.1) * 0.02;
+        cleaners.forEach(([s, x, z, ry], i) => {
+          s.position.x = x + Math.sin(t * 0.7 + i * 2) * 0.01;
+          s.position.z = z + Math.sin(t * 0.45 + i) * 0.014;
+          s.rotation.y = ry + Math.sin(t * 0.6 + i * 3) * 0.7;
+          s.rotation.z = Math.sin(t * 5 + i) * 0.05; // 집게발로 콕콕 쪼는 움직임
+        });
       }
     };
   }
@@ -2027,7 +2292,6 @@ function buildCuttlefish() {
       animate(t) {
         p.skirt.scale.x = 1 + Math.sin(t * 6) * 0.08;
         for (const m of skin) m.emissive.setHSL(0.08, 0.6, 0.06 + 0.07 * Math.max(0, Math.sin(t * 2.5)));
-        group.position.y = Math.sin(t * 0.7) * 0.05;
       }
     };
   }
@@ -2050,7 +2314,6 @@ function buildCuttlefish() {
     animate(t) {
       skirt.scale.x = 1 + Math.sin(t * 6) * 0.08;
       body.material.emissive.setHSL(0.08, 0.6, 0.08 + 0.08 * Math.max(0, Math.sin(t * 2.5)));
-      group.position.y = Math.sin(t * 0.7) * 0.05;
     }
   };
 }
@@ -2264,7 +2527,319 @@ function buildSeaSquirt() {
   return { group, animate(t) { m.scale.y = 1 + Math.sin(t * 0.8) * 0.04; } };
 }
 
+// ================================================================ 남극·강 친구들
+// GLB 를 받기 전(또는 못 받았을 때) 잠깐 보이는 단순한 몸
+function stub(len, r, color, belly = '#e8e4da') {
+  const group = new THREE.Group();
+  group.add(mesh([streamlined(len, r, (k) => (k < 0.15 ? 0.4 + k * 4 : k < 0.5 ? 1 : Math.max(0.08, 1 - (k - 0.5) * 1.7)), color, belly)]));
+  return { group, animate() {} };
+}
+const lone = (id, len, r, color, fx, scale = 1) => () => {
+  const parts = glbCopy(id);
+  if (!parts) return stub(len, r, color);
+  const group = new THREE.Group();
+  const body = glbMeshGroup(parts, { swimLen: len, ...fx });
+  body.scale.setScalar(scale);
+  group.add(body);
+  return { group, animate() {} };
+};
+// 여러 마리가 함께 다니는 무리: 저마다 조금씩 오르내림
+function pod(id, spots, fx, move) {
+  const group = new THREE.Group();
+  const list = spots.map(([x, y, z, s = 1], i) => {
+    const { group: m, parts } = glbRig(id);
+    setFx(parts.body, { ...fx, phase: i * 1.7 });
+    m.position.set(x, y, z);
+    m.scale.setScalar(s);
+    group.add(m);
+    return { m, parts, y, z, i };
+  });
+  return {
+    group,
+    animate(t) {
+      for (const o of list) {
+        o.m.position.y = o.y + Math.sin(t * 0.5 + o.i * 2.1) * 0.35;
+        o.m.position.z = o.z + Math.sin(t * 0.23 + o.i * 1.3) * 0.4;
+        o.m.rotation.x = Math.cos(t * 0.5 + o.i * 2.1) * 0.1;
+        o.m.rotation.z = Math.sin(t * 0.3 + o.i) * 0.1;
+        move?.(o.parts, t + o.i * 1.1);
+      }
+    }
+  };
+}
+
+const flap = (p, a, b) => {
+  if (p.flipR) p.flipR.rotation.z = a;
+  if (p.flipL) p.flipL.rotation.z = -a;
+  if (p.flipR) p.flipR.rotation.y = b;
+  if (p.flipL) p.flipL.rotation.y = -b;
+};
+function buildGentoo() {
+  if (!glbNodes.gentoo) return stub(0.75, 0.12, '#17191c', '#f2f4f5');
+  return pod('gentoo', [[0, 0, 0], [1.1, -0.35, 0.9], [-1.2, 0.3, 1.2], [0.4, 0.55, 2.2], [-0.7, -0.6, 2.8, 0.92]], { swim: 0.012, swimLen: 0.8, swimFreq: 3, swimAxis: 'y' }, (p, t) =>
+    flap(p, Math.sin(t * 3.4) * 0.55, Math.cos(t * 3.4) * 0.2)
+  );
+}
+function buildOrca() {
+  if (!glbNodes.orca) return stub(5.6, 0.72, '#101318', '#f3f5f4');
+  return pod('orca', [[0, 0, 0], [3.8, -0.8, 2.6, 0.85], [-2.6, 0.5, 4.4, 0.5]], { swim: 0.3, swimLen: 5.6, swimFreq: 1.7, swimAxis: 'y' });
+}
+function buildWeddellSeal() {
+  const rig = glbRig('weddellseal');
+  if (!rig) return stub(2.9, 0.5, '#5a5e66', '#cfd0cc');
+  setFx(rig.parts.body, { swim: 0.17, swimLen: 2.9, swimFreq: 1.7 });
+  return {
+    group: rig.group,
+    animate(t) {
+      flap(rig.parts, -0.25 + Math.sin(t * 0.8) * 0.16, 0.2);
+      rig.group.rotation.z += Math.sin(t * 0.23) * 0.006; // 느긋하게 몸을 갸웃
+    }
+  };
+}
+function buildRiverOtter() {
+  const rig = glbRig('riverotter');
+  if (!rig) return stub(1.4, 0.1, '#4a3322', '#c9b294');
+  const { group, parts: p } = rig;
+  setFx(p.body, { swim: 0.09, swimLen: 1.5, swimFreq: 3, swimAxis: 'y' });
+  return {
+    group,
+    animate(t) {
+      for (const [k, s, ph] of [['legFR', 1, 0], ['legFL', -1, 2], ['legBR', 1, 3], ['legBL', -1, 5]]) {
+        if (!p[k]) continue;
+        p[k].rotation.y = s * Math.sin(t * 2.6 + ph) * 0.5;
+        p[k].rotation.z = -s * (0.35 + Math.cos(t * 2.6 + ph) * 0.25);
+      }
+    }
+  };
+}
+const buildSoftshell = (scale) => () => {
+  const rig = glbRig('softshell');
+  if (!rig) return stub(0.6, 0.18, '#5b5a38', '#ece2c6');
+  const { group, parts: p } = rig;
+  group.scale.setScalar(scale);
+  return {
+    group,
+    animate(t) {
+      for (const [k, s, ph] of [['flipFR', 1, 0], ['flipFL', -1, Math.PI], ['flipBR', 1, Math.PI], ['flipBL', -1, 0]]) {
+        if (!p[k]) continue;
+        p[k].rotation.y = s * Math.sin(t * 1.9 + ph) * 0.55;
+        p[k].rotation.z = -s * Math.cos(t * 1.9 + ph) * 0.25;
+      }
+    }
+  };
+};
+// 하마: 헤엄치지 않고 강바닥을 천천히 걸어 다님
+function buildHippo() {
+  const rig = glbRig('hippo');
+  if (!rig) return stub(3, 0.65, '#6a5a58', '#c08a80');
+  const { group, parts: p } = rig;
+  return {
+    group,
+    animate(t) {
+      const walk = THREE.MathUtils.smoothstep(this.motion?.effort.value ?? 1, 0.42, 0.75);
+      for (const [k, ph] of [['legFR', 0], ['legFL', Math.PI], ['legBR', Math.PI * 1.5], ['legBL', Math.PI * 0.5]]) if (p[k]) p[k].rotation.x = Math.sin(t * 1.7 + ph) * 0.32 * walk;
+      p.body.position.y = Math.abs(Math.sin(t * 1.7)) * 0.05 * walk + Math.sin(t * 0.6) * 0.01;
+      p.body.rotation.z = Math.sin(t * 1.7) * 0.025 * walk;
+      p.body.rotation.x = Math.sin(t * 0.31) * 0.03;
+    }
+  };
+}
+function buildCrocodile() {
+  const rig = glbRig('crocodile');
+  if (!rig) return stub(3.4, 0.25, '#5f5d38', '#ddd3a4');
+  const { group, parts: p } = rig;
+  setFx(p.body, { swim: 0.3, swimLen: 3.5, swimFreq: 1.4 });
+  return {
+    group,
+    animate(t) {
+      // 다리는 몸 옆에 붙이고 꼬리로만 나아감
+      for (const [k, s, ph] of [['legFR', 1, 0], ['legFL', -1, 1], ['legBR', 1, 2], ['legBL', -1, 3]]) {
+        if (!p[k]) continue;
+        p[k].rotation.y = -s * (0.75 + Math.sin(t * 0.7 + ph) * 0.12);
+        p[k].rotation.z = -s * 0.25;
+      }
+    }
+  };
+}
+function buildManatee() {
+  const rig = glbRig('manatee');
+  if (!rig) return stub(2.5, 0.42, '#6a6d70', '#e6c2bb');
+  setFx(rig.parts.body, { swim: 0.17, swimLen: 2.5, swimFreq: 1.3, swimAxis: 'y' });
+  return {
+    group: rig.group,
+    animate(t) {
+      flap(rig.parts, -0.15 + Math.sin(t * 0.9) * 0.22, Math.cos(t * 0.9) * 0.25);
+    }
+  };
+}
+// 전기뱀장어: 가끔 몸에 푸르스름한 빛이 부드럽게 번졌다 사라짐 (전기는 원래 안 보이지만 느낌을 살림)
+function buildElectricEel() {
+  const rig = glbRig('electriceel');
+  if (!rig) return stub(1.9, 0.07, '#4a4636', '#d8813c');
+  setFx(rig.parts.body, { swim: 0.11, swimLen: 1.9, swimFreq: 2.6 });
+  const mats = meshMaterials(rig.group);
+  for (const m of mats) m.emissive?.set('#59d8ff');
+  return {
+    group: rig.group,
+    animate(t) {
+      const k = THREE.MathUtils.smoothstep(Math.sin(t * 0.45), 0.8, 1) * (0.75 + 0.25 * Math.sin(t * 5));
+      for (const m of mats) m.emissiveIntensity = k * 0.1;
+    }
+  };
+}
+// 참게: 꽃게보다 어두운 풀빛 갈색에, 집게발에 털장갑을 낀 듯한 털
+function buildMittenCrab() {
+  const model = buildCrab();
+  for (const m of meshMaterials(model.group)) {
+    if (m.map) m.color.setRGB(0.42, 2.3, 6);
+    else if (m.color.r > 0.12) m.color.set('#5a5330'); // 다리·집게 (눈은 그대로)
+  }
+  const tuft = [];
+  for (const s of [-1, 1])
+    for (let i = 0; i < 26; i++) {
+      const a = i * 2.4;
+      const y = 1 - ((i + 0.5) / 26) * 2;
+      const r = Math.sqrt(1 - y * y);
+      tuft.push(paint(new THREE.ConeGeometry(0.006, 0.03, 3), '#2a2114', { pos: [s * 0.12 + Math.cos(a) * r * 0.045, 0.11 + y * 0.035, -0.25 + Math.sin(a) * r * 0.045], rot: [Math.sin(a) * r * 1.4, 0, -Math.cos(a) * r * 1.4 + (y < 0 ? Math.PI : 0)] }));
+    }
+  const holder = model.group.children[0] || model.group;
+  holder.add(mesh(tuft, { roughness: 1 }));
+  return model;
+}
+// 크릴: 분홍빛으로 비치는 작은 새우 떼
+function buildKrill() {
+  const parts = [paint(tube([[0, 0.004, -0.03], [0, 0.007, -0.012], [0, 0.004, 0.012], [0, -0.004, 0.03]], 0.0055, 7, 6), '#f3a48e')];
+  parts.push(paint(finGeo([[0, 0.028], [0.008, 0.042], [-0.008, 0.042]], 0.001), '#ef7f68', { pos: [0, -0.004, 0] }));
+  parts.push(paint(new THREE.BoxGeometry(0.004, 0.012, 0.03), '#f7cdb8', { pos: [0, -0.005, -0.002] }));
+  parts.push(...eyes(0.004, 0.008, -0.031, 0.0032));
+  for (const s of [-1, 1]) parts.push(paint(tube([[s * 0.002, 0.007, -0.03], [s * 0.012, 0.014, -0.055]], 0.0006, 2, 3), '#ffd9c6'));
+  return buildSchool(mergeParts(parts), LITE ? 240 : 480, { spread: [3.4, 1.5, 3.4], len: 0.075, freq: 9, amp: 0.004, scale: [1, 1.5], swirl: 0.22, mat: fishMat({ roughness: 0.35 }) });
+}
+// 남극바다거미: 작은 몸통에 길고 마디진 다리 여덟
+function buildSeaSpider() {
+  const group = new THREE.Group();
+  const col = '#e0872f';
+  group.add(mesh([
+    paint(ball(10, 8), col, { pos: [0, 0.13, 0], scale: [0.02, 0.018, 0.045] }),
+    paint(new THREE.ConeGeometry(0.014, 0.06, 8), '#c76a20', { pos: [0, 0.128, -0.065], rot: [-Math.PI / 2, 0, 0] }),
+    paint(ball(6, 5), '#2a1408', { pos: [0, 0.152, -0.015], scale: [0.005, 0.005, 0.005] })
+  ], { roughness: 0.55 }));
+  const legs = [];
+  for (const s of [-1, 1])
+    for (let i = 0; i < 4; i++) {
+      const leg = new THREE.Group();
+      leg.position.set(s * 0.015, 0.13, -0.03 + i * 0.02);
+      const a = (i - 1.5) * 0.5;
+      const at = (r, y) => [s * Math.cos(a) * r, y, Math.sin(a) * r];
+      leg.add(mesh([
+        paint(tube([at(0, 0), at(0.06, 0.03), at(0.13, 0.05), at(0.2, 0.0), at(0.26, -0.08), at(0.29, -0.13)], 0.006, 22, 6), col),
+        ...[at(0.06, 0.03), at(0.13, 0.05), at(0.2, 0.0)].map((q) => paint(ball(6, 5), '#f4b46a', { pos: q, scale: [0.009, 0.009, 0.009] }))
+      ], { roughness: 0.55 }));
+      group.add(leg);
+      legs.push([leg, i * 1.7 + (s > 0 ? 0 : 2.4)]);
+    }
+  group.scale.setScalar(1.3);
+  return {
+    group,
+    animate(t) {
+      for (const [leg, ph] of legs) {
+        leg.rotation.y = Math.sin(t * 0.9 + ph) * 0.16;
+        leg.rotation.z = Math.cos(t * 0.9 + ph) * 0.05;
+      }
+    }
+  };
+}
+// 빗해파리: 투명한 몸에 빗살 여덟 줄이 무지개색으로 흘러내리듯 반짝임
+function buildCombJelly() {
+  const group = new THREE.Group();
+  const N = 16;
+  const rad = (v) => 0.095 * Math.pow(Math.sin(Math.PI * (0.06 + v * 0.86)), 0.75) * (0.85 + v * 0.35);
+  const pts = Array.from({ length: 21 }, (_, i) => new THREE.Vector2(rad(i / 20), 0.15 - (i / 20) * 0.3));
+  const bellGeo = paint(new THREE.LatheGeometry(pts, 28), '#e9fbff');
+  const pos = [];
+  const idx = [];
+  const rows = [];
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    for (let i = 0; i <= N; i++) {
+      const v = 0.08 + (i / N) * 0.8;
+      for (const s of [-1, 1]) {
+        const r = rad(v) * 1.02;
+        const w = (0.007 * s) / Math.max(r, 0.02);
+        pos.push(Math.cos(a + w) * r, 0.15 - v * 0.3, Math.sin(a + w) * r);
+        rows.push(v * 5 + k * 0.13);
+      }
+      if (i < N) {
+        const b = k * (N + 1) * 2 + i * 2;
+        idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+      }
+    }
+  }
+  const comb = new THREE.BufferGeometry();
+  comb.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const col = new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3);
+  comb.setAttribute('color', col);
+  comb.setIndex(idx);
+  const bellMat = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.26, roughness: 0.12, depthWrite: false, side: THREE.DoubleSide, emissive: 0x9bdcf0, emissiveIntensity: 0.22 });
+  const combMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
+  const list = [];
+  for (let j = 0; j < 6; j++) {
+    const m = new THREE.Group();
+    m.add(new THREE.Mesh(bellGeo, bellMat), new THREE.Mesh(comb, combMat));
+    m.position.set(Math.cos(j * 2.4) * (0.4 + j * 0.3), Math.sin(j * 1.7) * 0.9, Math.sin(j * 2.4) * (0.4 + j * 0.3));
+    m.scale.setScalar(1.1 + (j % 3) * 0.35);
+    m.rotation.set(j * 0.3, j, j * 0.2 - 0.4);
+    group.add(m);
+    list.push([m, m.position.y, j]);
+  }
+  const c = new THREE.Color();
+  return {
+    group,
+    animate(t) {
+      for (let i = 0; i < rows.length; i++) {
+        const f = (((rows[i] - t * 0.55) % 1) + 1) % 1;
+        c.setHSL(f, 1, 0.55);
+        col.setXYZ(i, c.r, c.g, c.b);
+      }
+      col.needsUpdate = true;
+      for (const [m, y, j] of list) {
+        m.position.y = y + Math.sin(t * 0.35 + j) * 0.25;
+        m.rotation.z = j * 0.2 - 0.4 + Math.sin(t * 0.2 + j) * 0.3;
+        m.rotation.y = j + t * 0.08;
+      }
+    }
+  };
+}
+const riverSchool = (id, count, color, opts) => () => buildSchool(glbCopy(id) || mergeParts([streamlined(opts.len, opts.len * 0.14, (k) => Math.sin(Math.PI * Math.min(1, k * 0.9 + 0.08)), color, '#eeeeee')]), Math.round(count * (LITE ? 0.6 : 1)), opts);
+
 export const CREATURE_BUILDERS = {
+  gentoo: buildGentoo,
+  weddellseal: buildWeddellSeal,
+  orca: buildOrca,
+  krill: buildKrill,
+  icefish: lone('icefish', 0.45, 0.05, '#a9b9bd', { swim: 0.015, swimFreq: 3 }),
+  seaspider: buildSeaSpider,
+  combjelly: buildCombJelly,
+  carp: lone('carp', 0.75, 0.11, '#a8893f', { swim: 0.045, swimFreq: 3.6 }),
+  mandarinfish: lone('mandarinfish', 0.5, 0.08, '#c89a44', { swim: 0.025, swimFreq: 4 }, 1.15),
+  catfish: lone('catfish', 0.85, 0.08, '#4a4930', { swim: 0.08, swimFreq: 3 }),
+  palechub: riverSchool('palechub', 90, '#6f9f9c', { spread: [2.6, 1.0, 2.6], len: 0.16, freq: 12, amp: 0.011, scale: [0.85, 1.2], swirl: 0.35 }),
+  softshell: buildSoftshell(0.85),
+  nilesoftshell: buildSoftshell(1.7),
+  riverotter: buildRiverOtter,
+  mittencrab: buildMittenCrab,
+  hippo: buildHippo,
+  crocodile: buildCrocodile,
+  nileperch: lone('nileperch', 1.7, 0.26, '#8d999e', { swim: 0.09, swimFreq: 2.4 }),
+  tilapia: riverSchool('tilapia', 26, '#7f877a', { spread: [2.4, 1.0, 2.4], len: 0.4, freq: 6, amp: 0.02, scale: [0.7, 1.15], swirl: 0.25 }),
+  elephantfish: lone('elephantfish', 0.6, 0.07, '#5d534b', { swim: 0.03, swimFreq: 4 }),
+  boto: () => (glbNodes.boto ? pod('boto', [[0, 0, 0], [1.7, -0.5, 1.6, 0.8]], { swim: 0.14, swimLen: 2.3, swimFreq: 3, swimAxis: 'y' }) : stub(2.3, 0.26, '#d98f90', '#f6c3bd')),
+  manatee: buildManatee,
+  piranha: riverSchool('piranha', 28, '#7a6660', { spread: [2, 0.9, 2], len: 0.28, freq: 8, amp: 0.014, scale: [0.8, 1.15], swirl: 0.3 }),
+  arapaima: lone('arapaima', 2.4, 0.2, '#56624f', { swim: 0.2, swimFreq: 1.8 }),
+  cardinaltetra: riverSchool('cardinaltetra', 170, '#3aa8d0', { spread: [1.5, 0.7, 1.5], len: 0.08, freq: 14, amp: 0.005, scale: [0.9, 1.3], swirl: 0.3 }),
+  motoro: () => buildRay({ id: 'motoro', span: 0.64, length: 0.66, color: '#7a613c', spot: '#f0a63a', spotK: 0.8, round: true, tail: 0.42, scale: 1.4 }),
+  electriceel: buildElectricEel,
   clownfish: buildClownfish,
   bluetang: buildBlueTang,
   butterfly: buildButterfly,

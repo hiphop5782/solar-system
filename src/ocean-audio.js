@@ -6,7 +6,7 @@
 // 브라우저는 사용자가 화면을 누르거나 키를 눌러야 소리를 낼 수 있어서 그때 켜짐.
 
 const PREF_KEY = 'solar-ocean-sound';
-const REEF_CRACKLE = { reef: 26, maldives: 22, redsea: 22, hawaii: 16, galapagos: 12, jeju: 8, dokdo: 6, kelp: 5 };
+const REEF_CRACKLE = { reef: 26, maldives: 22, redsea: 22, hawaii: 16, galapagos: 12, jeju: 8, dokdo: 6, kelp: 5, antarctica: 0.6, hangang: 0.3, nile: 0.5, amazon: 1.2 }; // 강에는 딱총새우가 거의 없음
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));

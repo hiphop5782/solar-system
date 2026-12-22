@@ -9,24 +9,36 @@ import * as THREE from 'three';
 // 떼가 피하는 거리(m)
 const SCARE = {
   reefshark: 3.4, hammerhead: 4.2, dolphin: 3.4, sealion: 3, galapagossealion: 3, penguin: 2.4, barracuda: 3.6, trevally: 3.8,
-  grouper: 2, seabass: 2, leopardshark: 2, manta: 3, whaleshark: 5, humpback: 6.5, sunfish: 2.4, turtle: 1.6, eagleray: 2.2
+  grouper: 2, seabass: 2, leopardshark: 2, manta: 3, whaleshark: 5, humpback: 6.5, sunfish: 2.4, turtle: 1.6, eagleray: 2.2,
+  gentoo: 2.8, weddellseal: 3, orca: 5, riverotter: 2.6, crocodile: 3, nileperch: 2.8, boto: 3.2, manatee: 2.2, arapaima: 2.6, mandarinfish: 1.4, hippo: 2.6
 };
 const DIVER_SCARE = 2.3;
-const PREY = new Set(['sardine', 'damsel', 'anthias', 'mackerel', 'bluetang', 'butterfly', 'moorishidol', 'squid']);
-const HUNTED = ['sardine', 'damsel', 'anthias', 'mackerel']; // 떼가 커서 갈라지는 모습이 잘 보이는 것만 노림
-const HUNTERS = ['reefshark', 'dolphin', 'sealion', 'galapagossealion', 'penguin', 'trevally', 'barracuda'];
+const PREY = new Set(['sardine', 'damsel', 'anthias', 'mackerel', 'bluetang', 'butterfly', 'moorishidol', 'squid', 'krill', 'palechub', 'tilapia', 'cardinaltetra', 'piranha']);
+const HUNTED = ['sardine', 'damsel', 'anthias', 'mackerel', 'krill', 'palechub', 'tilapia']; // 떼가 커서 갈라지는 모습이 잘 보이는 것만 노림
+const HUNTERS = ['reefshark', 'dolphin', 'sealion', 'galapagossealion', 'penguin', 'trevally', 'barracuda', 'gentoo', 'riverotter', 'nileperch'];
 // 다이버에게 다가오는 친구: 도는 거리, 빠르기, 처음 한 번 띄우는 말
 const GREET = {
-  dolphin: { R: 5, v: 2.6, say: ['🐬 돌고래가 놀러 왔어요!', '호기심 많은 돌고래가 다이버 둘레를 빙 돌며 구경해요. 돌고래도 우리가 궁금한가 봐요.'] },
-  sealion: { R: 3.2, v: 2.2, say: ['🦭 바다사자가 다가왔어요!', '장난꾸러기 바다사자는 다이버 앞에서 빙글빙글 도는 걸 좋아해요.'] },
-  galapagossealion: { R: 3.2, v: 2.2, say: ['🦭 바다사자가 다가왔어요!', '갈라파고스 바다사자는 사람을 별로 무서워하지 않아서 가까이 와서 구경해요.'] },
-  penguin: { R: 2.8, v: 1.9, say: ['🐧 펭귄이 구경하러 왔어요!', '갈라파고스펭귄이 다이버 둘레를 휙휙 돌며 살펴봐요.'] }
+  dolphin: { R: 5, v: 1.8, say: ['🐬 돌고래가 놀러 왔어요!', '호기심 많은 돌고래가 다이버 둘레를 빙 돌며 구경해요. 돌고래도 우리가 궁금한가 봐요.'] },
+  sealion: { R: 3.2, v: 1.5, say: ['🦭 바다사자가 다가왔어요!', '장난꾸러기 바다사자는 다이버 둘레를 도는 걸 좋아해요.'] },
+  galapagossealion: { R: 3.2, v: 1.5, say: ['🦭 바다사자가 다가왔어요!', '갈라파고스 바다사자는 사람을 별로 무서워하지 않아서 가까이 와서 구경해요.'] },
+  penguin: { R: 2.8, v: 1.4, say: ['🐧 펭귄이 구경하러 왔어요!', '갈라파고스펭귄이 다이버 둘레를 한 바퀴 돌며 살펴봐요.'] },
+  gentoo: { R: 3.6, v: 1.5, say: ['🐧 젠투펭귄이 구경하러 왔어요!', '물 밖에서는 뒤뚱뒤뚱, 물속에서는 날렵한 수영 선수! 젠투펭귄은 펭귄 가운데 헤엄이 가장 빨라요.'] },
+  weddellseal: { R: 4.6, v: 1.1, say: ['🦭 웨델물범이 다가왔어요!', '남극 물범은 사람을 거의 무서워하지 않아요. 커다란 눈으로 물끄러미 바라보고 있어요.'] },
+  riverotter: { R: 3.2, v: 1.4, say: ['🦦 수달이 놀러 왔어요!', '호기심 많은 수달이 다이버 둘레를 한 바퀴 돌며 구경해요.'] },
+  boto: { R: 5, v: 1.5, say: ['🩷 분홍돌고래가 놀러 왔어요!', '아마존강돌고래는 호기심이 많아서 사람 가까이 오기도 해요. 목을 돌려 이쪽을 볼 수도 있어요.'] }
 };
 const GRAZERS = {
   turtle: { v: 0.9, reach: 0.95, say: ['🐢 거북이 풀을 뜯어요!', '푸른바다거북은 다 자라면 해초와 해조류를 주로 먹어요. 풀밭에 내려앉아 냠냠 뜯는 모습을 봐요.'] },
   marineiguana: { v: 0.6, reach: 0.7, say: ['🦎 이구아나가 밥을 먹어요!', '바다이구아나가 바위에 붙은 해조류를 뜯어 먹어요. 바다에서 밥을 먹는 도마뱀은 바다이구아나뿐이에요.'] }
 };
-const SHY = { gardeneel: [2.7, 1.5], clownfish: [2.3, 1.2], puffer: [2.2, 1.1] }; // [겁내기 시작, 완전히 숨는 거리]
+const SHY = { gardeneel: [2.7, 1.5], clownfish: [2.3, 1.2], puffer: [2.2, 1.1], octopus: [4.2, 2.2] }; // [겁내기 시작, 완전히 숨는 거리]
+
+// 가까이 다가가면 한 번 들려주는 이야기: [거리, [제목, 설명]]
+const NEAR_SAY = {
+  moray: [3.4, ['🦐 곰치 입속에 새우가?!', '빨간 등에 하얀 줄무늬 새우는 청소새우예요. 곰치는 입을 벌리고 가만히 있고, 새우는 이빨 사이 찌꺼기를 먹어요. 서로 돕는 사이라 잡아먹지 않아요.']],
+  seahorse: [2.6, ['🌿 꼬리로 꼭 붙잡고 있어요', '해마는 헤엄을 잘 못 쳐서 물살에 떠내려가지 않게 꼬리로 해초를 감고 있어요. 해초가 흔들리면 해마도 함께 흔들흔들!']],
+  hippo: [7, ['🦛 하마가 강바닥을 걸어요!', '하마는 몸이 무거워서 물에 둥둥 뜨지 않아요. 그래서 헤엄치는 대신 바닥을 성큼성큼 걸어요. 5분쯤 숨을 참을 수 있어요.']]
+};
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const damp = THREE.MathUtils.damp;
@@ -170,7 +182,7 @@ export function createBehavior({ pos, floorY, say, spotlight }) {
     let gx;
     let gz;
     let speed;
-    let turnRate = 1.9;
+    let turnRate = 1.4;
     m.pitch = undefined;
     if (m.kind === 'greet') {
       const G = GREET[c.id];
@@ -191,7 +203,7 @@ export function createBehavior({ pos, floorY, say, spotlight }) {
         gx = pos.x + Math.cos(a + m.dir * lead) * G.R * 1.1;
         gz = pos.z + Math.sin(a + m.dir * lead) * G.R * 1.1;
         speed = G.v;
-        turnRate = 2.4;
+        turnRate = 1.6;
       } else {
         // 다이버를 정면으로 들이받지 않게 도는 원의 옆구리를 향해 옴
         gx = pos.x + Math.cos(a + m.dir * 0.6) * G.R;
@@ -199,11 +211,11 @@ export function createBehavior({ pos, floorY, say, spotlight }) {
         speed = Math.max(c.place.speed, G.v * 1.3);
       }
       m.y = pos.y - 0.2 + Math.sin(m.t * 0.9) * 0.7;
-      if (m.turned > Math.PI * 2.7 || m.t > 45) return false;
+      if (m.turned > Math.PI * 2.1 || m.t > 45) return false;
     } else if (m.kind === 'hunt') {
       const p = at(m.prey);
       const d = Math.hypot(p.x - m.x, p.z - m.z);
-      speed = THREE.MathUtils.clamp(c.place.speed * 1.9, 2.6, 5);
+      speed = THREE.MathUtils.clamp(c.place.speed * 1.7, 2, 3.6);
       m.y = p.y;
       if (m.phase === 0) {
         gx = p.x;
@@ -299,9 +311,18 @@ export function createBehavior({ pos, floorY, say, spotlight }) {
       for (const o of creatures) if (o !== c && SCARE[o.id] >= 2) d = Math.min(d, at(o).distanceTo(g.position) - SCARE[o.id] * 0.4);
       const goal = 1 - THREE.MathUtils.smoothstep(d, shy[1], shy[0]);
       // 숨을 땐 재빨리, 나올 땐 조심조심
-      c.model.shy = damp(c.model.shy || 0, goal, goal > (c.model.shy || 0) ? 6 : 0.7, dt);
+      c.model.shy = damp(c.model.shy || 0, goal, goal > (c.model.shy || 0) ? (c.id === 'octopus' ? 1.8 : 6) : 0.7, dt);
+      if (c.id === 'octopus' && c.model.shy > 0.75) tellOnce('hide-octopus', ['🐙 문어가 감쪽같이 숨었어요!', '피부 속 작은 색 주머니를 늘렸다 줄였다 해서 순식간에 바위 색으로 변해요. 납작 엎드리면 어디 있는지 찾기 어려워요.']);
     }
+    const near = NEAR_SAY[c.id];
+    if (near && !told.has(`near-${c.id}`) && g.position.distanceTo(pos) < near[0]) tellOnce(`near-${c.id}`, near[1]);
   }
 
-  return { reset, update, step, settle, sense, startGreet, startHunt, startGraze };
+  // 거북이 수면에서 숨을 쉴 때
+  function breath(c) {
+    if (at(c).distanceTo(pos) > 16) return;
+    if (tellOnce(`breath-${c.id}`, ['🐢 거북이 숨 쉬러 올라왔어요!', '거북은 물고기와 달리 허파로 숨을 쉬어요. 물 위로 코를 내밀고 숨을 들이쉰 다음, 거품을 뽀글뽀글 뿜으며 다시 내려가요.'])) spotlight(c, 9, true);
+  }
+
+  return { breath, reset, update, step, settle, sense, startGreet, startHunt, startGraze };
 }

@@ -7,7 +7,7 @@ import * as THREE from 'three';
 // ocean.js 가 createEventStage(...) 로 무대를 만들고 매 프레임 update 를 부름.
 
 //  - cleaning: 산호 바위 '청소 정거장'에 큰 손님이 와서 멈추면 청소놀래기들이 몸을 쪼아 청소함 (바위와 놀래기는 늘 있음)
-//  - mantacyclone: 쥐가오리 여러 마리가 플랑크톤 기둥 둘레를 꼬리 물고 돌며 먹고, 가끔 공중제비
+//  - mantacyclone: 쥐가오리 여러 마리가 플랑크톤 기둥 둘레를 꼬리 물고 천천히 돌며 먹음
 //  - spawning: 산호가 분홍 알 덩어리를 한꺼번에 뿜어 올림
 //  - hatchlings: 막 깨어난 아기 바다거북들이 수면 바로 아래로 먼바다를 향해 헤엄쳐 감
 //  - jellybloom: 보름달물해파리 떼가 해류를 타고 흘러감
@@ -19,7 +19,8 @@ export const SITE_EVENTS = {
   reef: ['cleaning', 'spawning', 'hatchlings'],
   redsea: ['cleaning'],
   jeju: ['jellybloom'],
-  galapagos: ['baitball', 'cleaning']
+  galapagos: ['baitball', 'cleaning'],
+  antarctica: ['bubblenet']
 };
 
 // 청소 정거장에 오는 손님
@@ -59,7 +60,7 @@ export const EVENT_INFO = {
     button: '🌀 쥐가오리 회오리',
     auto: true,
     title: '🌀 쥐가오리들이 회오리를 만들어요!',
-    desc: '플랑크톤이 몰린 곳에서 쥐가오리 여러 마리가 꼬리를 물고 빙글빙글 돌아요. 물이 소용돌이치면 플랑크톤이 한가운데로 모여서, 입만 벌리고 지나가도 배가 불러요. 가끔은 뒤로 공중제비도 돌아요!',
+    desc: '플랑크톤이 몰린 곳에서 쥐가오리 여러 마리가 꼬리를 물고 천천히 돌아요. 물이 소용돌이치면 플랑크톤이 한가운데로 모여서, 입만 벌리고 지나가도 배가 불러요.',
     end: '🌀 쥐가오리들이 흩어졌어요',
     endDesc: '몰디브 하니파루 만에서는 플랑크톤이 많아지는 계절마다 이런 쥐가오리 회오리가 생겨서, 세계 곳곳의 다이버들이 보러 와요.',
     dist: 19,
@@ -119,9 +120,9 @@ export const EVENT_INFO = {
     button: '🐋 고래 사냥',
     auto: true,
     title: '🐋 혹등고래가 사냥을 시작해요!',
-    desc: '멸치 떼가 공처럼 뭉쳤어요. 혹등고래들이 그 아래를 빙글빙글 돌며 거품을 뿜어 "거품 그물"을 쳐요. 잘 봐요!',
+    desc: (site) => `${site === 'antarctica' ? '크릴' : '멸치'} 떼가 공처럼 뭉쳤어요. 혹등고래들이 그 아래를 천천히 돌며 거품을 뿜어 "거품 그물"을 쳐요. 잘 봐요!`,
     end: '🐋 거품 그물 사냥 끝!',
-    endDesc: '거품 커튼에 갇힌 멸치 떼를 고래들이 아래에서 한입에 삼켰어요. 혹등고래는 이렇게 친구들과 힘을 모아 사냥해요.',
+    endDesc: '거품 커튼에 갇힌 먹이 떼를 고래들이 아래에서 한입에 삼켰어요. 혹등고래는 이렇게 친구들과 힘을 모아 사냥해요.',
     dist: 24,
     keep: 19
   },
@@ -504,7 +505,7 @@ export function createEventStage(ctx) {
     const c = center.clone();
     const floor = ctx.floorY(c.x, c.z);
     c.y = Math.min(-2.6, Math.max(floor + 6, -4));
-    const ball = ctx.makeCreature('sardine');
+    const ball = ctx.makeCreature(ctx.siteId === 'antarctica' ? 'krill' : 'sardine');
     ball.group.position.copy(c);
     ball.group.scale.setScalar(0.01);
     group.add(solid(ball.group, 2.2, 1));
@@ -1133,7 +1134,7 @@ export function createEventStage(ctx) {
       m.group.scale.setScalar(rand(0.5, 0.62));
       m.group.visible = false;
       group.add(solid(m.group, 1.8, 1.2));
-      mantas.push({ m, i, ph: (i / 6) * Math.PI * 2, prev: new THREE.Vector3(), loop: -1, loopT: rand(6, 14), vel: new THREE.Vector3() });
+      mantas.push({ m, i, ph: (i / 6) * Math.PI * 2, prev: new THREE.Vector3(), vel: new THREE.Vector3() });
     }
     const away = viewer ? Math.atan2(c.z - viewer.z, c.x - viewer.x) : 0;
     return { kind: 'mantacyclone', t: 0, focus: c.clone(), center: c, mantas, away, plankT: 0, said: 0 };
@@ -1154,9 +1155,9 @@ export function createEventStage(ctx) {
     }
     for (const w of e.mantas) {
       const o = w.m.group;
-      const ang = w.ph + T * 0.42;
-      const r = THREE.MathUtils.lerp(16, 4.2, gather) + Math.sin(T * 0.5 + w.i) * 0.5 + leave * 30;
-      const lift = Math.sin(ang * 1.0 + w.i) * 2.2;
+      const ang = w.ph + T * 0.17; // 여유롭게: 한 바퀴에 37초
+      const r = THREE.MathUtils.lerp(16, 5.4, gather) + Math.sin(T * 0.25 + w.i) * 0.5 + leave * 30;
+      const lift = Math.sin(ang + w.i) * 1.6;
       const ax = leave > 0 ? e.away * leave + ang * (1 - leave) : ang;
       v.set(c.x + Math.cos(ax) * r, c.y + lift, c.z + Math.sin(ax) * r);
       if (!o.visible) {
@@ -1168,25 +1169,13 @@ export function createEventStage(ctx) {
       w.vel.subVectors(v, w.prev).divideScalar(Math.max(dt, 1e-4));
       w.prev.copy(v);
       orient(o, w.vel.x, w.vel.y, w.vel.z, dt, 5);
-      o.rotation.z = -0.35;
-      // 가끔 뒤로 공중제비 (3초에 한 바퀴)
-      w.loopT -= dt;
-      if (w.loop < 0 && w.loopT < 0 && T > 8 && T < 38) w.loop = 0;
-      if (w.loop >= 0) {
-        w.loop += dt / 3;
-        const L = Math.min(w.loop, 1) * Math.PI * 2;
-        o.rotation.x -= L;
-        o.position.y += (1 - Math.cos(L)) * 1.3;
-        if (w.loop >= 1) {
-          w.loop = -1;
-          w.loopT = rand(8, 16);
-        }
-      }
-      w.m.animate(t * 1.2 + w.i);
+      o.rotation.z = -0.22;
+      w.m.trail = -0.75; // 꼬리는 도는 길을 따라 부드럽게 휨
+      w.m.animate(t + w.i);
     }
     if (T > 10 && !e.said) {
       e.said = 1;
-      ctx.say('🌀 꼬리에 꼬리를 물고 빙글빙글', '앞의 쥐가오리가 만든 물살을 뒤따라가며 돌아요. 입을 크게 벌린 채로 플랑크톤을 걸러 먹고 있어요. 공중제비 도는 친구를 찾아봐요!');
+      ctx.say('🌀 꼬리에 꼬리를 물고 빙글빙글', '앞의 쥐가오리가 만든 물살을 뒤따라가며 천천히 돌아요. 입을 크게 벌린 채로 플랑크톤을 걸러 먹고 있어요.');
     }
     if (T > 54) {
       for (const w of e.mantas) drop(w.m.group);
