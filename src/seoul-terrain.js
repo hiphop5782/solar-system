@@ -4,6 +4,8 @@
 // 조명·안개·톤매핑은 청크와 같은 MeshStandardMaterial 을 그대로 써서 경계에서 밝기가 튀지 않게 함.
 // 청크 가장자리 450m 안쪽은 높이와 땅색을 청크 땅에 맞춰 서서히 이어 붙임(이음새 다듬기).
 import * as THREE from 'three';
+import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=237';
+import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=237';
 
 const BASE = './src/assets/terrain/';
 const VERTEX_STEP = 3; // 높이 격자 3칸(90m)마다 꼭짓점
@@ -229,6 +231,7 @@ export function createSeoulBackdrop() {
   const group = new THREE.Group();
   group.name = 'SeoulBackdropTerrain';
   group.visible = false;
+  const lotteTowers = new Map(); // 청크 id → 덧씌운 롯데타워 (밤낮·항공등 갱신용)
   const rects = new Map(); // id -> [minX, minZ, maxX, maxZ]
   const seamSamples = new Map(); // id -> Float32Array [x, z, dy, r, g, b, hasColor] * n
   const pendingModels = new Map(); // 지형 자료보다 먼저 올라온 청크
@@ -647,6 +650,19 @@ export function createSeoulBackdrop() {
     },
     // 청크의 지형(이름에 Terrain) 직사각형을 받아 그 자리는 숨기고, 가장자리는 이어 붙임
     addChunk(id, model) {
+      // N서울타워(본 모델)·광화문 동상 덧씌우기
+      applyLandmarkOverlay(id, model);
+      // 잠실 청크: 옛 롯데타워만 감추고 실제 모습의 새 탑을 덧씌움 (GLB 파일은 그대로)
+      if (id === 'city-jamsil-lotte') {
+        if (!model.userData.lotteOverlay) {
+          hideOldLotteTower(model);
+          const tower = buildLotteTower();
+          model.add(tower.root);
+          model.userData.lotteOverlay = tower;
+        }
+        model.userData.lotteOverlay.setNight(uniforms.uNight.value);
+        lotteTowers.set(id, model.userData.lotteOverlay);
+      }
       model.updateMatrixWorld(true);
       const modelInv = model.matrixWorld.clone().invert();
       let found = false;
@@ -673,6 +689,7 @@ export function createSeoulBackdrop() {
       }
     },
     removeChunk(id) {
+      lotteTowers.delete(id);
       pendingModels.delete(id);
       seamSamples.delete(id);
       if (rects.delete(id)) {
@@ -685,9 +702,12 @@ export function createSeoulBackdrop() {
         ? Math.min(1, Math.max(0, modeOrBlend))
         : (modeOrBlend === 'night' ? 1 : 0);
       uniforms.uNight.value = val;
+      for (const t of lotteTowers.values()) t.setNight(val);
+      setLandmarkOverlayNight(val);
     },
     tick(dt) {
       uniforms.uTime.value += dt;
+      for (const t of lotteTowers.values()) t.tick(dt);
     },
     isReady: () => !!mesh
   };

@@ -1,0 +1,160 @@
+// 명소 덧씌우기: Gemini GLB 파일은 그대로 두고, 불러온 사본에서 옛 명소만 감춘 뒤 실제 모습을 본뜬 새 모델을 붙임.
+// 대상: N서울타워(서울 본 모델), 이순신·세종대왕 동상(광화문 청크), 도쿄타워, 자유의 여신상.
+import * as THREE from 'three';
+import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=237';
+
+const active = new Set(); // 밤낮·깜빡임을 받을 덧씌운 모델들
+let nightNow = 0;
+
+export function setLandmarkOverlayNight(b) {
+  nightNow = THREE.MathUtils.clamp(b, 0, 1);
+  for (const o of active) {
+    if (o.root.parent) o.setNight(nightNow);
+    else active.delete(o);
+  }
+}
+
+// 이름이 맞는 노드 통째로 감춤
+function hideNodes(model, re) {
+  let n = 0;
+  model.traverse((o) => {
+    if (o.name && re.test(o.name)) {
+      o.visible = false;
+      n++;
+    }
+  });
+  return n;
+}
+
+// 합쳐진 메시에서 test(x,y,z)가 참인 삼각형만 지움 (모델 로컬 좌표, 무게중심 기준)
+export function cutTriangles(model, nameRe, test) {
+  model.updateMatrixWorld(true);
+  const modelInv = model.matrixWorld.clone().invert();
+  const v = new THREE.Vector3();
+  let removed = 0;
+  model.traverse((o) => {
+    if (!o.isMesh || o.userData.overlay) return;
+    const nm = `${o.name} ${o.parent ? o.parent.name : ''}`;
+    if (!nameRe.test(nm)) return;
+    const geo = o.geometry;
+    const pos = geo.getAttribute('position');
+    const index = geo.getIndex();
+    if (!pos || !index) return;
+    const rel = modelInv.clone().multiply(o.matrixWorld);
+    const groups = geo.groups && geo.groups.length ? geo.groups : [{ start: 0, count: index.count, materialIndex: 0 }];
+    const newIdx = [];
+    const newGroups = [];
+    for (const gr of groups) {
+      const start = newIdx.length;
+      for (let k = gr.start; k < gr.start + gr.count; k += 3) {
+        const a = index.getX(k);
+        const b = index.getX(k + 1);
+        const c = index.getX(k + 2);
+        v.set(
+          (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3,
+          (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3,
+          (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3
+        ).applyMatrix4(rel);
+        if (test(v.x, v.y, v.z)) {
+          removed++;
+          continue;
+        }
+        newIdx.push(a, b, c);
+      }
+      newGroups.push({ start, count: newIdx.length - start, materialIndex: gr.materialIndex });
+    }
+    if (newIdx.length === index.count) return;
+    geo.setIndex(newIdx);
+    geo.clearGroups();
+    if (groups.length > 1) for (const gr of newGroups) geo.addGroup(gr.start, gr.count, gr.materialIndex);
+  });
+  return removed;
+}
+
+// 덧씌운 모델 등록: 매 프레임 깜빡임은 화면에 그려질 때만 돌림
+function register(model, overlay) {
+  // 모든 재질에 하늘 반사(환경맵): 유리는 강하게, 나머지는 은은하게. 밤엔 setEnvNight로 줄임
+  const env = envCube();
+  overlay.root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.userData.overlay = true;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (!m || !m.isMeshStandardMaterial || m.envMap) continue;
+      const glass = /Glass/.test(m.name || '');
+      m.envMap = env;
+      m.envMapIntensity = glass ? 0.8 : 0.35;
+      if (glass) {
+        m.roughness = Math.min(m.roughness, 0.15);
+        m.metalness = Math.max(m.metalness, 0.5);
+      }
+      m.userData.envBase = m.envMapIntensity;
+      m.needsUpdate = true;
+    }
+  });
+  const baseSetNight = overlay.setNight;
+  overlay.setNight = (b) => {
+    baseSetNight(b);
+    setEnvNight(overlay.root, b);
+  };
+  model.add(overlay.root);
+  overlay.setNight(nightNow);
+  active.add(overlay);
+  if (overlay.tick) {
+    let last = performance.now();
+    const probe = overlay.root.getObjectByProperty('isMesh', true);
+    if (probe) {
+      probe.onBeforeRender = () => {
+        const now = performance.now();
+        const dt = Math.min(0.1, (now - last) / 1000);
+        last = now;
+        overlay.tick(dt, now / 1000);
+      };
+    }
+  }
+  return overlay;
+}
+
+// 자리·방향: 각 GLB의 옛 명소 좌표를 재서 맞춤 (모델 로컬, m)
+export function applyLandmarkOverlay(id, model) {
+  if (!model || model.userData.landmarkOverlayDone) return;
+  if (id === 'seoul-tower') {
+    // 본 모델의 N서울타워 몸체·전망대·안테나만 감춤 (아래 로비 건물과 옆 송신탑은 그대로)
+    hideNodes(model, /^(Shaft|Deck|Mast|Truss|Antenna|TopBeacon|SideWhip|Mullion)/);
+    const t = buildNamsanTower();
+    t.root.position.set(0, 225.5, 0);
+    register(model, t);
+  } else if (id === 'city-gwanghwamun') {
+    // 이순신: 축 (-995.5, -2204), 아래 넓은 단(높이 7.5 아래)과 거북선은 남김
+    const yx = -995.5;
+    const yz = -2204;
+    cutTriangles(model, /Plaza_Hero/, (x, y, z) => {
+      const d = Math.hypot(x - yx, z - yz);
+      return (d < 3.9 && y > 7.3) || (d < 5.5 && y > 15.8);
+    });
+    const yi = buildYiSunsinStatue();
+    yi.root.position.set(yx, 6.8, yz);
+    register(model, yi);
+    // 세종대왕: 축 (-998.8, -2421), 옛 붉은 화강암 기단(14×13m)과 동상만 지움, 앞쪽 과학 기구들은 남김
+    const sx = -998.8;
+    const sz = -2421;
+    cutTriangles(model, /Plaza_Hero/, (x, y, z) => Math.abs(x - sx) < 7.3 && Math.abs(z - sz) < 6.9 && y > 4.5);
+    const sj = buildSejongStatue();
+    sj.root.position.set(sx, 4.2, sz);
+    register(model, sj);
+  } else if (id === 'tokyo-tower') {
+    hideNodes(model, /^(Leg|MainDeck|MidRed|MidWhite|TopDeck|AntRed|AntWhite)/);
+    const t = buildTokyoTower();
+    t.root.position.set(0, 23, 0);
+    register(model, t);
+  } else if (id === 'ny-liberty') {
+    hideNodes(model, /^(PedBase|PedMid|PedTop|RobeBase|Torso|Head|CrownRay|Tablet|RaisedArm|TorchHandle|TorchFlame)/);
+    const t = buildLibertyStatue();
+    t.root.position.set(0, 5, 0);
+    t.root.rotation.y = 0.72; // 투어 카메라(남동쪽) 쪽을 바라봄
+    register(model, t);
+  } else {
+    return;
+  }
+  model.userData.landmarkOverlayDone = true;
+}
