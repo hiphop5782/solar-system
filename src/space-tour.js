@@ -100,7 +100,13 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
   let step = null;
   let t = 0;
   let loopNo = 0;
-  let eventPick = 0;
+  const shuffle = (a) => {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
   let saved = null;
   let cardTimer = null;
   const fromPos = new THREE.Vector3();
@@ -157,13 +163,12 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
     // 가까운 실제 현상이 있으면 그 이벤트부터 (오늘~10일 뒤)
     const soon = upcomingSkyEvents(new Date(), 10)[0];
     if (soon) list.push({ kind: 'event', event: soon.event, real: soon });
-    PLANETS.forEach((id, i) => {
-      if (bodyEntries.get(id)) list.push({ kind: 'planet', id });
-      if (i % 2 === 1 && i < PLANETS.length - 1) {
-        let ev = EVENTS[eventPick++ % EVENTS.length];
-        if (soon && ev === soon.event) ev = EVENTS[eventPick++ % EVENTS.length];
-        list.push({ kind: 'event', event: ev });
-      }
+    // 행성과 우주 이벤트 순서는 매 바퀴 무작위
+    const planets = shuffle(PLANETS.filter((id) => bodyEntries.get(id)));
+    const events = shuffle(EVENTS.filter((ev) => !soon || ev !== soon.event));
+    planets.forEach((id, i) => {
+      list.push({ kind: 'planet', id });
+      if (i % 2 === 1 && i < planets.length - 1 && events.length) list.push({ kind: 'event', event: events.shift() });
     });
     return list;
   }
