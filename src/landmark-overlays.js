@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { buildGwanghwamunGate, buildGwanghwamunProps } from './gwanghwamun-gate.js?v=270';
 import { applyPaving } from './world-pave.js?v=270';
 import { applyCurtainWalls, setCurtainWallNight } from './gangnam-detail.js?v=270';
-import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=270';
+import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=270-plaza1';
 
 const active = new Set(); // 밤낮·깜빡임을 받을 덧씌운 모델들
 let nightNow = 0;

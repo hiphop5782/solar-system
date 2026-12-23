@@ -3,8 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=270';
-import { createSeoulBackdrop } from './seoul-terrain.js?v=270';
-import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=270';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=270-plaza1';
+import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=270-plaza1';
 import { createLandmarkHighlight } from './landmark-highlight.js?v=270';
 
 const METERS_PER_UNIT = 1;
