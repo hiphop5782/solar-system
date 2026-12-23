@@ -247,11 +247,12 @@ export function createPlanetLook({ renderer, bodyEntries, lite }) {
     const entry = bodyEntries.get(id);
     if (!entry) continue;
     if (lite && !BIG.has(id)) continue; // TV: 작은 위성은 원래 그림 그대로(굽는 시간·메모리 아낌)
-    const w = BIG.has(id) ? (small ? 1024 : 2048) : (small ? 512 : 1024);
+    const w = BIG.has(id) ? (small ? 512 : 1024) : 512;
     const map = bake(look, w, false);
     baked.set(id, map);
     if (id === 'moon') continue; // 달은 사진을 먼저 써 보고, 실패하면 구운 것
     const mat = entry.mesh.material;
+    if (mat.map && mat.map !== map) mat.map.dispose();
     mat.map = map;
     mat.color.set(0xffffff);
     if (look[5] > 0) {
@@ -269,7 +270,7 @@ export function createPlanetLook({ renderer, bodyEntries, lite }) {
   if (earth) {
     const mat = earth.mesh.material;
     earth.mesh.geometry = geoHi;
-    loader.load(`${EARTH_TEX}earth_atmos_2048.jpg`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; mat.map = t; mat.needsUpdate = true; });
+    loader.load(`${EARTH_TEX}earth_atmos_2048.jpg`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (mat.map && mat.map !== t) mat.map.dispose(); mat.map = t; mat.needsUpdate = true; });
     loader.load(`${EARTH_TEX}earth_specular_2048.jpg`, (t) => { mat.roughnessMap = t; mat.roughness = 1; mat.needsUpdate = true; });
     loader.load(`${EARTH_TEX}earth_lights_2048.png`, (t) => {
       t.colorSpace = THREE.SRGBColorSpace;
@@ -300,6 +301,7 @@ export function createPlanetLook({ renderer, bodyEntries, lite }) {
       loader.load(`${EARTH_TEX}earth_clouds_1024.png`, (t) => {
         t.colorSpace = THREE.SRGBColorSpace;
         const cm = earth.cloudsMesh.material;
+        if (cm.map && cm.map !== t) cm.map.dispose();
         cm.map = t; cm.color.set(0xffffff); cm.opacity = 0.9; cm.needsUpdate = true;
       });
     }
@@ -308,8 +310,8 @@ export function createPlanetLook({ renderer, bodyEntries, lite }) {
   if (moon) {
     const mat = moon.mesh.material;
     // 빛 지도도 같은 그림: 평소엔 빛이 0이라 티가 안 나고, 월식 때 붉은 빛이 표면 무늬를 따라 보임
-    loader.load(`${EARTH_TEX}moon_1024.jpg`, (t) => { t.colorSpace = THREE.SRGBColorSpace; mat.map = t; mat.emissiveMap = t; mat.color.set(0xffffff); mat.needsUpdate = true; },
-      undefined, () => { mat.map = baked.get('moon'); mat.emissiveMap = mat.map; mat.needsUpdate = true; });
+    loader.load(`${EARTH_TEX}moon_1024.jpg`, (t) => { t.colorSpace = THREE.SRGBColorSpace; if (mat.map && mat.map !== baked.get('moon') && mat.map !== t) mat.map.dispose(); mat.map = t; mat.emissiveMap = t; mat.color.set(0xffffff); mat.needsUpdate = true; },
+      undefined, () => { const prev = mat.map; mat.map = baked.get('moon'); mat.emissiveMap = mat.map; if (prev && prev !== mat.map) prev.dispose(); mat.needsUpdate = true; });
     mat.roughness = 0.95;
   }
 
@@ -369,6 +371,9 @@ export function createPlanetLook({ renderer, bodyEntries, lite }) {
       depthWrite: false
     });
     const ringGeo = new THREE.RingGeometry(1.35, 2.45, small ? 128 : 256, 1);
+    saturn.ringMesh.geometry?.dispose();
+    saturn.ringMesh.material?.map?.dispose();
+    saturn.ringMesh.material?.dispose();
     saturn.ringMesh.geometry = ringGeo;
     saturn.ringMesh.material = ringMat;
     saturn.ringMesh.castShadow = false;

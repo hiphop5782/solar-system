@@ -2,13 +2,13 @@
 // - 한 도시에서 오래 머물며 각 명소를 정면 비행 + 다각도 전환(각도 컷)으로 하나씩 소개
 // - 다국어 리소스(tour-i18n.js) 분리로 추후 국제화(?lang=en 등) 확장 지원
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=249';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=252';
 import {
   detectTourLocale,
   getTourStrings,
   getCityTitleMeta,
   getSpotCaption
-} from './data/tour-i18n.js?v=249';
+} from './data/tour-i18n.js?v=252';
 
 const DEFAULT_LOCALE = detectTourLocale();
 const STR = getTourStrings(DEFAULT_LOCALE);
@@ -218,6 +218,8 @@ export function createLandmarkTour({
   let lastStatusKey = '';
   let lastRenderedSpotKey = '';
   let cardShownForCurSpot = false;
+  let highlightAlpha = 0;
+  let highlightTarget = 0;
 
   // Active shot plan for current spot
   let shotPlan = null;
@@ -375,6 +377,7 @@ export function createLandmarkTour({
     const spot = subSpots[subIdx];
     if (!lm || !spot) return;
     cardShownForCurSpot = true;
+    highlightTarget = 1;
     lastRenderedSpotKey = `${lm.id}:${spot.id}`;
     const cap = getSpotCaption(spot, lm.desc || '', locale);
     spotTitleEl.textContent = cap.name;
@@ -384,6 +387,7 @@ export function createLandmarkTour({
 
   function hideSpotCard() {
     cardShownForCurSpot = false;
+    highlightTarget = 0;
     cardEl.classList.remove('show');
   }
 
@@ -709,6 +713,9 @@ export function createLandmarkTour({
     flightData = null;
     singleSpotFlipped = false;
     cardShownForCurSpot = false;
+    highlightTarget = 0;
+    highlightAlpha = 0;
+    cityController.updateTourHighlight?.(null, 0, 0);
     lastRenderedSpotKey = '';
     clearTimeout(titleTimer);
     clearTimeout(titleHideTimer);
@@ -808,6 +815,8 @@ export function createLandmarkTour({
 
     if (paused) {
       cityController.syncCameraVisuals?.();
+      highlightAlpha += (highlightTarget - highlightAlpha) * Math.min(1, rawDt * (highlightTarget > highlightAlpha ? 4.5 : 5.5));
+      cityController.updateTourHighlight?.(shotPlan?.tgt || null, highlightAlpha, rawDt);
       const tod = describeTimeOfDay(cityController.getNightBlend?.() ?? 0);
       const nextKey = `${group}:${lmIdx}:1:${tod.key}:${subIdx}`;
       if (nextKey !== lastStatusKey) updateStatusUi();
@@ -816,6 +825,9 @@ export function createLandmarkTour({
 
     if (phase === 'fadingOut') {
       phaseT += sDt;
+      highlightTarget = 0;
+      highlightAlpha = Math.max(0, highlightAlpha - rawDt * 4.5);
+      cityController.updateTourHighlight?.(shotPlan?.tgt || null, highlightAlpha, rawDt);
       if (phaseT >= FADE_OUT_SEC) {
         jumpToLandmark(lmIdx + 1);
       }
@@ -945,6 +957,8 @@ export function createLandmarkTour({
 
     controls.update();
     cityController.syncCameraVisuals?.();
+    highlightAlpha += (highlightTarget - highlightAlpha) * Math.min(1, rawDt * (highlightTarget > highlightAlpha ? 4.5 : 5.5));
+    cityController.updateTourHighlight?.(shotPlan?.tgt || null, highlightAlpha, rawDt);
   }
 
   function start(initialGroup = 'all', startId = null) {
@@ -991,6 +1005,9 @@ export function createLandmarkTour({
     fadeEl.classList.remove('on', 'cut');
     titleEl.classList.remove('show');
     hideSpotCard();
+    highlightTarget = 0;
+    highlightAlpha = 0;
+    cityController.updateTourHighlight?.(null, 0, 0);
     document.body.classList.remove('landmark-show', 'landmark-cursor');
     controls.enableDamping = savedDamping;
     state.globeAutoSpin = savedAutoSpin;

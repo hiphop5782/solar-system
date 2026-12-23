@@ -3,7 +3,7 @@
 // 북서(옛 서울)쪽 면과 반대쪽 면에 위아래로 길게 파인 '솔기'가 있고, 그 솔기가 꼭대기 철골 왕관을 두 쪽으로 가름.
 // 외벽은 은빛 유리 + 가는 흰 세로 멀리언 + 층마다 흰 띠. 밤엔 왕관이 하얗게, 솔기에 빛줄기, 꼭대기에 빨간 항공등.
 import * as THREE from 'three';
-import { envCube, setEnvNight } from './landmark-models.js?v=249';
+import { envCube, setEnvNight } from './landmark-models.js?v=252';
 
 // 서울 좌표(N서울타워 원점, m): Gemini 청크와 같은 자리·방향
 export const LOTTE = { x: 10085, z: 4305, baseY: -16.9, rotY: 0.32, height: 555 };
@@ -91,6 +91,7 @@ function makeFacadeTextures() {
   facadeTex.colorSpace = THREE.SRGBColorSpace;
   facadeTex.wrapS = facadeTex.wrapT = THREE.RepeatWrapping;
   facadeTex.anisotropy = 8;
+  facadeTex.userData.sharedTex = true;
 
   // 밤 창 불빛: 사무실 흰빛·호텔 주황빛, 꺼진 창 섞임
   const night = document.createElement('canvas');
@@ -113,6 +114,7 @@ function makeFacadeTextures() {
   facadeNight = new THREE.CanvasTexture(night);
   facadeNight.colorSpace = THREE.SRGBColorSpace;
   facadeNight.wrapS = facadeNight.wrapT = THREE.RepeatWrapping;
+  facadeNight.userData.sharedTex = true;
 
   // 왕관 철골 격자 (마름모 대각 격자, 빈 칸은 투명)
   const lat = document.createElement('canvas');
@@ -133,6 +135,7 @@ function makeFacadeTextures() {
   latticeTex.colorSpace = THREE.SRGBColorSpace;
   latticeTex.wrapS = latticeTex.wrapT = THREE.RepeatWrapping;
   latticeTex.anisotropy = 8;
+  latticeTex.userData.sharedTex = true;
 }
 
 // 환경맵이 없는 도시 장면이라, 유리에 하늘이 비치는 느낌을 셰이더로 흉내 냄 (밤엔 줄어듦)
