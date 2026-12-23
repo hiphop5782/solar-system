@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { LITE, oceanTexture } from './ocean-textures.js?v=271';
+import { LITE, oceanTexture } from './ocean-textures.js?v=272';
 
 // 다이버 바닷속 생물 절차적 모델. 모든 모델은 -Z 방향이 앞이고 단위는 m 입니다.
 // 각 build 함수는 { group, animate(t) } 를 돌려줍니다.
@@ -530,7 +530,9 @@ const WORLD2 = new Set([
   'icefish', 'carp', 'mandarinfish', 'catfish', 'palechub', 'tilapia', 'nileperch', 'elephantfish', 'piranha', 'arapaima', 'cardinaltetra', ...WORLD2_RIGGED
 ]);
 const MODEL_OF = { nilesoftshell: 'softshell' }; // 같은 모델을 쓰는 친구
-const RIGGED_SET = new Set([...RIGGED, ...WORLD2_RIGGED]);
+// 특별한 순간에만 나오는 사람 (tools/ocean-creatures/build_people.py): 그 바다에 들어갈 때 받음
+const EVENT_RIGGED = ['haenyeo'];
+const RIGGED_SET = new Set([...RIGGED, ...WORLD2_RIGGED, ...EVENT_RIGGED]);
 // 미리 받아 두고, 받아졌으면 그 모델을, 아직이면 절차적 모델을 씁니다.
 const GLB_CREATURES = [
   'bluetang', 'emperorangel', 'butterfly', 'reefshark', 'whaleshark', 'stripedbeak',
@@ -540,7 +542,7 @@ const GLB_CREATURES = [
   // 물고기가 아닌 생물 (tools/ocean-creatures/build_creatures.py): 움직이는 부위가 이름 붙은 노드로 나뉘어 있음
   ...RIGGED
 ];
-const ALL_GLB_CREATURES = new Set([...GLB_CREATURES, ...WORLD2]);
+const ALL_GLB_CREATURES = new Set([...GLB_CREATURES, ...WORLD2, ...EVENT_RIGGED]);
 const GLB_VERSION = 6;
 const glbParts = {};
 const glbNodes = {};
@@ -2820,7 +2822,15 @@ function buildCombJelly() {
 }
 const riverSchool = (id, count, color, opts) => () => buildSchool(glbCopy(id) || mergeParts([streamlined(opts.len, opts.len * 0.14, (k) => Math.sin(Math.PI * Math.min(1, k * 0.9 + 0.08)), color, '#eeeeee')]), Math.round(count * (LITE ? 0.6 : 1)), opts);
 
+// 제주 해녀: 몸통 + 어깨·엉덩이 관절에서 움직이는 팔·다리 (모델이 아직이면 parts 없이 빈 무리 → 사건 쪽 간단한 모델을 씀)
+function buildHaenyeo() {
+  const rig = glbRig('haenyeo');
+  if (!rig) return { group: new THREE.Group(), parts: null, animate() {} };
+  return { group: rig.group, parts: rig.parts, animate() {} };
+}
+
 export const CREATURE_BUILDERS = {
+  haenyeo: buildHaenyeo,
   gentoo: buildGentoo,
   weddellseal: buildWeddellSeal,
   orca: buildOrca,

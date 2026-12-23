@@ -3,19 +3,19 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=271';
-import { CONSTELLATIONS } from './data/constellations.js?v=271';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=271';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=271';
-import { createSpaceEventsController } from './events.js?v=271';
-import { createCityDioramaController } from './city.js?v=271';
-import { createOceanController } from './ocean.js?v=271';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=271';
-import { DIVE_SITES } from './data/ocean.js?v=271';
-import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=271';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=271';
-import { createSpaceTour } from './space-tour.js?v=271';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=271';
+import { CELESTIAL_BODIES } from './data/planets.js?v=272';
+import { CONSTELLATIONS } from './data/constellations.js?v=272';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=272';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=272';
+import { createSpaceEventsController } from './events.js?v=272';
+import { createCityDioramaController } from './city.js?v=272';
+import { createOceanController } from './ocean.js?v=272';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=272';
+import { DIVE_SITES } from './data/ocean.js?v=272';
+import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=272';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=272';
+import { createSpaceTour } from './space-tour.js?v=272';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=272';
 import {
   createSunTexture,
   createSunGlowTexture,
