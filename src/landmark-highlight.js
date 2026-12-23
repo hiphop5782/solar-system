@@ -1,4 +1,4 @@
-// ✨ 명소 순회: 지금 보는 명소의 외형에 외곽선(+은은한 채움)을 둘러 강조
+// ✨ 명소 순회: 지금 보는 명소가 은은하게 빛나도록(빛무리 + 가장자리 빛) 강조
 // - 덧씌운 모델(userData.highlightRoot: N서울타워·롯데타워·동상·도쿄타워·자유의 여신상)은 모델 전체에
 // - 그 밖엔 목표 지점 둘레 건물 삼각형 중 서로 붙은 덩어리(건물 하나)를 골라 외곽선용으로 복사
 // - 고를 게 없으면 false 를 돌려줘서 city.js 의 동그라미·화살표가 대신 뜸
@@ -12,34 +12,73 @@ const SEARCH_R = 140; // 목표 둘레에서 건물을 찾는 반경(m)
 const PICK_R = 9; // 목표에서 이만큼 안에 걸친 덩어리를 명소로 봄
 const MAX_TRIS = 400000;
 
-function outlineMaterial() {
+// 글로잉: 모델 둘레로 부풀린 껍데기(뒷면)가 가장자리에서 밝고 바깥으로 갈수록 스러지는 빛무리 + 모델 가장자리 림 빛
+function haloMaterial(scale, strength) {
   const m = new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: new THREE.Color('#ffe14a') }, uOpacity: { value: 0 }, uWidth: { value: 0.0045 } },
+    uniforms: {
+      uColor: { value: new THREE.Color('#ffc955') },
+      uOpacity: { value: 0 },
+      uWidth: { value: 0.014 * scale },
+      uMaxW: { value: 6 * scale },
+      uStrength: { value: strength }
+    },
     vertexShader: `
       uniform float uWidth;
+      uniform float uMaxW;
+      varying vec3 vN;
+      varying vec3 vV;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         vec3 n = normalize(normalMatrix * normal);
-        // 화면에서 늘 비슷한 굵기: 멀수록 더 밀어냄
-        mv.xyz += n * uWidth * max(-mv.z, 1.0);
+        // 화면에서 비슷한 두께로 부풀리되, 작은 명소는 제 크기만큼만
+        mv.xyz += n * min(uWidth * max(-mv.z, 1.0), uMaxW);
+        vN = n;
+        vV = normalize(-mv.xyz);
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `
       uniform vec3 uColor;
       uniform float uOpacity;
-      void main() { gl_FragColor = vec4(uColor, uOpacity); }`,
+      uniform float uStrength;
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        float d = clamp(-dot(normalize(vN), normalize(vV)), 0.0, 1.0);
+        float g = pow(d, 1.6) * uStrength;
+        gl_FragColor = vec4(uColor * g * uOpacity, 1.0);
+      }`,
     side: THREE.BackSide,
     transparent: true,
-    depthWrite: false
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
   });
   m.userData.sharedMat = true;
   return m;
 }
-function fillMaterial() {
-  const m = new THREE.MeshBasicMaterial({
-    color: '#ffd84a',
+function rimMaterial() {
+  const m = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color('#ffd877') }, uOpacity: { value: 0 }, uFill: { value: 0.03 } },
+    vertexShader: `
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vN = normalize(normalMatrix * normal);
+        vV = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      uniform float uFill;
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        float f = 1.0 - clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0);
+        float g = pow(f, 3.0) * 0.75 + uFill;
+        gl_FragColor = vec4(uColor * g * uOpacity, 1.0);
+      }`,
     transparent: true,
-    opacity: 0,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     polygonOffset: true,
@@ -49,16 +88,25 @@ function fillMaterial() {
   m.userData.sharedMat = true;
   return m;
 }
+const LITE = typeof location !== 'undefined' && /[?&]lite=1/.test(location.search);
 
 export function createLandmarkHighlight(root) {
-  const outlineMat = outlineMaterial();
-  const fillMat = fillMaterial();
+  const haloIn = haloMaterial(1, 0.7);
+  const haloOut = haloMaterial(2.6, 0.45);
+  const rimMat = rimMaterial();
+  // TV(가벼운 모드)는 바깥 빛무리 한 겹 생략
+  const MATS = LITE ? [haloIn, rimMat] : [haloOut, haloIn, rimMat];
+  const ORDER = new Map([[haloOut, 19], [haloIn, 20], [rimMat, 21]]);
   let current = null; // { key, attached: Mesh[], own: Group|null, ok }
   let phase = 0;
   const tmpBox = new THREE.Box3();
   const tmpV = new THREE.Vector3();
   const tmpSphere = new THREE.Sphere();
 
+  function setSize(sz = 40) {
+    haloIn.uniforms.uMaxW.value = THREE.MathUtils.clamp(sz * 0.035, 0.25, 9);
+    haloOut.uniforms.uMaxW.value = THREE.MathUtils.clamp(sz * 0.09, 0.6, 22);
+  }
   function setVisible(v) {
     if (!current) return;
     for (const m of current.attached) m.visible = v;
@@ -87,7 +135,7 @@ export function createLandmarkHighlight(root) {
       }
       if (!o.userData.hlBox) o.userData.hlBox = new THREE.Box3().setFromObject(o);
       const b = o.userData.hlBox;
-      const pad = Math.max(10, (b.max.y - b.min.y) * 0.08);
+      const pad = Math.max(26, (b.max.y - b.min.y) * 0.08); // 목표점이 앞마당(월대 등)에 찍힌 경우도 잡게
       const dx = Math.max(b.min.x - pad - target.x, 0, target.x - b.max.x - pad);
       const dz = Math.max(b.min.z - pad - target.z, 0, target.z - b.max.z - pad);
       const d = Math.hypot(dx, dz);
@@ -107,17 +155,19 @@ export function createLandmarkHighlight(root) {
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       // 깜빡이는 항공등·빛 덩어리는 뺌
       if (mats.some((m) => m.blending === THREE.AdditiveBlending || /Beacon|Glow|Flame|Light/i.test(m.name || ''))) return;
-      for (const mat of [outlineMat, fillMat]) {
+      for (const mat of MATS) {
         const h = new THREE.Mesh(o.geometry, mat);
         h.userData.hlPart = true;
         h.userData.noCollision = true;
         h.raycast = () => {};
-        h.renderOrder = mat === outlineMat ? 20 : 21;
+        h.renderOrder = ORDER.get(mat);
         o.add(h);
         attached.push(h);
       }
     });
-    return attached.length ? { attached, own: null } : null;
+    if (!attached.length) return null;
+    const bb = best.userData.hlBox;
+    return { attached, own: null, size: Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z) };
   }
 
   // GLB 건물: 목표 둘레 삼각형 → 맞닿은 꼭짓점끼리 묶어 덩어리 → 목표에 걸친 덩어리만 복사
@@ -242,17 +292,19 @@ export function createLandmarkHighlight(root) {
     const own = new THREE.Group();
     own.name = 'LandmarkOutline';
     own.userData.noCollision = true;
-    for (const mat of [outlineMat, fillMat]) {
+    for (const mat of MATS) {
       const m = new THREE.Mesh(geo, mat);
       m.userData.hlPart = true;
       m.userData.noCollision = true;
       m.raycast = () => {};
-      m.renderOrder = mat === outlineMat ? 20 : 21;
+      m.renderOrder = ORDER.get(mat);
       m.frustumCulled = false;
       own.add(m);
     }
     root.add(own);
-    return { attached: [], own };
+    geo.computeBoundingBox();
+    const gb = geo.boundingBox;
+    return { attached: [], own, size: Math.max(gb.max.x - gb.min.x, gb.max.y - gb.min.y, gb.max.z - gb.min.z) };
   }
 
   return {
@@ -270,17 +322,34 @@ export function createLandmarkHighlight(root) {
       if (!current || current.key !== key) {
         clear();
         const found = pickOverlay(target) || pickGlb(target);
-        current = { key, attached: found?.attached || [], own: found?.own || null, ok: Boolean(found) };
+        current = { key, attached: found?.attached || [], own: found?.own || null, ok: Boolean(found), overlay: Boolean(found && !found.own), retry: 0.8, tries: 0 };
+        // 빛무리 두께 상한: 명소 크기의 일부만큼 (작은 동상이 빛덩이에 묻히지 않게)
+        setSize(found?.size);
         phase = 0;
+      }
+      // 명소 청크·덧씌운 모델이 아직 덜 불러와졌을 수 있음: 처음 몇 초는 다시 찾아 봄
+      if (!current.overlay && current.tries < 8 && (current.retry -= dt) <= 0) {
+        current.retry = 0.8;
+        current.tries++;
+        const ov = pickOverlay(target) || (!current.ok ? pickGlb(target) : null);
+        if (ov) {
+          const keep = current;
+          clear();
+          current = { ...keep, attached: ov.attached, own: ov.own, ok: true, overlay: !ov.own };
+          setSize(ov.size);
+        }
       }
       if (!current.ok) return false;
       setVisible(true);
       phase += dt;
       const pulse = 0.5 + 0.5 * Math.sin(phase * 2.6);
-      outlineMat.uniforms.uOpacity.value = (0.75 + 0.25 * pulse) * alpha;
-      outlineMat.uniforms.uWidth.value = 0.0035 + 0.0022 * pulse;
-      outlineMat.uniforms.uColor.value.set(night > 0.45 ? '#fff27a' : '#ffd23a');
-      fillMat.opacity = (0.05 + 0.09 * pulse) * alpha * (night > 0.45 ? 0.7 : 1);
+      // 숨쉬듯 부드럽게 밝아졌다 어두워짐 (밤엔 덜 눈부시게)
+      const k = alpha * (night > 0.45 ? 0.75 : 1);
+      haloIn.uniforms.uOpacity.value = (0.55 + 0.35 * pulse) * k;
+      haloOut.uniforms.uOpacity.value = (0.45 + 0.4 * pulse) * k;
+      haloIn.uniforms.uWidth.value = 0.012 + 0.004 * pulse;
+      haloOut.uniforms.uWidth.value = 0.03 + 0.012 * pulse;
+      rimMat.uniforms.uOpacity.value = (0.5 + 0.35 * pulse) * k;
       return true;
     },
     clear
