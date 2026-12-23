@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=271';
-import { buildLocator, preloadLocator } from './ocean-locator.js?v=271';
-import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=271';
-import * as DECOR from './ocean-decor.js?v=271';
-import { createOceanAudio } from './ocean-audio.js?v=271';
-import { LITE } from './ocean-textures.js?v=271';
-import { createBehavior } from './ocean-behavior.js?v=271';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=271';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=271';
-import { fitOneLine } from './tour-ui.js?v=271';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=271';
-import { createOceanDex } from './ocean-dex.js?v=271';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=272';
+import { buildLocator, preloadLocator } from './ocean-locator.js?v=272';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=272';
+import * as DECOR from './ocean-decor.js?v=272';
+import { createOceanAudio } from './ocean-audio.js?v=272';
+import { LITE } from './ocean-textures.js?v=272';
+import { createBehavior } from './ocean-behavior.js?v=272';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=272';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=272';
+import { fitOneLine } from './tour-ui.js?v=272';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=272';
+import { createOceanDex } from './ocean-dex.js?v=272';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -2145,6 +2145,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     scene.fog = new THREE.FogExp2(site.water.mid, site.water.fog);
     buildScene();
     const extra = loadSiteModels(site.creatures.map((c) => c.id));
+    if (SITE_EVENTS[site.id]?.includes('haenyeo')) loadSiteModels(['haenyeo']); // 해녀 물질 사건에 나올 사람 모델
     if (extra) {
       // GLB 가 아직이면 이 바다에 사는 생물만 받는 대로 다시 만듦
       const entered = site;

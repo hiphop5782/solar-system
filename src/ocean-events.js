@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { urchinGeo } from './ocean-models.js?v=271';
+import { urchinGeo } from './ocean-models.js?v=272';
 
 // 바닷속 특별한 순간(한 번씩 벌어지는 사건). 바다마다 SITE_EVENTS 에 적힌 사건이 가끔 일어남.
 //  - lava: 하와이 바닥 틈에서 용암이 '베개 모양'으로 밀려 나와 식으며 굳음. 실제 분출은 물을 흐리고 생물에게 위험해서
@@ -1383,6 +1383,22 @@ export function createEventStage(ctx) {
   // ---------- 🤿 제주 해녀 물질 ----------
   // 검은 고무 잠수복, 물안경, 오리발. 엎드려 헤엄치는 자세로 만들고 머리가 -z 쪽
   function makeHaenyeo() {
+    // Blender 로 만든 모델(잠수복·왕눈 물안경·납벨트·오리발·빗창)이 받아져 있으면 그것을, 아니면 아래 간단한 모델
+    const m = ctx.makeCreature('haenyeo');
+    const P = m.parts;
+    if (P?.armL && P.armR && P.legL && P.legR) {
+      m.group.rotation.order = 'YXZ';
+      const grip = new THREE.Group();
+      grip.position.set(0, -0.05, -0.58); // 왼손 손바닥 (어깨 관절 기준)
+      P.armL.add(grip);
+      return {
+        g: m.group,
+        arms: [{ pivot: P.armL, sd: -1 }, { pivot: P.armR, sd: 1 }],
+        legs: [{ pivot: P.legL, sd: -1 }, { pivot: P.legR, sd: 1 }],
+        grip
+      };
+    }
+    drop(m.group);
     const g = new THREE.Group();
     g.rotation.order = 'YXZ';
     const suit = new THREE.MeshStandardMaterial({ color: '#17191e', roughness: 0.5, metalness: 0.05 });
