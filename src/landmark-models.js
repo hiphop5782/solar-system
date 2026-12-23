@@ -1,6 +1,35 @@
 // 클로드가 직접 만든 명소 모델들 (실제 사진 비례 참고). 단위는 m, +Y 위, 정면은 +Z.
 // 각 build 함수는 { root, setNight(b), tick(dt, t) } 를 돌려줌.
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+// Keep the procedural figure for distant views and failed downloads.
+function plazaFigure(root, figure, name, materials) {
+  const lod = new THREE.LOD();
+  lod.position.copy(figure.position);
+  figure.position.set(0, 0, 0);
+  lod.addLevel(figure, 0);
+  root.add(lod);
+  let night = 0;
+  const url = new URL('./assets/models/plaza-' + name + '.glb', import.meta.url);
+  new GLTFLoader().load(url.href, ({ scene }) => {
+    scene.scale.copy(figure.scale);
+    scene.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      mesh.userData.overlay = true;
+      const m = mesh.material;
+      m.envMap = envCube();
+      m.userData.envBase = name === 'king' ? 1.05 : 0.85;
+      m.emissive.copy(materials[0].emissive);
+      m.emissiveIntensity = materials[0].emissiveIntensity;
+      materials.push(m);
+    });
+    setEnvNight(scene, night);
+    lod.levels[0].distance = 115;
+    lod.addLevel(scene, 0);
+  }, undefined, error => console.warn('Plaza statue fallback:', name, error));
+  return b => { night = b; };
+}
 
 const TAU = Math.PI * 2;
 
@@ -759,12 +788,12 @@ export function buildYiSunsinStatue() {
     t.rotation.set(Math.cos(a) * 0.9, 0, -Math.sin(a) * 0.9);
     fig.add(t);
   }
-  root.add(fig);
-
   const mats = [bronze, darkBronze, armor, coat, robe, relief];
+  const updateFigure = plazaFigure(root, fig, 'admiral', mats);
   return {
     root,
     setNight(b) {
+      updateFigure(b);
       const lit = THREE.MathUtils.smoothstep(b, 0.3, 0.85);
       for (const m of mats) {
         m.emissive.setHex(0x0f1a14).lerp(new THREE.Color(0x6b5a32), lit);
@@ -980,12 +1009,12 @@ export function buildSejongStatue() {
     wing.rotation.set(-0.2, s * 0.35, s * -0.2);
     fig.add(wing);
   }
-  root.add(fig);
-
   const mats = [gold, goldPlain, goldDark, throne, relief, boMat];
+  const updateFigure = plazaFigure(root, fig, 'king', mats);
   return {
     root,
     setNight(b) {
+      updateFigure(b);
       const lit = THREE.MathUtils.smoothstep(b, 0.3, 0.85);
       for (const m of mats) {
         m.emissive.setHex(0x2a1d08).lerp(new THREE.Color(0x8a6420), lit);
