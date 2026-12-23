@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { COUNTRIES, getCountrySkyHint } from './data/countries.js?v=27';
 import { createHorizonGroundTexture } from './textures.js?v=27';
-import { createCometTails } from './planet-look.js?v=267';
-import { buildVoyagerModel, buildMarsOrbiterModel } from './probe-models.js?v=267';
+import { createCometTails } from './planet-look.js?v=268';
+import { buildVoyagerModel, buildMarsOrbiterModel } from './probe-models.js?v=268';
+import { createEclipseShadow } from './eclipse-shadow.js?v=268';
 
 function createCometGlowTexture() {
   const canvas = document.createElement('canvas');
@@ -92,6 +93,8 @@ export function createSpaceEventsController({
   const btnCollapseEvent = document.getElementById('btn-collapse-event');
   const btnShowEventBanner = document.getElementById('btn-show-event-banner');
   const playPauseBtnEl = document.getElementById('btn-play-pause');
+  const eclipseShadow = createEclipseShadow(scene); // 일식 때 지구에 드리우는 달 그림자 (클로드)
+  const _sunW = new THREE.Vector3();
 
   function setEventBannerCollapsed(collapsed) {
     bannerEl.classList.toggle('collapsed', collapsed);
@@ -600,7 +603,7 @@ export function createSpaceEventsController({
       descEl.textContent =
         '태양 — 달 — 지구가 일직선으로 섰어요! 달이 햇빛을 가려서 지구 표면에 동그란 그림자가 생긴 걸 보세요!';
       controls.target.copy(earthPos);
-      camera.position.set(earthPos.x - 3.6, earthPos.y + 1.8, earthPos.z + 3.8);
+      camera.position.set(earthPos.x - 4.4, earthPos.y + 3.0, earthPos.z + 0.8); // 해 쪽에서 비스듬히: 달과 지구 위 달 그림자가 함께 보이게
     } else if (activeEvent === 'lunar-eclipse') {
       controls.target.copy(earthPos).add(new THREE.Vector3(1.5, 0, 0));
       camera.position.set(earthPos.x + 5.5, earthPos.y + 2.8, earthPos.z + 6.5);
@@ -831,7 +834,7 @@ export function createSpaceEventsController({
 
       const earthPos = getBodyWorldPos('earth');
       controls.target.copy(earthPos);
-      camera.position.set(earthPos.x - 3.6, earthPos.y + 1.8, earthPos.z + 3.8);
+      camera.position.set(earthPos.x - 4.4, earthPos.y + 3.0, earthPos.z + 0.8); // 해 쪽에서 비스듬히: 달과 지구 위 달 그림자가 함께 보이게
 
       showBanner(
         '🌑 개기일식 체험',
@@ -1452,6 +1455,9 @@ export function createSpaceEventsController({
   }
 
   function update(dt) {
+    const sunM = bodyEntries.get('sun')?.mesh;
+    if (sunM) sunM.getWorldPosition(_sunW);
+    eclipseShadow.update(activeEvent === 'solar-eclipse' && !earthViewpoint, bodyEntries.get('earth')?.mesh, bodyEntries.get('moon')?.mesh, _sunW, dt);
     updateComet(dt);
     updateMeteors(dt);
     if (activeEvent === 'moon-probe' || activeEvent === 'mars-probe') {

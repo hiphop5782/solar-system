@@ -2,14 +2,14 @@
 // - 한 도시에서 오래 머물며 각 명소를 정면 비행 + 다각도 전환(각도 컷)으로 하나씩 소개
 // - 다국어 리소스(tour-i18n.js) 분리로 추후 국제화(?lang=en 등) 확장 지원
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=267';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=268';
 import {
   detectTourLocale,
   getTourStrings,
   getCityTitleMeta,
   getSpotCaption
-} from './data/tour-i18n.js?v=267';
-import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=267';
+} from './data/tour-i18n.js?v=268';
+import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=268';
 
 const DEFAULT_LOCALE = detectTourLocale();
 const STR = getTourStrings(DEFAULT_LOCALE);
@@ -167,7 +167,7 @@ export function createLandmarkTour({
       <strong class="lt-badge"></strong>
       <span class="lt-sub"></span>
     </div>
-    <div class="landmark-tour-controls" role="toolbar" aria-label="명소 순회 조작">
+    <div class="landmark-tour-controls" role="toolbar" aria-label="명소 여행 조작">
       <div class="lt-groups"></div>
       <div class="lt-actions">
         <button type="button" class="lt-btn lt-prev" title="${str.ui.prevCityTitle}">◀</button>
@@ -1050,7 +1050,7 @@ export function createLandmarkTour({
     b.className = 'lt-btn lt-group-btn';
     b.dataset.group = col.id;
     b.textContent = col.label;
-    b.title = `${col.fullLabel} 순회`;
+    b.title = `${col.fullLabel} 여행`;
     b.addEventListener('click', () => {
       b.blur();
       setGroup(col.id, false);

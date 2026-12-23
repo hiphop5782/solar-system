@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=267';
-import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=267';
-import * as DECOR from './ocean-decor.js?v=267';
-import { createOceanAudio } from './ocean-audio.js?v=267';
-import { LITE } from './ocean-textures.js?v=267';
-import { createBehavior } from './ocean-behavior.js?v=267';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=267';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=267';
-import { fitOneLine } from './tour-ui.js?v=267';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=267';
-import { createOceanDex } from './ocean-dex.js?v=267';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=268';
+import { buildLocator, preloadLocator } from './ocean-locator.js?v=268';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=268';
+import * as DECOR from './ocean-decor.js?v=268';
+import { createOceanAudio } from './ocean-audio.js?v=268';
+import { LITE } from './ocean-textures.js?v=268';
+import { createBehavior } from './ocean-behavior.js?v=268';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=268';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=268';
+import { fitOneLine } from './tour-ui.js?v=268';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=268';
+import { createOceanDex } from './ocean-dex.js?v=268';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -2026,17 +2027,19 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   function showSiteTitle() {
     el.showTitle.innerHTML = `<strong>${site.emoji} ${esc(site.name)}</strong><span>${esc(site.shortName)} · ${WEATHER[weather].icon} ${WEATHER[weather].label}</span>`;
     fitOneLine(el.showTitle.querySelector('strong'));
+    el.showTitle.append(buildLocator(site)); // 어느 나라 어디쯤인지 작은 지도
     el.showTitle.classList.add('show');
-    titleT = 6;
+    titleT = 8;
   }
   function setShowMode(on) {
     if (showMode === on || (on && !active)) return;
     showMode = on;
     document.body.classList.toggle('ocean-show', on);
     el.tvBtn.classList.toggle('active', on);
-    el.tvBtn.textContent = on ? '📺 순회 끝내기' : '📺 바다 순회 모드';
+    el.tvBtn.textContent = on ? '📺 여행 끝내기' : '📺 바다 여행 모드';
     if (on) {
       resetTour();
+      preloadLocator();
       setSitePicker(false);
       setAutoSwim(true); // 보던 친구가 있어도 순회를 새로 시작
       setUiHidden(true, true);
