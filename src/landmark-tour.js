@@ -2,13 +2,14 @@
 // - 한 도시에서 오래 머물며 각 명소를 정면 비행 + 다각도 전환(각도 컷)으로 하나씩 소개
 // - 다국어 리소스(tour-i18n.js) 분리로 추후 국제화(?lang=en 등) 확장 지원
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=252';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=266';
 import {
   detectTourLocale,
   getTourStrings,
   getCityTitleMeta,
   getSpotCaption
-} from './data/tour-i18n.js?v=252';
+} from './data/tour-i18n.js?v=266';
+import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=266';
 
 const DEFAULT_LOCALE = detectTourLocale();
 const STR = getTourStrings(DEFAULT_LOCALE);
@@ -518,6 +519,15 @@ export function createLandmarkTour({
       if (s2 > -40) a2End.y = Math.max(a2End.y, s2 + (isCloseTemple ? 5 : 10));
     }
 
+    // 정밀 모델 명소(광화문 등): 두 번째 장면은 사람 눈높이로 걸어 들어가며 올려다봄 (클로드)
+    const eyeShot = lm.id === 'seoul-tower' ? HERO_EYE_SHOTS[spot.id] : null;
+    if (eyeShot) {
+      const at = (xz) => {
+        const g = cityController.getSurfaceHeightAt?.(xz[0], xz[1], 1.5) ?? -50;
+        return new THREE.Vector3(xz[0], Math.max(g > -40 ? g : 2, 1.2) + eyeShot.eye, xz[1]);
+      };
+      return { tgt, a1Start, a1End, a2Start: at(eyeShot.from), a2End: at(eyeShot.to), a2Tgt: new THREE.Vector3(...eyeShot.look), a2Eye: true };
+    }
     return { tgt, a1Start, a1End, a2Start, a2End };
   }
 
@@ -940,7 +950,8 @@ export function createLandmarkTour({
     } else if (spotStage === 'cutOut') {
       if (stageT >= CUT_HALF_SEC) {
         camera.position.copy(shotPlan.a2Start);
-        controls.target.copy(shotPlan.tgt);
+        controls.target.copy(shotPlan.a2Tgt || shotPlan.tgt);
+        if (shotPlan.a2Eye) highlightTarget = 0; // 눈높이 장면은 외곽선 없이 실제 모습만
         fadeEl.classList.remove('on');
         spotStage = 'angle2';
         stageT = 0;
@@ -949,7 +960,7 @@ export function createLandmarkTour({
       if (stageT >= 0.35 && fadeEl.classList.contains('cut')) fadeEl.classList.remove('cut');
       const k = ease(Math.min(1, stageT / ANGLE2_SEC));
       camera.position.lerpVectors(shotPlan.a2Start, shotPlan.a2End, k);
-      controls.target.copy(shotPlan.tgt);
+      controls.target.copy(shotPlan.a2Tgt || shotPlan.tgt);
       if (stageT >= ANGLE2_SEC) {
         advanceToNextSpotOrCity();
       }

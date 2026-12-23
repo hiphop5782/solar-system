@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=252';
-import { createSeoulBackdrop } from './seoul-terrain.js?v=252';
-import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=252';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=266';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=266';
+import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=266';
+import { createLandmarkHighlight } from './landmark-highlight.js?v=266';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -459,6 +460,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   const glbSharedTexCache = new Map();
   let mountainTreeAssets = null;
   let spotHighlight = null;
+  let landmarkHighlight = null; // 명소 외형 외곽선 강조 (클로드, landmark-highlight.js)
   const _hlProj = new THREE.Vector3();
   const envShaderUniforms = {
     uCityTime: { value: 0 },
@@ -3008,6 +3010,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function ensureSpotHighlight() {
     if (spotHighlight || !root) return;
+    landmarkHighlight = createLandmarkHighlight(root);
     const grp = new THREE.Group();
     grp.name = 'LandmarkTourSpotHighlight';
     grp.visible = false;
@@ -3131,6 +3134,11 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     ensureSpotHighlight();
     if (!spotHighlight) return;
     const a = THREE.MathUtils.clamp(alpha || 0, 0, 1);
+    // 명소 외형에 외곽선을 두를 수 있으면 그걸로 강조하고 동그라미·화살표는 숨김 (못 찾는 곳만 동그라미·화살표)
+    if (landmarkHighlight?.update(active ? targetVec : null, a, dt, nightBlend)) {
+      spotHighlight.group.visible = false;
+      return;
+    }
     if (!active || !targetVec || a <= 0.005) {
       spotHighlight.group.visible = false;
       return;
@@ -4061,7 +4069,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=252`,
+      `./src/assets/models/${id}.glb?v=266`,
       (gltf) => {
         if (!active || seq !== loadSeq) {
           disposeObjTree(gltf.scene);
@@ -4118,7 +4126,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             updateSeoulChunkStreaming(true);
             populateMountainForest(model, 2800);
           }, 120);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=252', (bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=266', (bGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(bGltf.scene);
               return;
@@ -4138,7 +4146,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           });
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=252', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=266', (wGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(wGltf.scene);
               return;
@@ -4179,7 +4187,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=252`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=266`, (cGltf) => {
               if (!active || seq !== loadSeq) {
                 disposeObjTree(cGltf.scene);
                 return;
@@ -4333,7 +4341,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=252`,
+        `./src/assets/models/${chunk.id}.glb?v=266`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) {
@@ -4419,6 +4427,15 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         sunLight.target.position.set(controls.target.x, 0, controls.target.z);
         sampleSunOffset(nightBlend, _tmpVecA);
         sunLight.position.set(_tmpVecA.x + controls.target.x, _tmpVecA.y, _tmpVecA.z + controls.target.z);
+        // 가까이 볼수록 그림자 범위를 좁혀 선명하게 (멀면 원래 ±2400) (클로드)
+        const sc = sunLight.shadow.camera;
+        const half = THREE.MathUtils.clamp(camera.position.distanceTo(controls.target) * 4, 220, 2400);
+        if (Math.abs(sc.right - half) > 2) {
+          sc.left = -half;
+          sc.right = half;
+          sc.top = half;
+          sc.bottom = -half;
+        }
         sunLight.shadow.camera.updateProjectionMatrix();
       }
     }
