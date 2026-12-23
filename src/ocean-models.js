@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { LITE, oceanTexture } from './ocean-textures.js?v=272';
+import { LITE, oceanTexture } from './ocean-textures.js?v=273';
 
 // 다이버 바닷속 생물 절차적 모델. 모든 모델은 -Z 방향이 앞이고 단위는 m 입니다.
 // 각 build 함수는 { group, animate(t) } 를 돌려줍니다.
@@ -543,7 +543,7 @@ const GLB_CREATURES = [
   ...RIGGED
 ];
 const ALL_GLB_CREATURES = new Set([...GLB_CREATURES, ...WORLD2, ...EVENT_RIGGED]);
-const GLB_VERSION = 6;
+const GLB_VERSION = 7;
 const glbParts = {};
 const glbNodes = {};
 let glbPromise = null;

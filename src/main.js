@@ -3,19 +3,23 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=272';
-import { CONSTELLATIONS } from './data/constellations.js?v=272';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=272';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=272';
-import { createSpaceEventsController } from './events.js?v=272';
-import { createCityDioramaController } from './city.js?v=272';
-import { createOceanController } from './ocean.js?v=272';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=272';
-import { DIVE_SITES } from './data/ocean.js?v=272';
-import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=272';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=272';
-import { createSpaceTour } from './space-tour.js?v=272';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=272';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { CELESTIAL_BODIES } from './data/planets.js?v=273';
+import { CONSTELLATIONS } from './data/constellations.js?v=273';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=273';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=273';
+import { createSpaceEventsController } from './events.js?v=273';
+import { createCityDioramaController } from './city.js?v=273';
+import { createOceanController } from './ocean.js?v=273';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=273';
+import { DIVE_SITES } from './data/ocean.js?v=273';
+import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=273';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=273';
+import { createSpaceTour } from './space-tour.js?v=273';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=273';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -86,6 +90,38 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 container.appendChild(renderer.domElement);
+
+let cityComposer = null;
+let cityBloomPass = null;
+function ensureCityComposer() {
+  if (TV_BROWSER || cityComposer) return cityComposer;
+  const pr = renderer.getPixelRatio();
+  const rt = new THREE.WebGLRenderTarget(
+    Math.max(1, Math.floor(window.innerWidth * pr)),
+    Math.max(1, Math.floor(window.innerHeight * pr)),
+    { type: THREE.HalfFloatType, samples: 2 }
+  );
+  cityComposer = new EffectComposer(renderer, rt);
+  cityComposer.setPixelRatio(pr);
+  cityComposer.setSize(window.innerWidth, window.innerHeight);
+  cityComposer.addPass(new RenderPass(scene, camera));
+  cityBloomPass = new UnrealBloomPass(
+    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    0.26,
+    0.52,
+    0.92
+  );
+  cityComposer.addPass(cityBloomPass);
+  cityComposer.addPass(new OutputPass());
+  return cityComposer;
+}
+function disposeCityComposer() {
+  if (!cityComposer) return;
+  cityBloomPass?.dispose?.();
+  cityComposer.dispose();
+  cityComposer = null;
+  cityBloomPass = null;
+}
 
 const labelRenderer = new CSS2DRenderer();
 labelRenderer.setSize(window.innerWidth, window.innerHeight);
@@ -882,7 +918,7 @@ const globeDracoLoader = new DRACOLoader();
 globeDracoLoader.setDecoderPath('./src/assets/draco/');
 globeDracoLoader.setWorkerLimit(1);
 globeLandmarkLoader.setDRACOLoader(globeDracoLoader);
-const cityController = createCityDioramaController({ scene, camera, controls, ambientLight });
+const cityController = createCityDioramaController({ scene, camera, controls, ambientLight, renderer });
 const oceanController = createOceanController({
   scene,
   camera,
@@ -1234,16 +1270,19 @@ function initStandaloneGlobe() {
           }
         }
         const countryLandmarks = TOURIST_LANDMARKS.filter((lm) => lm.countryId === c.id);
-        if (c.id === 'kr' && countryLandmarks.length > 0) {
+        if ((c.id === 'kr' || c.id === 'jp') && countryLandmarks.length > 0) {
+          const isKr = c.id === 'kr';
           const lmMenuBtn = document.createElement('button');
           lmMenuBtn.type = 'button';
           lmMenuBtn.className = 'globe-city-btn';
           lmMenuBtn.style.borderColor = 'rgba(251, 191, 36, 0.72)';
           lmMenuBtn.style.background = 'rgba(251, 191, 36, 0.16)';
           lmMenuBtn.style.color = '#fef3c7';
-          lmMenuBtn.textContent = '🏛️ 명소 보기';
+          lmMenuBtn.textContent = isKr ? '🏛️ 명소 보기' : `🗾 일본 주요 도시 (${countryLandmarks.length}곳 3D)`;
           lmMenuBtn.addEventListener('click', () => {
-            globeDescEl.textContent = '🏛️ 대한민국 주요 명소 3D 투어 — 원하는 지역을 누르면 실제 지형·건물 3D 시뮬레이션으로 이동해요!';
+            globeDescEl.textContent = isKr
+              ? '🏛️ 대한민국 주요 명소 3D 투어 — 원하는 지역을 누르면 실제 지형·건물 3D 시뮬레이션으로 이동해요!'
+              : '🗾 일본 주요 도시 고증 3D 시뮬레이션 — 실제 국토지리원 지형(DEM)과 역사 건축 고증으로 구현한 도시로 이동해요!';
             globeCitiesEl.innerHTML = '';
             for (const lm of countryLandmarks) {
               const lBtn = document.createElement('button');
@@ -3234,7 +3273,7 @@ function buildGlobeLandmarkMiniatures() {
     labelObj.visible = false;
     holder.add(labelObj);
 
-    if (lm.id.startsWith('kr-')) {
+    if (lm.id.startsWith('kr-') || lm.id.startsWith('jp-')) {
       const pinStem = new THREE.Mesh(
         new THREE.CylinderGeometry(0.012, 0.02, 0.16, 8),
         new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
@@ -3438,7 +3477,7 @@ const SEOUL_SPOT_TABS = [
   {
     id: 'gangnam',
     label: '🏙️ 강남·동부',
-    ids: new Set(['seongsu', 'ttukseom-jabeolle', 'banpo-sevit', 'gangnam', 'coex', 'lotte-tower', 'seocho-arts', 'gwangjin-konkuk', 'olympic-park', 'gangdong-cheonho', 'gaepo-yangjae', 'suseo-munjeong'])
+    ids: new Set(['seongsu', 'ttukseom-jabeolle', 'banpo-sevit', 'gangnam', 'gangnam-street', 'coex', 'lotte-tower', 'seocho-arts', 'gwangjin-konkuk', 'olympic-park', 'gangdong-cheonho', 'gaepo-yangjae', 'suseo-munjeong'])
   },
   {
     id: 'outer',
@@ -3535,15 +3574,17 @@ function renderCityTimeButtons(landmark) {
     }
   }
 
-  let krCities = [];
-  if (landmark.countryId === 'kr') {
-    krCities = TOURIST_LANDMARKS.filter((item) => item.countryId === 'kr');
+  let regionalCities = [];
+  const isRegionalMultiCity = landmark.countryId === 'kr' || landmark.countryId === 'jp';
+  if (isRegionalMultiCity) {
+    regionalCities = TOURIST_LANDMARKS.filter((item) => item.countryId === landmark.countryId);
+    const isKr = landmark.countryId === 'kr';
     const toggleBtn = document.createElement('button');
     toggleBtn.type = 'button';
     toggleBtn.className = `globe-city-btn city-kr-toggle${krCitiesExpanded ? ' active' : ''}`;
     toggleBtn.setAttribute('aria-expanded', krCitiesExpanded ? 'true' : 'false');
-    toggleBtn.textContent = `🗺️ 전국 ${krCities.length}개 도시 ${krCitiesExpanded ? '▴' : '▾'}`;
-    toggleBtn.title = '대한민국 전국 3D 도시 목록 접기/펼치기';
+    toggleBtn.textContent = `${isKr ? '🗺️ 전국' : '🗾 일본'} ${regionalCities.length}개 도시 ${krCitiesExpanded ? '▴' : '▾'}`;
+    toggleBtn.title = isKr ? '대한민국 전국 3D 도시 목록 접기/펼치기' : '일본 주요 3D 도시 목록 접기/펼치기';
     toggleBtn.addEventListener('click', () => {
       toggleBtn.blur();
       krCitiesExpanded = !krCitiesExpanded;
@@ -3582,21 +3623,21 @@ function renderCityTimeButtons(landmark) {
     globeLandmarksBarEl.appendChild(spotsRow);
   }
 
-  if (landmark.countryId === 'kr' && krCitiesExpanded && krCities.length > 0) {
+  if (isRegionalMultiCity && krCitiesExpanded && regionalCities.length > 0) {
     const krRow = document.createElement('div');
     krRow.className = 'city-bar-row kr-shelf';
-    for (const krLm of krCities) {
+    for (const regLm of regionalCities) {
       const kBtn = document.createElement('button');
       kBtn.type = 'button';
-      kBtn.className = `globe-city-btn${krLm.id === landmark.id ? ' active' : ''}`;
+      kBtn.className = `globe-city-btn${regLm.id === landmark.id ? ' active' : ''}`;
       kBtn.style.borderColor = 'rgba(56, 189, 248, 0.55)';
-      kBtn.style.background = krLm.id === landmark.id ? 'rgba(56, 189, 248, 0.30)' : 'rgba(56, 189, 248, 0.12)';
-      kBtn.textContent = `${krLm.emoji} ${krLm.city}`;
-      kBtn.title = krLm.name;
+      kBtn.style.background = regLm.id === landmark.id ? 'rgba(56, 189, 248, 0.30)' : 'rgba(56, 189, 248, 0.12)';
+      kBtn.textContent = `${regLm.emoji} ${regLm.city}`;
+      kBtn.title = regLm.name;
       kBtn.addEventListener('click', () => {
         kBtn.blur();
-        if (krLm.id !== landmark.id) {
-          enterCityDiorama(krLm);
+        if (regLm.id !== landmark.id) {
+          enterCityDiorama(regLm);
           scheduleUrlSync();
         }
       });
@@ -3832,6 +3873,7 @@ function exitCityDiorama(restoreGlobe = true) {
   if (!state.cityMode) return;
   state.cityMode = false;
   cityController.exit();
+  disposeCityComposer();
   syncCityModeMenuUI(false);
   globeLandmarksBarEl?.classList.remove('city-sim-bar');
   globeLandmarksBarEl?.classList.add('hidden');
@@ -4461,6 +4503,11 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   labelRenderer.setSize(window.innerWidth, window.innerHeight);
+  if (cityComposer) {
+    cityComposer.setPixelRatio(renderer.getPixelRatio());
+    cityComposer.setSize(window.innerWidth, window.innerHeight);
+    cityBloomPass?.resolution.set(window.innerWidth, window.innerHeight);
+  }
 });
 
 // --- Initialize & Animate ---
@@ -4666,12 +4713,20 @@ function tvMainMenu() {
       });
     }
     const krCities = TOURIST_LANDMARKS.filter((lm) => lm.countryId === 'kr');
-    const worldCities = TOURIST_LANDMARKS.filter((lm) => lm.countryId !== 'kr');
+    const jpCities = TOURIST_LANDMARKS.filter((lm) => lm.countryId === 'jp');
+    const worldCities = TOURIST_LANDMARKS.filter((lm) => lm.countryId !== 'kr' && lm.countryId !== 'jp');
     items.push({
       label: `🇰🇷 대한민국 3D 도시 (${krCities.length})`,
       run: () => ({
         title: '🇰🇷 대한민국 도시 선택',
         items: krCities.map((lm) => ({ label: `${lm.emoji} ${lm.city} — ${lm.name}`, run: () => tvEnterCity(lm) }))
+      })
+    });
+    items.push({
+      label: `🗾 일본 주요 도시 3D (${jpCities.length})`,
+      run: () => ({
+        title: '🗾 일본 주요 도시 선택',
+        items: jpCities.map((lm) => ({ label: `${lm.emoji} ${lm.city} — ${lm.name}`, run: () => tvEnterCity(lm) }))
       })
     });
     items.push({
@@ -5103,7 +5158,10 @@ function applyShareParamsFromUrl() {
       }
       const fs = params.get('fs');
       if (fs) {
-        cityController.setActiveSpotId?.(fs);
+        const hasExplicitCam = !!(params.get('v') || params.get('cam'));
+        const matchedSpot = !hasExplicitCam ? (cityController.getFastSpots?.() || []).find((s) => s.id === fs) : null;
+        if (matchedSpot) cityController.teleportToSpot?.(matchedSpot);
+        else cityController.setActiveSpotId?.(fs);
       }
       renderCityTimeButtons(lm);
       if (params.get('gp') === '1') {
@@ -5523,7 +5581,11 @@ function animate() {
 
   // 다이버 시점은 카메라를 직접 움직이므로 OrbitControls 가 덮어쓰지 않게 함
   if (!state.oceanMode) controls.update();
-  renderer.render(scene, camera);
+  if (state.cityMode && !TV_BROWSER) {
+    ensureCityComposer().render();
+  } else {
+    renderer.render(scene, camera);
+  }
   labelRenderer.render(scene, camera);
 }
 

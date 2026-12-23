@@ -202,17 +202,17 @@ def stripedbeak_fin(slot, U, V):
 
 
 SPECIES = {
-    'bluetang': dict(len=0.3, H=0.075, W=0.022, peak=0.38, ped=0.14, nose=0.8, belly=0.95, mouth=0.02, eye=0.11, eyeK=0.13,
+    'bluetang': dict(len=0.3, H=0.075, W=0.022, peak=0.38, ped=0.14, nose=0.8, belly=0.95, mouth=0.02, gapeK=0.045, eye=0.11, eyeK=0.13,
                      dorsal=[(0.18, 0), (0.25, 0.16), (0.55, 0.22), (0.8, 0.18), (0.88, 0)],
                      anal=[(0.45, 0), (0.52, 0.17), (0.78, 0.16), (0.87, 0)],
                      tail=[(0, -0.02), (0.18, 0.12), (0.14, 0.02), (0.14, -0.02), (0.18, -0.12), (0, 0.02)],
                      pect=(0.3, 0.07, 0.4), body=bluetang_body, fin=bluetang_fin, tex=512, iris='#1b2b4a'),
-    'emperorangel': dict(len=0.38, H=0.12, W=0.03, peak=0.36, ped=0.16, nose=0.65, belly=1.0, mouth=0.01, eye=0.08, eyeK=0.13,
+    'emperorangel': dict(len=0.38, H=0.12, W=0.03, peak=0.36, ped=0.16, nose=0.65, belly=1.0, mouth=0.01, gapeK=0.05, eye=0.08, eyeK=0.13,
                          dorsal=[(0.25, 0), (0.32, 0.12), (0.6, 0.2), (0.85, 0.24), (0.9, 0)],
                          anal=[(0.4, 0), (0.48, 0.12), (0.8, 0.2), (0.89, 0)],
                          tail=[(0, -0.02), (0.15, 0.09), (0.2, 0.0), (0.15, -0.09), (0, 0.02)],
                          pect=(0.3, 0.06, 0.45), body=angel_body, fin=angel_fin, tex=512, iris='#0d1530'),
-    'butterfly': dict(len=0.2, H=0.065, W=0.012, peak=0.4, ped=0.18, nose=0.55, belly=1.0, mouth=0.012, eye=0.1, eyeK=0.12,
+    'butterfly': dict(len=0.2, H=0.065, W=0.012, peak=0.4, ped=0.18, nose=0.55, belly=1.0, mouth=0.012, gapeK=0.04, eye=0.1, eyeK=0.12,
                       dorsal=[(0.2, 0), (0.3, 0.12), (0.65, 0.13), (0.84, 0.1), (0.9, 0)],
                       anal=[(0.45, 0), (0.55, 0.1), (0.8, 0.1), (0.89, 0)],
                       tail=[(0, -0.02), (0.12, 0.07), (0.15, 0.0), (0.12, -0.07), (0, 0.02)],
@@ -454,7 +454,7 @@ TAIL_SQUARE = [(0, -0.02), (0.15, 0.09), (0.17, 0.0), (0.15, -0.09), (0, 0.02)]
 LOW = dict(ring=14, stations=16, cuts=0, eyeseg=(8, 6), school=True, tex=128)
 
 SPECIES.update({
-    'clownfish': dict(len=0.2, H=0.05, W=0.024, peak=0.38, ped=0.22, nose=0.9, belly=1.0, mouth=0.0, eye=0.14, eyeK=0.12,
+    'clownfish': dict(len=0.2, H=0.05, W=0.024, peak=0.38, ped=0.22, nose=0.9, belly=1.0, mouth=0.0, gapeK=0.06, eye=0.14, eyeK=0.12,
                       dorsal=[(0.25, 0), (0.3, 0.1), (0.42, 0.07), (0.5, 0.12), (0.78, 0.1), (0.84, 0)],
                       anal=[(0.55, 0), (0.6, 0.09), (0.8, 0.08), (0.84, 0)], tail=TAIL_ROUND, pect=(0.3, 0.035, 0.5),
                       body=clown_body, fin=clown_fin, tex=256, school=True, iris='#2a1606'),
@@ -466,15 +466,15 @@ SPECIES.update({
                      dorsal=[(0.3, 0), (0.34, 0.06), (0.78, 0.08), (0.86, 0.12), (0.9, 0)], anal=[(0.6, 0), (0.64, 0.07), (0.84, 0.1), (0.88, 0)],
                      tail=TAIL_ROUND, pect=(0.3, 0.14, 0.5), body=napoleon_body,
                      fin=fin_simple('#2f8577', '#c9cf66', 0.82), tex=1024, iris='#c4a23a'),
-    'moorishidol': dict(len=0.22, H=0.085, W=0.012, peak=0.42, ped=0.18, nose=0.4, belly=1.0, mouth=0.01, eye=0.09, eyeK=0.16,
+    'moorishidol': dict(len=0.22, H=0.085, W=0.012, peak=0.42, ped=0.18, nose=0.4, belly=1.0, mouth=0.01, gapeK=0.04, eye=0.09, eyeK=0.16,
                         dorsal=[(0.3, 0), (0.34, 0.3), (0.38, 0.7), (0.43, 1.05), (0.47, 1.1), (0.46, 0.95), (0.43, 0.5), (0.6, 0.18), (0.82, 0.1), (0.86, 0)],
                         anal=[(0.4, 0), (0.48, 0.3), (0.62, 0.2), (0.85, 0.08), (0.87, 0)], tail=TAIL_SQUARE, pect=(0.32, 0.03, 0.4),
                         body=moorish_body, fin=moorish_fin, tex=256, school=True, iris='#121216'),
-    'triggerfish': dict(len=0.3, H=0.08, W=0.03, peak=0.45, ped=0.18, nose=0.55, belly=1.0, mouth=0.0, eye=0.08, eyeK=0.2,
+    'triggerfish': dict(len=0.3, H=0.08, W=0.03, peak=0.45, ped=0.18, nose=0.55, belly=1.0, mouth=0.0, gapeK=0.055, eye=0.08, eyeK=0.2,
                         dorsal=[(0.5, 0), (0.55, 0.12), (0.8, 0.07), (0.85, 0)], anal=[(0.52, 0), (0.57, 0.11), (0.8, 0.07), (0.85, 0)],
                         tail=TAIL_SQUARE, pect=(0.33, 0.03, 0.4), body=trigger_body,
                         fin=fin_simple(['#e9e4d2', '#e9e4d2', '#c9b48a', '#e9e4d2']), tex=512, iris='#1b1b20'),
-    'grouper': dict(len=1.8, H=0.3, W=0.22, peak=0.36, ped=0.24, nose=0.75, belly=0.95, mouth=0.025, eye=0.045, eyeK=0.11,
+    'grouper': dict(len=1.8, H=0.3, W=0.22, peak=0.36, ped=0.24, nose=0.75, belly=0.95, mouth=0.025, gapeK=0.115, gapeDepth=0.5, eye=0.05, eyeK=0.11,
                     dorsal=[(0.25, 0), (0.3, 0.06), (0.55, 0.05), (0.62, 0.09), (0.82, 0.08), (0.86, 0)],
                     anal=[(0.62, 0), (0.66, 0.08), (0.82, 0.07), (0.85, 0)], tail=TAIL_ROUND, pect=(0.3, 0.2, 0.5),
                     body=grouper_body, fin=grouper_fin, tex=1024, iris='#c9a23a', rough=0.55),
@@ -494,7 +494,7 @@ SPECIES.update({
                      dorsal=[(0.25, 0), (0.3, 0.1), (0.5, 0.05), (0.56, 0.08), (0.8, 0.07), (0.84, 0)],
                      anal=[(0.6, 0), (0.63, 0.07), (0.8, 0.06), (0.83, 0)], tail=TAIL_SQUARE, pect=(0.3, 0.05, 0.5),
                      body=rockfish_body, fin=fin_simple('#4a3a2c', '#2a1f19', 0.8), tex=256, school=True, iris='#c9a227'),
-    'filefish': dict(len=0.32, H=0.09, W=0.014, peak=0.45, ped=0.2, nose=0.5, belly=1.0, mouth=0.012, eye=0.08, eyeK=0.18,
+    'filefish': dict(len=0.32, H=0.09, W=0.014, peak=0.45, ped=0.2, nose=0.5, belly=1.0, mouth=0.012, gapeK=0.045, eye=0.08, eyeK=0.18,
                      dorsal=[(0.22, 0), (0.24, 0.14), (0.27, 0.0), (0.5, 0), (0.55, 0.06), (0.82, 0.06), (0.86, 0)],
                      anal=[(0.5, 0), (0.55, 0.06), (0.82, 0.06), (0.86, 0)], tail=TAIL_ROUND, pect=(0.32, 0.025, 0.4),
                      body=filefish_body, fin=fin_simple('#8f8050', '#5f5233', 0.85), tex=256, school=True, iris='#1a1a14'),
@@ -586,15 +586,15 @@ SPECIES.update({
                              (0.35, 0.02), (0.4, 0.36), (0.42, 0.02), (0.47, 0.25), (0.49, 0.02), (0.56, 0.17), (0.8, 0.14), (0.86, 0)],
                      anal=[(0.6, 0), (0.64, 0.12), (0.82, 0.1), (0.86, 0)], tail=TAIL_ROUND, pect=(0.3, 0.2, 1.0),
                      body=lion_body, fin=lion_fin, tex=512, iris='#7a1a10'),
-    'boxfish': dict(len=0.24, H=0.05, W=0.052, peak=0.5, ped=0.3, nose=1.2, belly=1.0, mouth=-0.02, eye=0.16, eyeK=0.18, nexp=5.0,
+    'boxfish': dict(len=0.24, H=0.05, W=0.052, peak=0.5, ped=0.3, nose=1.2, belly=1.0, mouth=-0.02, gapeK=0.035, eye=0.16, eyeK=0.18, nexp=5.0,
                     dorsal=[(0.7, 0), (0.73, 0.06), (0.78, 0.05), (0.8, 0)], anal=[(0.7, 0), (0.73, 0.05), (0.78, 0.04), (0.8, 0)],
                     tail=TAIL_ROUND, pect=(0.33, 0.03, 0.5), body=box_body, fin=fin_simple('#f2c814', '#d9a90a', 0.85),
                     tex=256, iris='#1a1a10'),
-    'puffer': dict(len=0.55, H=0.15, W=0.16, peak=0.42, ped=0.18, nose=1.4, belly=1.0, mouth=0.0, eye=0.13, eyeK=0.17,
+    'puffer': dict(len=0.55, H=0.15, W=0.16, peak=0.42, ped=0.18, nose=1.4, belly=1.0, mouth=0.0, gapeK=0.05, eye=0.13, eyeK=0.17,
                    dorsal=[(0.74, 0), (0.77, 0.06), (0.82, 0.05), (0.84, 0)], anal=[(0.74, 0), (0.77, 0.05), (0.82, 0.04), (0.84, 0)],
                    tail=TAIL_ROUND, pect=(0.36, 0.06, 0.5), body=puffer_body, fin=fin_simple('#a89665', '#6f6040', 0.85),
                    tex=512, iris='#20402a', spines=90, spineLen=0.07),
-    'sunfish': dict(len=1.9, H=0.62, W=0.17, peak=0.42, ped=0.58, nose=0.9, belly=1.0, mouth=0.0, eye=0.06, eyeK=0.12,
+    'sunfish': dict(len=1.9, H=0.62, W=0.17, peak=0.42, ped=0.58, nose=0.9, belly=1.0, mouth=0.0, gapeK=0.04, eye=0.06, eyeK=0.12,
                     dorsal=[(0.62, 0), (0.7, 0.55), (0.8, 0.52), (0.86, 0)], anal=[(0.62, 0), (0.7, 0.5), (0.8, 0.48), (0.86, 0)],
                     tail=[(0, -0.36), (0.05, -0.38), (0.08, -0.25), (0.1, -0.1), (0.1, 0.1), (0.08, 0.25), (0.05, 0.38), (0, 0.36)],
                     tailk=1.0, pect=(0.32, 0.12, 0.4), body=sunfish_body, fin=fin_simple('#8f99a3', '#c9d0d6', 0.9),
@@ -633,6 +633,24 @@ def body_y(sp, k):
     return L / 2 - k * L * BODY_FRAC
 
 
+MOUTH_UP = -0.05  # 입선 높이 (단면 둘레의 up = sin(각도))
+
+
+def has_mouth(sp):
+    return not sp.get('shark') and not sp.get('nomouth') and sp.get('ring', 40) >= 24
+
+
+def gape_k(sp):
+    # 입꼬리 자리: 코끝에서 눈 앞까지 (종마다 gapeK 로 조절)
+    return sp.get('gapeK', sp['eyeK'] * 0.62)
+
+
+def ring_angle(j, RING, warp):
+    # 옆구리(입선 높이)에 꼭짓점을 촘촘히 → 입 홈이 또렷하게. 등·배 쪽은 성글게
+    th = -math.pi / 2 + 2 * math.pi * j / RING
+    return th - warp * math.sin(2 * (th + math.pi / 2)) * 0.5 if warp else th
+
+
 def build_body(sp, name):
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new('UVMap')
@@ -640,16 +658,31 @@ def build_body(sp, name):
     n_exp = sp.get('nexp', 2.3)
     RING = sp.get('ring', 40)
     STATIONS = sp.get('stations', 56)
+    mouth = has_mouth(sp)
+    warp = 0.5 if mouth else 0.0
+    mk = gape_k(sp)
+    depth = sp.get('gapeDepth', 0.5)
+    U = [(ring_angle(j, RING, warp) + math.pi / 2) / (2 * math.pi) for j in range(RING)] + [1.0]
     for s in range(1, STATIONS + 1):
         k = s / STATIONS
         hu, hl, w, cz = profile(sp, k)
         y = body_y(sp, k)
         ring = []
+        t = max(0.0, 1 - k / mk) if mouth else 0.0
         for j in range(RING):
-            a = -math.pi / 2 + 2 * math.pi * j / RING
+            a = ring_angle(j, RING, warp)
             c, sn = math.cos(a), math.sin(a)
             x = w * math.copysign(abs(c) ** (2 / n_exp), c)
             z = cz + (hu if sn > 0 else hl) * math.copysign(abs(sn) ** (2 / n_exp), sn)
+            if t > 0:
+                # 입 홈: 코끝에서 입꼬리까지 옆구리를 안쪽으로 파고, 홈 위아래는 입술처럼 살짝 도톰
+                d = sn - MOUTH_UP
+                tt = t ** 0.55
+                g = math.exp(-(d / 0.09) ** 2)
+                lip = math.exp(-((abs(d) - 0.17) / 0.07) ** 2)
+                x *= 1 - depth * g * tt + 0.07 * lip * tt
+                zm = cz + (hu if MOUTH_UP > 0 else hl) * math.copysign(abs(MOUTH_UP) ** (2 / n_exp), MOUTH_UP)
+                z += (zm - z) * 0.25 * g * tt
             ring.append(bm.verts.new((x, y, z)))
         rings.append((k, ring))
     nose = bm.verts.new((0, body_y(sp, 0), profile(sp, 0.0)[3]))
@@ -664,16 +697,16 @@ def build_body(sp, name):
     for (k0, r0), (k1, r1) in zip(rings, rings[1:]):
         for j in range(RING):
             j2 = (j + 1) % RING
-            u0, u1 = j / RING, (j + 1) / RING
+            u0, u1 = U[j], U[j + 1]
             face([r0[j], r0[j2], r1[j2], r1[j]], [(u0, k0), (u1, k0), (u1, k1), (u0, k1)])
     k0, r0 = rings[0]
     for j in range(RING):
         j2 = (j + 1) % RING
-        face([nose, r0[j2], r0[j]], [((j + 0.5) / RING, 0), ((j + 1) / RING, k0), (j / RING, k0)])
+        face([nose, r0[j2], r0[j]], [((U[j] + U[j + 1]) / 2, 0), (U[j + 1], k0), (U[j], k0)])
     k1, r1 = rings[-1]
     for j in range(RING):
         j2 = (j + 1) % RING
-        face([r1[j], r1[j2], tail_pt], [(j / RING, k1), ((j + 1) / RING, k1), ((j + 0.5) / RING, 1)])
+        face([r1[j], r1[j2], tail_pt], [(U[j], k1), (U[j + 1], k1), ((U[j] + U[j + 1]) / 2, 1)])
     bm.normal_update()
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
@@ -896,9 +929,14 @@ def build_eyes(sp, name, mat_white, mat_black):
     hu, hl, w, cz = profile(sp, k)
     r = sp['H'] * sp['eye'] * 1.45
     y = body_y(sp, k)
+    n_exp = sp.get('nexp', 2.3)
+    zf = 0.28
+    sn = zf ** (n_exp / 2)
+    xs = w * math.sqrt(max(0.0, 1 - sn * sn)) ** (2 / n_exp)  # 그 높이의 실제 몸 표면
     for s in (-1, 1):
-        x = s * w * 0.78
-        z = cz + hu * 0.28
+        # 눈알 바깥 1/3 쯤이 몸 밖으로 볼록 나오게 (통통한 종은 예전 자리면 살 속에 묻혔음)
+        x = s * max(w * 0.78, xs - r * 0.55 * 0.35)
+        z = cz + hu * zf
         seg, rings_ = sp.get('eyeseg', (16, 10))
         bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=rings_, radius=r, location=(x, y, z))
         e = bpy.context.active_object
@@ -950,8 +988,19 @@ def body_texture(sp, name):
         # 아가미 뚜껑 가장자리(어두운 선 + 바로 앞 밝은 테), 입 선, 옆줄
         col = mix(col, col * 0.7, smooth(0.008, 0.0, np.abs(K - kop)) * smooth(0.85, 0.6, np.abs(up)))
         col = mix(col, col * 1.12, smooth(0.03, 0.0, kop - K) * (K < kop) * 0.5 * smooth(0.85, 0.6, np.abs(up)))
-        mouth = (K < 0.045) & (np.abs(up + 0.05) < 0.035) & (np.abs(side) > 0.6)
-        col = mix(col, col * 0.35, mouth * smooth(0.045, 0.02, K))
+        if has_mouth(sp):
+            # 입 홈 안쪽(턱이 벌어지면 보이는 곳)은 어둡게, 입꼬리로 갈수록 가늘게
+            mk = gape_k(sp)
+            tt = np.clip(1 - K / mk, 0, 1) ** 0.55
+            dd = np.abs(up - MOUTH_UP)
+            side_ok = (K < mk) * smooth(0.3, 0.55, np.abs(side))
+            inside = smooth(0.075 * tt + 0.016, 0.035 * tt + 0.006, dd) * side_ok
+            lips = smooth(0.24 * tt + 0.03, 0.15 * tt + 0.02, dd) * (1 - inside) * side_ok * tt
+            col = mix(col, col * 0.72, lips * 0.6)  # 입술 테두리가 살짝 진하게
+            col = mix(col, col * 0.12 + np.array([0.07, 0.015, 0.02], np.float32), inside)
+        else:
+            mouth = (K < 0.045) & (np.abs(up + 0.05) < 0.035) & (np.abs(side) > 0.6)
+            col = mix(col, col * 0.35, mouth * smooth(0.045, 0.02, K))
         lat = (K > kop + 0.03) & (K < 0.92) & (np.abs(up - (0.42 - 0.3 * K)) < 0.012)
         col = mix(col, col * 1.25 + 0.04, lat * 0.6)
     # 몸 위쪽(등)은 진하게, 배는 밝게 — 물속 생물의 기본 그림자 색
