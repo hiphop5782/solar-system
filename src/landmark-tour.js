@@ -19,18 +19,25 @@ export const LANDMARK_TOUR_COLLECTIONS = STR.ui.collections;
 const ALL_PRIORITY_IDS = [
   'seoul-tower',
   'kr-busan-haeundae',
+  'jp-kyoto-kiyomizu',
   'kr-gyeongju-bulguksa',
+  'jp-tokyo-asakusa',
   'paris-eiffel',
   'kr-andong-hahoe',
+  'jp-osaka-castle',
   'rome-colosseum',
   'kr-hapcheon-haeinsa',
+  'jp-yokohama-minato',
   'ny-liberty',
   'kr-buyeo-gungnamji',
   'tokyo-tower',
+  'jp-tokyo-shibuya',
   'london-bigben',
   'kr-gyeongju-historic',
+  'jp-hiroshima-peace',
   'agra-tajmahal',
   'kr-suwon-hwaseong',
+  'jp-sapporo-odori',
   'sydney-opera',
   'kr-jeonju-hanok',
   'giza-pyramid',
@@ -74,6 +81,13 @@ const NIGHT_SCENIC_IDS = new Set([
   'paris-eiffel',
   'london-bigben',
   'tokyo-tower',
+  'jp-tokyo-asakusa',
+  'jp-tokyo-shibuya',
+  'jp-yokohama-minato',
+  'jp-kyoto-kiyomizu',
+  'jp-osaka-castle',
+  'jp-hiroshima-peace',
+  'jp-sapporo-odori',
   'sydney-opera',
   'ny-liberty',
   'rome-colosseum',
@@ -105,6 +119,7 @@ const SEOUL_SPOTS_DEFAULT = [
   'lotte-tower',
   'coex',
   'gangnam',
+  'gangnam-street',
   'seocho-arts',
   'banpo-sevit',
   'museum-kr',
@@ -246,8 +261,11 @@ export function createLandmarkTour({
       const rest = kr.filter((lm) => lm.id !== 'seoul-tower');
       return seoul ? [seoul, ...rest] : kr;
     }
+    if (validGroup === 'jp') {
+      return TOURIST_LANDMARKS.filter((lm) => lm.countryId === 'jp');
+    }
     if (validGroup === 'world') {
-      const world = TOURIST_LANDMARKS.filter((lm) => lm.countryId !== 'kr');
+      const world = TOURIST_LANDMARKS.filter((lm) => lm.countryId !== 'kr' && lm.countryId !== 'jp');
       const paris = world.find((lm) => lm.id === 'paris-eiffel');
       const rest = world.filter((lm) => lm.id !== 'paris-eiffel');
       return paris ? [paris, ...rest] : world;
@@ -432,16 +450,20 @@ export function createLandmarkTour({
   }
 
   function planSpotShots(lm, spot, spotIdx, fromPosVec) {
+    cityController.prefetchSpot?.(spot);
+    const resolved = cityController.resolveSpotPose?.(spot) || spot;
+    const isStreetSpot = !!resolved.streetLevel;
     const isCloseTemple = lm.id === 'kr-gyeongju-bulguksa' || lm.id === 'kr-hapcheon-haeinsa';
-    const clearMargin = isCloseTemple ? 8 : 22;
-    const tgt = new THREE.Vector3(spot.tx, spot.ty, spot.tz);
-    const heroPos = new THREE.Vector3(spot.ox, spot.oy, spot.oz);
+    const isTightView = isCloseTemple || isStreetSpot;
+    const clearMargin = isStreetSpot ? 1.1 : isCloseTemple ? 8 : 22;
+    const tgt = new THREE.Vector3(resolved.tx, resolved.ty, resolved.tz);
+    const heroPos = new THREE.Vector3(resolved.ox, resolved.oy, resolved.oz);
     const heroOff = new THREE.Vector3().subVectors(heroPos, tgt);
-    const baseDist = Math.max(24, heroOff.length());
+    const baseDist = Math.max(isStreetSpot ? 8 : 24, heroOff.length());
 
-    // Angle 1 arrival camera: align along forward incoming vector when tight, or preset hero view on wider hops
+    // Angle 1 arrival camera: align along forward incoming vector when tight, or preset hero view on wide/street hops
     let a1Start = heroPos.clone();
-    if (fromPosVec) {
+    if (fromPosVec && !isStreetSpot) {
       const incoming = new THREE.Vector3().subVectors(tgt, fromPosVec);
       incoming.y = 0;
       const incLen = incoming.length();
@@ -451,38 +473,46 @@ export function createLandmarkTour({
         // Inside close courtyards/squares, arrive cleanly nose-first from previous side to avoid U-turn loops
         incoming.normalize();
         const pullBack = Math.max(36, Math.min(180, heroHoriz * 1.1));
-        a1Start.set(tgt.x - incoming.x * pullBack, Math.max(spot.oy, tgt.y + pullBack * 0.42), tgt.z - incoming.z * pullBack);
+        a1Start.set(tgt.x - incoming.x * pullBack, Math.max(resolved.oy, tgt.y + pullBack * 0.42), tgt.z - incoming.z * pullBack);
       }
     }
-    const surfA1 = cityController.getSurfaceHeightAt?.(a1Start.x, a1Start.z, 4) ?? -50;
-    if (surfA1 > -40) a1Start.y = Math.max(a1Start.y, surfA1 + (isCloseTemple ? 5 : 10));
+    const surfPad = isStreetSpot ? 1.1 : isCloseTemple ? 5 : 10;
+    const surfA1 = cityController.getSurfaceHeightAt?.(a1Start.x, a1Start.z, isStreetSpot ? 1.5 : 4) ?? -50;
+    if (surfA1 > -40) a1Start.y = Math.max(a1Start.y, surfA1 + surfPad);
 
     // Gentle straight nose-first push-in along Angle 1 sightline (ZERO sideways drift)
-    const minPullStop = Math.max(isCloseTemple ? 18 : 28, baseDist * 0.55);
+    const minPullStop = isStreetSpot ? Math.max(8, baseDist * 0.72) : Math.max(isCloseTemple ? 18 : 28, baseDist * 0.55);
     const a1Len = Math.max(1, a1Start.distanceTo(tgt));
-    const pushRatio1 = a1Len > minPullStop ? Math.min(0.20, (a1Len - minPullStop) / a1Len) : 0.08;
+    const pushRatio1 = a1Len > minPullStop ? Math.min(isStreetSpot ? 0.14 : 0.20, (a1Len - minPullStop) / a1Len) : (isStreetSpot ? 0.05 : 0.08);
     const a1End = new THREE.Vector3().lerpVectors(a1Start, tgt, pushRatio1);
-    const surfA1End = cityController.getSurfaceHeightAt?.(a1End.x, a1End.z, 4) ?? -50;
-    if (surfA1End > -40) a1End.y = Math.max(a1End.y, surfA1End + (isCloseTemple ? 5 : 10));
+    const surfA1End = cityController.getSurfaceHeightAt?.(a1End.x, a1End.z, isStreetSpot ? 1.5 : 4) ?? -50;
+    if (surfA1End > -40) a1End.y = Math.max(a1End.y, surfA1End + surfPad);
 
-    // Angle 2: Deliberate alternate framing (side hero, high bird's-eye descent, or reverse skyline)
+    // Angle 2: Deliberate alternate framing (curbside low angle for street showcase, else side/bird's-eye/reverse)
     const style = spotIdx % 3;
-    const rotAnglesDeg =
-      style === 0
+    const rotAnglesDeg = isStreetSpot
+      ? [22, -22, 34, -34, 0]
+      : style === 0
         ? [108, -108, 74, -74, 148, -148, 0]
         : style === 1
           ? [-88, 92, -135, 135, 45, -45, 0]
           : [150, -150, 108, -108, 65, -65, 0];
 
     let a2Start = heroPos.clone();
-    const baseHoriz = Math.max(24, Math.hypot(heroOff.x, heroOff.z));
+    const baseHoriz = Math.max(isStreetSpot ? 6 : 24, Math.hypot(heroOff.x, heroOff.z));
     for (let i = 0; i < rotAnglesDeg.length; i++) {
       const deg = rotAnglesDeg[i];
       const rad = THREE.MathUtils.degToRad(deg);
       const off = heroOff.clone();
       off.applyAxisAngle(THREE.Object3D.DEFAULT_UP, rad);
 
-      if (deg === 0 && i === rotAnglesDeg.length - 1) {
+      if (isStreetSpot) {
+        if (deg === 0 && i === rotAnglesDeg.length - 1) {
+          off.set(heroOff.x * 0.9, Math.max(heroOff.y + 2.4, 3.2), heroOff.z * 0.9);
+        } else {
+          off.y = Math.max(off.y + 0.5, 1.5);
+        }
+      } else if (deg === 0 && i === rotAnglesDeg.length - 1) {
         // Fallback: guaranteed clear elevated overhead perspective
         off.set(heroOff.x * 0.85, Math.max(heroOff.y + (isCloseTemple ? 24 : 95), baseHoriz * 0.72), heroOff.z * 0.85);
       } else if (style === 1) {
@@ -495,29 +525,29 @@ export function createLandmarkTour({
         off.multiplyScalar(1.22);
         off.y = Math.max(off.y + (isCloseTemple ? 14 : 45), baseHoriz * 0.45);
       } else {
-        // Side-Hero Dramatic Framing (keep elevated in dense Seoul downtown unless wide square)
+        // Side-Hero Dramatic Framing (keep elevated in dense Seoul downtown unless street/wide square)
         const minSideH = lm.id === 'seoul-tower' ? Math.max(off.y, 48) : off.y;
         off.y = minSideH;
       }
 
       const cand = new THREE.Vector3().copy(tgt).add(off);
-      const surf = cityController.getSurfaceHeightAt?.(cand.x, cand.z, 6) ?? -50;
+      const surf = cityController.getSurfaceHeightAt?.(cand.x, cand.z, isStreetSpot ? 1.5 : 6) ?? -50;
       if (surf > -40) cand.y = Math.max(cand.y, surf + clearMargin);
-      if (isSightlineClear(cand, tgt, isCloseTemple) || i === rotAnglesDeg.length - 1) {
+      if (isSightlineClear(cand, tgt, isTightView) || i === rotAnglesDeg.length - 1) {
         a2Start = cand;
         break;
       }
     }
 
     const a2Len = Math.max(1, a2Start.distanceTo(tgt));
-    const pushRatio2 = a2Len > minPullStop ? Math.min(0.22, (a2Len - minPullStop) / a2Len) : 0.10;
+    const pushRatio2 = a2Len > minPullStop ? Math.min(isStreetSpot ? 0.16 : 0.22, (a2Len - minPullStop) / a2Len) : (isStreetSpot ? 0.06 : 0.10);
     const a2End = new THREE.Vector3().lerpVectors(a2Start, tgt, pushRatio2);
-    if (style === 1) {
+    if (!isStreetSpot && style === 1) {
       // Gentle crane descent along Angle 2 forward push-in
       a2End.y = Math.max(a2End.y - (isCloseTemple ? 6 : 20), (cityController.getSurfaceHeightAt?.(a2End.x, a2End.z, 4) ?? -50) + (isCloseTemple ? 6 : 16));
     } else {
-      const s2 = cityController.getSurfaceHeightAt?.(a2End.x, a2End.z, 4) ?? -50;
-      if (s2 > -40) a2End.y = Math.max(a2End.y, s2 + (isCloseTemple ? 5 : 10));
+      const s2 = cityController.getSurfaceHeightAt?.(a2End.x, a2End.z, isStreetSpot ? 1.5 : 4) ?? -50;
+      if (s2 > -40) a2End.y = Math.max(a2End.y, s2 + surfPad);
     }
 
     // 정밀 모델 명소(광화문 등): 두 번째 장면은 사람 눈높이로 걸어 들어가며 올려다봄 (클로드)
@@ -527,17 +557,18 @@ export function createLandmarkTour({
         const g = cityController.getSurfaceHeightAt?.(xz[0], xz[1], 1.5) ?? -50;
         return new THREE.Vector3(xz[0], Math.max(g > -40 ? g : 2, 1.2) + eyeShot.eye, xz[1]);
       };
-      return { tgt, a1Start, a1End, a2Start: at(eyeShot.from), a2End: at(eyeShot.to), a2Tgt: new THREE.Vector3(...eyeShot.look), a2Eye: true };
+      return { tgt, a1Start, a1End, a2Start: at(eyeShot.from), a2End: at(eyeShot.to), a2Tgt: new THREE.Vector3(...eyeShot.look), a2Eye: true, isStreetSpot };
     }
-    return { tgt, a1Start, a1End, a2Start, a2End };
+    return { tgt, a1Start, a1End, a2Start, a2End, isStreetSpot };
   }
 
   function buildForwardFlight(lm, fromPos, fromTgt, targetPlan) {
     const p0 = fromPos.clone();
     const p3 = targetPlan.a1Start.clone();
     const dist = p0.distanceTo(p3);
+    const isStreetSpot = !!targetPlan.isStreetSpot;
     const isCloseTemple = lm.id === 'kr-gyeongju-bulguksa' || lm.id === 'kr-hapcheon-haeinsa';
-    const clearPad = isCloseTemple ? 10 : Math.min(28, 16 + dist * 0.008);
+    const clearPad = isStreetSpot ? 2.2 : isCloseTemple ? 10 : Math.min(28, 16 + dist * 0.008);
 
     const depDir = new THREE.Vector3().subVectors(p3, p0);
     depDir.y = 0;
@@ -586,9 +617,10 @@ export function createLandmarkTour({
       const u = i / STEPS;
       const pt = bez.getPoint(u);
       const edgeFade = Math.min(1, Math.min(u, 1 - u) / 0.14);
-      const rad = 2.0 + 9.0 * edgeFade;
+      const rad = (isStreetSpot ? 0.9 : 2.0) + (isStreetSpot ? 4.0 : 9.0) * edgeFade;
       const surf = cityController.getSurfaceHeightAt?.(pt.x, pt.z, rad) ?? -50;
-      const margin = 4.0 + (clearPad - 4.0) * edgeFade;
+      const minEndPad = isStreetSpot ? 1.1 : 4.0;
+      const margin = minEndPad + (clearPad - minEndPad) * edgeFade;
       const minY = surf > -40 ? surf + margin : -1e6;
       baseLift[i] = Math.max(0, minY - pt.y);
       pts.push(pt);
@@ -669,6 +701,7 @@ export function createLandmarkTour({
     const spot = subSpots[subIdx];
     if (!lm || !spot) return;
 
+    cityController.prefetchSpot?.(spot);
     cityController.setActiveSpotId?.(spot.id);
     fadeEl.classList.remove('cut');
 
@@ -876,8 +909,10 @@ export function createLandmarkTour({
     } else if (spotStage === 'fly' && flightData) {
       const u = ease(Math.min(1, stageT / flyDur));
       sampleFlightPoint(flightData.pts, u, camera.position);
-      const dynSurf = cityController.getSurfaceHeightAt?.(camera.position.x, camera.position.z, 6) ?? -50;
-      if (dynSurf > -40 && camera.position.y < dynSurf + 8) camera.position.y = dynSurf + 8;
+      const flyMargin = shotPlan?.isStreetSpot ? THREE.MathUtils.lerp(8.0, 1.1, THREE.MathUtils.smoothstep(u, 0.55, 0.98)) : 8.0;
+      const dynRad = shotPlan?.isStreetSpot && u > 0.7 ? 1.5 : 6;
+      const dynSurf = cityController.getSurfaceHeightAt?.(camera.position.x, camera.position.z, dynRad) ?? -50;
+      if (dynSurf > -40 && camera.position.y < dynSurf + flyMargin) camera.position.y = dynSurf + flyMargin;
 
       const fwdLook = computeForwardLookTarget(flightData.pts, u, flightData.lookAheadDist, shotPlan.tgt);
       if (u > 0.60) {
@@ -890,8 +925,8 @@ export function createLandmarkTour({
       if (!cardShownForCurSpot && u >= 0.88) {
         tmpA.subVectors(controls.target, camera.position).normalize();
         tmpB.subVectors(shotPlan.tgt, camera.position).normalize();
-        const isCloseTemple = lm.id === 'kr-gyeongju-bulguksa' || lm.id === 'kr-hapcheon-haeinsa';
-        if (tmpA.dot(tmpB) > 0.96 && isSightlineClear(camera.position, shotPlan.tgt, isCloseTemple)) {
+        const isTightView = lm.id === 'kr-gyeongju-bulguksa' || lm.id === 'kr-hapcheon-haeinsa' || !!shotPlan?.isStreetSpot;
+        if (tmpA.dot(tmpB) > 0.96 && isSightlineClear(camera.position, shotPlan.tgt, isTightView)) {
           revealSpotCard();
         }
       }

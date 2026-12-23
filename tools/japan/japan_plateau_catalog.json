@@ -1,0 +1,394 @@
+{
+  "13106": [
+    {
+      "id": "13106_bldg_lod1",
+      "name": "建築物モデル（台東区）",
+      "ward": null,
+      "ward_code": null,
+      "city": "台東区",
+      "city_code": "13106",
+      "type_en": "bldg"
+    },
+    {
+      "id": "13106_bldg_lod2",
+      "name": "建築物モデル（台東区）",
+      "ward": null,
+      "ward_code": null,
+      "city": "台東区",
+      "city_code": "13106",
+      "type_en": "bldg"
+    },
+    {
+      "id": "13106_bldg_lod2_no_texture",
+      "name": "建築物モデル（台東区）",
+      "ward": null,
+      "ward_code": null,
+      "city": "台東区",
+      "city_code": "13106",
+      "type_en": "bldg"
+    },
+    {
+      "id": "13106_bldg_lod3",
+      "name": "建築物モデル（台東区）",
+      "ward": null,
+      "ward_code": null,
+      "city": "台東区",
+      "city_code": "13106",
+      "type_en": "bldg"
+    },
+    {
+      "id": "13106_bldg_lod3_no_texture",
+      "name": "建築物モデル（台東区）",
+      "ward": null,
+      "ward_code": null,
+      "city": "台東区",
+      "city_code": "13106",
+      "type_en": "bldg"
+    },
+    {
+      "id": "13106_bldg_lod4",
+      "name": "建築物モデル（台東区）",
+      "ward": null,
+      "ward_code": null,
+      "city": "台東区",
+      "city_code": "13106",
+      "type_en": "bldg"
+    }
+  ],
+  "13113": [
+    {
+      "id": "13113_bldg_lod1",
+      "name": "建築物モデル（渋谷区）",
+      "ward": null,
+      "ward_code": null,
+      "city": "渋谷区",
+      "city_code": "13113",
+      "type_en": "bldg"
+    },
+    {
+      "id": "13113_bldg_lod2",
+      "name": "建築物モデル（渋谷区）",
+      "ward": null,
+      "ward_code": null,
+      "city": "渋谷区",
+      "city_code": "13113",
+      "type_en": "bldg"
+    },
+    {
+      "id": "13113_bldg_lod2_no_texture",
+      "name": "建築物モデル（渋谷区）",
+      "ward": null,
+      "ward_code": null,
+      "city": "渋谷区",
+      "city_code": "13113",
+      "type_en": "bldg"
+    },
+    {
+      "id": "13113_brid_lod2",
+      "name": "橋梁モデル（渋谷区）",
+      "ward": null,
+      "ward_code": null,
+      "city": "渋谷区",
+      "city_code": "13113",
+      "type_en": "brid"
+    },
+    {
+      "id": "13113_fld_pref_arakawa_kandagawa-zenpukujigawa-etc-2_l2",
+      "name": "洪水浸水想定区域モデル 荒川水系神田川流域（都道府県管理区間）（渋谷区）",
+      "ward": null,
+      "ward_code": null,
+      "city": "渋谷区",
+      "city_code": "13113",
+      "type_en": "fld"
+    },
+    {
+      "id": "13113_fld_pref_furukawa_shibuyagawa-furukawa-etc-2_l1",
+      "name": "洪水浸水想定区域モデル 古川水系渋谷川・古川・目黒川水系目黒川・呑川水系呑川・立会川水系立会川・内川水系内川（都道府県管理区間）（渋谷区）",
+      "ward": null,
+      "ward_code": null,
+      "city": "渋谷区",
+      "city_code": "13113",
+      "type_en": "fld"
+    }
+  ],
+  "14100": [
+    {
+      "id": "14100_brid_lod2",
+      "name": "橋梁モデル（横浜市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "横浜市",
+      "city_code": "14100",
+      "type_en": "brid"
+    },
+    {
+      "id": "14100_brid_lod3",
+      "name": "橋梁モデル（横浜市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "横浜市",
+      "city_code": "14100",
+      "type_en": "brid"
+    },
+    {
+      "id": "14100_fld_natl_tamagawa_tamagawa-asakawa-etc_l1",
+      "name": "洪水浸水想定区域モデル 多摩川水系多摩川・浅川・大栗川（国管理区間）（横浜市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "横浜市",
+      "city_code": "14100",
+      "type_en": "fld"
+    },
+    {
+      "id": "14100_fld_natl_tamagawa_tamagawa-asakawa-etc_l2",
+      "name": "洪水浸水想定区域モデル 多摩川水系多摩川・浅川・大栗川（国管理区間）（横浜市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "横浜市",
+      "city_code": "14100",
+      "type_en": "fld"
+    },
+    {
+      "id": "14100_fld_natl_tsurumigawa_hayabuchigawa-1_l1",
+      "name": "洪水浸水想定区域モデル 鶴見川水系早淵川（国管理区間）（横浜市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "横浜市",
+      "city_code": "14100",
+      "type_en": "fld"
+    },
+    {
+      "id": "14100_fld_natl_tsurumigawa_hayabuchigawa-1_l2",
+      "name": "洪水浸水想定区域モデル 鶴見川水系早淵川（国管理区間）（横浜市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "横浜市",
+      "city_code": "14100",
+      "type_en": "fld"
+    }
+  ],
+  "26100": [
+    {
+      "id": "26100_brid_lod3",
+      "name": "橋梁モデル（京都市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "京都市",
+      "city_code": "26100",
+      "type_en": "brid"
+    },
+    {
+      "id": "26100_fld_natl_yodogawa_katsuragawa_l1",
+      "name": "洪水浸水想定区域モデル 淀川水系桂川（国管理区間）（京都市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "京都市",
+      "city_code": "26100",
+      "type_en": "fld"
+    },
+    {
+      "id": "26100_fld_natl_yodogawa_katsuragawa_l2",
+      "name": "洪水浸水想定区域モデル 淀川水系桂川（国管理区間）（京都市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "京都市",
+      "city_code": "26100",
+      "type_en": "fld"
+    },
+    {
+      "id": "26100_fld_natl_yodogawa_kizugawa_l1",
+      "name": "洪水浸水想定区域モデル 淀川水系木津川（国管理区間）（京都市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "京都市",
+      "city_code": "26100",
+      "type_en": "fld"
+    },
+    {
+      "id": "26100_fld_natl_yodogawa_kizugawa_l2",
+      "name": "洪水浸水想定区域モデル 淀川水系木津川（国管理区間）（京都市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "京都市",
+      "city_code": "26100",
+      "type_en": "fld"
+    },
+    {
+      "id": "26100_fld_natl_yodogawa_ujigawa_l2",
+      "name": "洪水浸水想定区域モデル 淀川水系宇治川（国管理区間）（京都市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "京都市",
+      "city_code": "26100",
+      "type_en": "fld"
+    }
+  ],
+  "27100": [
+    {
+      "id": "27100_brid_lod2",
+      "name": "橋梁モデル（大阪市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "大阪市",
+      "city_code": "27100",
+      "type_en": "brid"
+    },
+    {
+      "id": "27100_cons_lod3",
+      "name": "その他の構造物モデル（大阪市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "大阪市",
+      "city_code": "27100",
+      "type_en": "cons"
+    },
+    {
+      "id": "27100_fld_natl_yamatogawa_yamatogawa_l1",
+      "name": "洪水浸水想定区域モデル 大和川水系大和川（国管理区間）（大阪市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "大阪市",
+      "city_code": "27100",
+      "type_en": "fld"
+    },
+    {
+      "id": "27100_fld_natl_yamatogawa_yamatogawa_l2",
+      "name": "洪水浸水想定区域モデル 大和川水系大和川（国管理区間）（大阪市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "大阪市",
+      "city_code": "27100",
+      "type_en": "fld"
+    },
+    {
+      "id": "27100_fld_natl_yodogawa_yodogawa-ujigawa_l2",
+      "name": "洪水浸水想定区域モデル 淀川水系淀川・宇治川（国管理区間）（大阪市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "大阪市",
+      "city_code": "27100",
+      "type_en": "fld"
+    },
+    {
+      "id": "27100_fld_pref_yamatogawa_higashiyokegawa-ochiborigawa-etc_l2",
+      "name": "洪水浸水想定区域モデル 大和川水系東除川・落堀川・平尾小川・大水川（都道府県管理区間）（大阪市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "大阪市",
+      "city_code": "27100",
+      "type_en": "fld"
+    }
+  ],
+  "34100": [
+    {
+      "id": "34100_area_UnclassifiedBlankArea",
+      "name": "区域モデル 非線引き用途白地（広島市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "広島市",
+      "city_code": "34100",
+      "type_en": "area"
+    },
+    {
+      "id": "34100_area_UnclassifiedUseDistrict",
+      "name": "区域モデル 非線引き用途地域（広島市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "広島市",
+      "city_code": "34100",
+      "type_en": "area"
+    },
+    {
+      "id": "34100_brid_lod3",
+      "name": "橋梁モデル（広島市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "広島市",
+      "city_code": "34100",
+      "type_en": "brid"
+    },
+    {
+      "id": "34100_fld_natl_ootagawa_furukawa_l2",
+      "name": "洪水浸水想定区域モデル 太田川水系古川（国管理区間）（広島市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "広島市",
+      "city_code": "34100",
+      "type_en": "fld"
+    },
+    {
+      "id": "34100_fld_natl_ootagawa_kyuuootagawa_l1",
+      "name": "洪水浸水想定区域モデル 太田川水系旧太田川（国管理区間）（広島市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "広島市",
+      "city_code": "34100",
+      "type_en": "fld"
+    },
+    {
+      "id": "34100_fld_natl_ootagawa_kyuuootagawa_l2",
+      "name": "洪水浸水想定区域モデル 太田川水系旧太田川（国管理区間）（広島市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "広島市",
+      "city_code": "34100",
+      "type_en": "fld"
+    }
+  ],
+  "01100": [
+    {
+      "id": "01100_fld_natl_ishikarigawa_atsubetsugawa_l1",
+      "name": "洪水浸水想定区域モデル 石狩川水系厚別川（国管理区間）（札幌市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "札幌市",
+      "city_code": "01100",
+      "type_en": "fld"
+    },
+    {
+      "id": "01100_fld_natl_ishikarigawa_atsubetsugawa_l2",
+      "name": "洪水浸水想定区域モデル 石狩川水系厚別川（国管理区間）（札幌市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "札幌市",
+      "city_code": "01100",
+      "type_en": "fld"
+    },
+    {
+      "id": "01100_fld_natl_ishikarigawa_ishikarigawa_l1",
+      "name": "洪水浸水想定区域モデル 石狩川水系石狩川下流（国管理区間）（札幌市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "札幌市",
+      "city_code": "01100",
+      "type_en": "fld"
+    },
+    {
+      "id": "01100_fld_natl_ishikarigawa_ishikarigawa_l2",
+      "name": "洪水浸水想定区域モデル 石狩川水系石狩川下流（国管理区間）（札幌市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "札幌市",
+      "city_code": "01100",
+      "type_en": "fld"
+    },
+    {
+      "id": "01100_fld_natl_ishikarigawa_motsukisamukawa_l1",
+      "name": "洪水浸水想定区域モデル 石狩川水系望月寒川（国管理区間）（札幌市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "札幌市",
+      "city_code": "01100",
+      "type_en": "fld"
+    },
+    {
+      "id": "01100_fld_natl_ishikarigawa_motsukisamukawa_l2",
+      "name": "洪水浸水想定区域モデル 石狩川水系望月寒川（国管理区間）（札幌市）",
+      "ward": null,
+      "ward_code": null,
+      "city": "札幌市",
+      "city_code": "01100",
+      "type_en": "fld"
+    }
+  ]
+}
