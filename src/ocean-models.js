@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { LITE, oceanTexture } from './ocean-textures.js?v=273';
+import { LITE, oceanTexture } from './ocean-textures.js?v=274';
 
 // 다이버 바닷속 생물 절차적 모델. 모든 모델은 -Z 방향이 앞이고 단위는 m 입니다.
 // 각 build 함수는 { group, animate(t) } 를 돌려줍니다.
@@ -161,17 +161,28 @@ const DETAIL_NORMAL = `
 export const OCEAN_NEAR = LITE ? 2 : 4;
 const NOTHING = { value: Array.from({ length: OCEAN_NEAR }, () => new THREE.Vector4(0, -999, 0, 0)) };
 
+// 헤엄치는 방식 (재질 이름 <종>_skin 의 종으로 찾음)
+//  1 = 가슴지느러미로 노 젓기(놀래기·비늘돔·엔젤·쥐돔·흰동가리): 몸은 곧게, 급할 때만 꼬리를 침
+//  2 = 상자처럼 딱딱한 몸(거북복·가시복·쥐치·쥐치복): 몸은 안 휘고 꼬리 끝만 노처럼 저음
+//  없으면 몸 전체를 물결치듯 흔듦 (상어·꼬치고기·잉어 등)
+const SWIM_STYLE = {
+  parrotfish: 1, napoleon: 1, sheephead: 1, kobudai: 1, garibaldi: 1, emperorangel: 1, bluetang: 1, butterfly: 1,
+  moorishidol: 1, damsel: 1, anthias: 1, clownfish: 1, mandarinfish: 1, stripedbeak: 1, tilapia: 1,
+  boxfish: 2, puffer: 2, triggerfish: 2, filefish: 2
+};
+
 // ---------- 공용 셰이더: 물결 빛(caustics) + 해초 흔들림 + 물고기 몸 흔들기 ----------
 export function patchOceanMaterial(mat, shared, fx = {}) {
   if (mat.userData.oceanPatched) return mat;
   mat.userData.oceanPatched = true;
+  const style = fx.style ?? SWIM_STYLE[(mat.name || '').replace(/_[a-z]+$/, '')] ?? 0;
   const sway = fx.sway || 0;
   const swim = fx.swim || 0;
   const swimY = fx.swimAxis === 'y' ? 1 : 0;
   const detail = DETAIL[fx.detail] || 0;
   const head = `#define OCEAN_DETAIL ${detail}\n#define OCEAN_LITE ${LITE ? 1 : 0}\n#define OCEAN_NEAR ${OCEAN_NEAR}\n#define OCEAN_ANCHOR ${fx.anchor ? 1 : 0}\n#define OCEAN_FACE ${fx.face ? 1 : 0}\n#define OCEAN_CRUST ${fx.fresh ? 'vec3(0.24, 0.19, 0.1)' : 'vec3(0.42, 0.2, 0.24)'}\n`;
-  const flags = head + `#define OCEAN_SWAY ${sway > 0 ? 1 : 0}\n#define OCEAN_SWIM ${swim > 0 ? 1 : 0}\n#define OCEAN_SWIM_Y ${swimY}\n`;
-  mat.customProgramCacheKey = () => `ocean-${sway > 0}-${swim > 0}-${swimY}-${detail}-${!!fx.anchor}-${!!fx.face}-${!!fx.fresh}`;
+  const flags = head + `#define OCEAN_SWAY ${sway > 0 ? 1 : 0}\n#define OCEAN_SWIM ${swim > 0 ? 1 : 0}\n#define OCEAN_SWIM_Y ${swimY}\n#define OCEAN_STYLE ${style}\n`;
+  mat.customProgramCacheKey = () => `ocean-${sway > 0}-${swim > 0}-${swimY}-${detail}-${!!fx.anchor}-${!!fx.face}-${!!fx.fresh}-${style}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = shared.uTime;
     shader.uniforms.uCaustic = shared.uCaustic;
@@ -269,12 +280,22 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
               // 숨쉬기: 입이 살짝 열리면 아가미가 뒤따라 벌어짐
               transformed.y -= aFace.x * uFaceLen * 0.017 * smoothstep(-0.2, 1.0, oBreath);
               transformed.x += sign(position.x) * aFace.y * uFaceLen * 0.007 * smoothstep(-0.2, 1.0, sin(uTime * 1.5 + oFp - 1.3));
-              // 가슴지느러미: 느릴 때 부채질하며 균형을 잡고, 빨리 갈 땐 몸에 붙임
               float oFin = max(aFace.z, 0.0);
+              #if OCEAN_STYLE >= 1
+                // 가슴지느러미가 노: 빨리 갈수록 더 크고 빠르게 저음 (헤엄 박자 uBeat 를 따라 끊김 없이 빨라짐)
+                float oRp = uBeat * 6.2 + oFp + sign(position.x) * 0.35 - oFin * 1.6;
+                float oRowK = 0.75 + 0.55 * min(uEffort, 1.4);
+                float oRow = sin(oRp) * oRowK;
+                transformed.z += oFin * uFaceLen * 0.055 * oRow;
+                transformed.y += oFin * oFin * uFaceLen * 0.03 * cos(oRp) * oRowK;
+                transformed.x -= sign(position.x) * oFin * uFaceLen * 0.03 * (0.5 + 0.5 * oRow);
+              #else
+              // 가슴지느러미: 느릴 때 부채질하며 균형을 잡고, 빨리 갈 땐 몸에 붙임
               float oRow = sin(uTime * 2.6 + oFp + sign(position.x) * 0.5 - oFin * 1.4) * (1.25 - 0.6 * min(uEffort, 1.4));
               transformed.z += oFin * uFaceLen * (0.035 * oRow + 0.03 * max(uEffort - 0.8, 0.0));
               transformed.y += oFin * oFin * uFaceLen * 0.022 * cos(uTime * 2.6 + oFp - oFin * 1.4);
               transformed.x -= sign(position.x) * oFin * uFaceLen * 0.02 * (0.5 + 0.5 * oRow);
+              #endif
             }
           }
           #endif
@@ -282,6 +303,13 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
             // 물결이 머리에서 꼬리로 흘러가며 커짐. 머리도 반대로 살짝 흔들림
             float oT = clamp(position.z / uSwimLen + 0.5, 0.0, 1.05);
             float oAmp = 0.07 - 0.32 * oT + 0.95 * oT * oT;
+            #if OCEAN_STYLE == 1
+              // 천천히는 지느러미만, 급하게 갈 때만 몸을 크게 흔듦
+              oAmp *= mix(0.3, 1.0, smoothstep(0.85, 1.25, uEffort));
+            #elif OCEAN_STYLE == 2
+              // 딱딱한 몸: 꼬리자루 뒤만 노처럼 좌우로
+              oAmp = smoothstep(0.62, 1.0, oT) * 0.75;
+            #endif
             float oWave = sin(uBeat * uSwimFreq * (1.0 + 0.16 * sin(oId * 4.7)) - oT * 4.8 + oId * 1.7 + uPhase) * uSwim * oAmp * uEffort;
             // 도는 쪽으로 몸이 휨
             transformed.x -= 0.5 * uBend * position.z * position.z / uSwimLen;
