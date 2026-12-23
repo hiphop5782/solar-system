@@ -470,7 +470,49 @@ export function createOceanAudio() {
     for (let i = 0; i < 18; i++) bubble(t + 0.05 + Math.random() * 0.7, rand(300, 1000), rand(0.03, 0.08) * vol, pan, nodes.world);
   }
 
+  // 해녀 숨비소리: 물 위로 올라와 참았던 숨을 '호오이~' 하고 휘파람처럼 내쉬는 소리
+  function sumbi(pan, vol) {
+    const t = ctx.currentTime;
+    const dur = 1.7;
+    const o = ctx.createOscillator();
+    const g = gain(0);
+    const vib = ctx.createOscillator();
+    const vibK = gain(18);
+    vib.frequency.value = 5.5;
+    chain(vib, vibK, o.frequency);
+    chain(o, filter('bandpass', 1900, 2.5), g, panner(pan), nodes.world);
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(1750, t);
+    o.frequency.linearRampToValueAtTime(2150, t + 0.35);
+    o.frequency.exponentialRampToValueAtTime(1350, t + dur);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.16 * vol, t + 0.12);
+    g.gain.setValueAtTime(0.16 * vol, t + 0.9);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    // 숨이 새어 나가는 바람 소리
+    const air = loop(nodes.white);
+    const ag = gain(0);
+    chain(air, filter('bandpass', 2300, 0.9), ag, panner(pan), nodes.world);
+    ag.gain.setValueAtTime(0, t);
+    ag.gain.linearRampToValueAtTime(0.07 * vol, t + 0.1);
+    ag.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.2);
+    for (const n of [o, vib, air]) {
+      n.start(t);
+      n.stop(t + dur + 0.3);
+    }
+  }
+  // 해달이 배 위 돌에 성게를 두드리는 '콩콩' (두세 번)
+  function stoneTap(pan, vol) {
+    let t = ctx.currentTime;
+    for (let i = 0; i < 3; i++) {
+      burst(t, 0.03, { gainV: 0.16 * vol, hp: 500, lp: 2600, pan, rate: 0.5 });
+      t += rand(0.22, 0.3);
+    }
+  }
+
   const EVENT_SOUNDS = {
+    sumbi,
+    stoneTap,
     lavaRumble,
     lavaPop,
     netBubbles,

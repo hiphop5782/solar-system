@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { urchinGeo } from './ocean-models.js?v=271';
 
 // 바닷속 특별한 순간(한 번씩 벌어지는 사건). 바다마다 SITE_EVENTS 에 적힌 사건이 가끔 일어남.
 //  - lava: 하와이 바닥 틈에서 용암이 '베개 모양'으로 밀려 나와 식으며 굳음. 실제 분출은 물을 흐리고 생물에게 위험해서
@@ -11,16 +12,20 @@ import * as THREE from 'three';
 //  - spawning: 산호가 분홍 알 덩어리를 한꺼번에 뿜어 올림
 //  - hatchlings: 막 깨어난 아기 바다거북들이 수면 바로 아래로 먼바다를 향해 헤엄쳐 감
 //  - jellybloom: 보름달물해파리 떼가 해류를 타고 흘러감
+//  - haenyeo: 제주 해녀가 태왁을 띄워 두고 자맥질해 바닥에서 전복을 따 올라와 숨비소리를 냄
+//  - otterlunch: 해달이 바닥에서 성게와 돌을 주워 와 물 위에 누워 배 위 돌에 콩콩 깨 먹음
+//  - penguinrush: 젠투펭귄 무리가 한꺼번에 뛰어들어 거품 줄기를 끌며 둘레를 빠르게 돎
+//  - hammerschool: 귀상어 여러 무리가 머리 위를 천천히 맴돌다 깊은 곳으로 흩어짐
 export const SITE_EVENTS = {
   hawaii: ['lava', 'bubblenet', 'cleaning'],
   dokdo: ['baitball'],
-  kelp: ['baitball'],
+  kelp: ['baitball', 'otterlunch'],
   maldives: ['baitball', 'cleaning', 'mantacyclone'],
   reef: ['cleaning', 'spawning', 'hatchlings'],
   redsea: ['cleaning'],
-  jeju: ['jellybloom'],
-  galapagos: ['baitball', 'cleaning'],
-  antarctica: ['bubblenet']
+  jeju: ['haenyeo', 'jellybloom'],
+  galapagos: ['hammerschool', 'baitball', 'cleaning'],
+  antarctica: ['penguinrush', 'bubblenet']
 };
 
 // 청소 정거장에 오는 손님
@@ -136,6 +141,54 @@ export const EVENT_INFO = {
     endDesc: '사냥꾼들이 배불리 먹고 떠났어요. 살아남은 물고기들은 다시 흩어져 제 갈 길을 가요. 뭉치면 한 마리 한 마리가 덜 잡아먹혀요.',
     dist: 16,
     keep: 11
+  },
+  haenyeo: {
+    emoji: '🤿',
+    button: '🤿 해녀 물질',
+    auto: true,
+    flat: true,
+    title: '🤿 제주 해녀가 물질을 해요!',
+    desc: '산소통 없이 숨을 참고 바닷속에 들어가 전복·소라·성게를 따는 일을 "물질"이라고 해요. 물 위의 주황 공은 "태왁"이에요. 붙잡고 쉬는 부표이고, 아래 매단 그물에 잡은 것을 담아요.',
+    end: '🤿 해녀가 다음 자리로 헤엄쳐 가요',
+    endDesc: '제주 해녀 문화는 2016년 유네스코 인류무형문화유산이 되었어요. 너무 작은 전복은 잡지 않고, 정해진 때에만 따서 바다를 함께 지켜요.',
+    dist: 10,
+    keep: 6.5
+  },
+  otterlunch: {
+    emoji: '🦦',
+    button: '🦦 해달 점심',
+    auto: true,
+    flat: true,
+    title: '🦦 해달이 점심을 먹으러 가요!',
+    desc: '물 위에 둥둥 누워 있던 해달이 몸을 뒤집어 바닥까지 잠수해요. 무엇을 가지고 올라오는지 잘 봐요!',
+    end: '🦦 해달이 배불리 먹었어요',
+    endDesc: '성게는 다시마를 갉아 먹어요. 해달이 성게를 먹어 주어서 다시마 숲이 사라지지 않아요. 그래서 해달을 "다시마 숲의 지킴이"라고 불러요.',
+    dist: 7,
+    keep: 3.6,
+    dy: -1 // 수면 바로 아래까지 올라가 옆에서 봄 (배 위의 돌과 성게가 보이게)
+  },
+  penguinrush: {
+    emoji: '🐧',
+    button: '🐧 펭귄 다이빙',
+    auto: true,
+    title: '🐧 젠투펭귄 무리가 뛰어들어요!',
+    desc: '얼음 위에 모여 있던 젠투펭귄들이 한꺼번에 바다로 풍덩! 물속에서는 뒤뚱거리던 모습과 딴판으로 빠르게 날아다녀요.',
+    end: '🐧 펭귄들이 물 위로 올라갔어요',
+    endDesc: '펭귄은 크릴과 작은 물고기를 잡아먹어요. 바다표범 같은 천적이 노리고 있을지 몰라서 여럿이 한꺼번에 뛰어든대요.',
+    dist: 12,
+    keep: 8
+  },
+  hammerschool: {
+    emoji: '🦈',
+    button: '🦈 귀상어 떼',
+    auto: true,
+    title: '🦈 귀상어 떼가 나타났어요!',
+    desc: '갈라파고스 다윈섬·울프섬 바다에서는 낮이면 귀상어 수십~수백 마리가 떼 지어 천천히 맴돌아요. 무서워 보여도 사람을 먼저 공격하는 일은 거의 없어요.',
+    end: '🦈 귀상어 떼가 깊은 곳으로 사라졌어요',
+    endDesc: '귀상어는 낮에는 떼로 모여 지내다가, 밤이 되면 흩어져 혼자 사냥하러 가요.',
+    dist: 12,
+    keep: 6,
+    dy: 0
   }
 };
 
@@ -1306,6 +1359,469 @@ export function createEventStage(ctx) {
     return true;
   }
 
+
+  // ---------- 공통: 구간별로 정해 둔 길을 따라 움직이기 ----------
+  // segs: [{ d: 초, to: Vector3 }...] → T 초일 때 위치(부드럽게 이어 감)와 지금 구간 번호
+  function along(start, segs, T, out) {
+    let from = start;
+    let t0 = 0;
+    for (let i = 0; i < segs.length; i++) {
+      const s = segs[i];
+      if (T < t0 + s.d) {
+        const k = s.d > 0 ? THREE.MathUtils.smootherstep((T - t0) / s.d, 0, 1) : 1;
+        out.lerpVectors(from, s.to, k);
+        return i;
+      }
+      from = s.to;
+      t0 += s.d;
+    }
+    out.copy(from);
+    return segs.length;
+  }
+  const segEnd = (segs, n) => segs.slice(0, n).reduce((a, s) => a + s.d, 0);
+
+  // ---------- 🤿 제주 해녀 물질 ----------
+  // 검은 고무 잠수복, 물안경, 오리발. 엎드려 헤엄치는 자세로 만들고 머리가 -z 쪽
+  function makeHaenyeo() {
+    const g = new THREE.Group();
+    g.rotation.order = 'YXZ';
+    const suit = new THREE.MeshStandardMaterial({ color: '#17191e', roughness: 0.5, metalness: 0.05 });
+    const skin = new THREE.MeshStandardMaterial({ color: '#c79474', roughness: 0.75 });
+    const glass = new THREE.MeshStandardMaterial({ color: '#8fd0e6', roughness: 0.08, metalness: 0.7, emissive: '#1d5566', emissiveIntensity: 0.5 });
+    const rim = new THREE.MeshStandardMaterial({ color: '#2f3640', roughness: 0.4 });
+    const finM = new THREE.MeshStandardMaterial({ color: '#ff8a1f', roughness: 0.5, side: THREE.DoubleSide });
+    const steel = new THREE.MeshStandardMaterial({ color: '#b8c0c8', roughness: 0.3, metalness: 0.9 });
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.5, 6, 14), suit);
+    torso.rotation.x = Math.PI / 2;
+    torso.scale.set(1, 1, 0.78);
+    const hips = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), suit);
+    hips.scale.set(1.05, 0.8, 1);
+    hips.position.z = 0.33;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.105, 16, 12), suit); // 고무 두건
+    head.position.set(0, 0.02, -0.56);
+    head.scale.set(1, 1, 1.12);
+    const face = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), skin);
+    face.position.set(0, -0.06, -0.63);
+    face.scale.set(1, 0.7, 0.8);
+    const mask = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.06, 0.04), glass); // 물안경(눈)
+    mask.position.set(0, -0.015, -0.665);
+    mask.rotation.x = 0.5;
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.075, 0.03), rim);
+    frame.position.set(0, -0.012, -0.655);
+    frame.rotation.x = 0.5;
+    g.add(torso, hips, head, face, frame, mask);
+    // 팔: 어깨 관절에서 앞으로 뻗은 모양 (rotation.x 를 음수로 돌리면 몸 옆으로 내려옴)
+    const arms = [-1, 1].map((sd) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(sd * 0.19, 0, -0.33);
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.46, 4, 8), suit);
+      arm.rotation.x = Math.PI / 2;
+      arm.position.z = -0.28;
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), skin);
+      hand.position.z = -0.56;
+      hand.scale.set(0.8, 0.5, 1.2);
+      pivot.add(arm, hand);
+      g.add(pivot);
+      return { pivot, hand, sd };
+    });
+    // 빗창: 오른손에 쥔 납작한 쇠막대 (바위에 붙은 전복을 떼어 냄)
+    const tool = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.012, 0.32), steel);
+    tool.position.set(0, -0.01, -0.7);
+    arms[1].pivot.add(tool);
+    // 잡은 것을 잠깐 쥐고 있는 자리(왼손)
+    const grip = new THREE.Group();
+    grip.position.set(0, -0.04, -0.6);
+    arms[0].pivot.add(grip);
+    // 다리 + 오리발: 엉덩이 관절에서 위아래로 차는 발차기
+    const legs = [-1, 1].map((sd) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(sd * 0.08, 0, 0.38);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.66, 4, 8), suit);
+      leg.rotation.x = Math.PI / 2;
+      leg.position.z = 0.39;
+      const fin = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.42), finM);
+      fin.rotation.x = -Math.PI / 2;
+      fin.position.set(0, -0.02, 0.93);
+      pivot.add(leg, fin);
+      g.add(pivot);
+      return { pivot, sd };
+    });
+    ctx.dress?.(g);
+    return { g, arms, legs, grip };
+  }
+  // 태왁(주황 부표) + 아래 매단 그물 망사리
+  function makeTewak() {
+    const g = new THREE.Group();
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.24, 18, 12), new THREE.MeshStandardMaterial({ color: '#ff7a1a', roughness: 0.45 }));
+    ball.scale.set(1, 0.8, 1);
+    const net = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.62, 12, 5, true), new THREE.MeshStandardMaterial({ color: '#e3cf9f', roughness: 0.9, wireframe: true }));
+    net.rotation.x = Math.PI;
+    net.position.y = -0.5;
+    const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.2, 4), new THREE.MeshStandardMaterial({ color: '#d8c79a' }));
+    rope.position.y = -0.18;
+    // 망사리 속에 담긴 전복·소라 (따 올 때마다 하나씩 보임)
+    const shellM = new THREE.MeshStandardMaterial({ color: '#7a6b4c', roughness: 0.8 });
+    const inside = [0, 1, 2].map((i) => {
+      const s = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 6), shellM);
+      s.scale.set(1, 0.55, 0.8);
+      s.position.set((i - 1) * 0.05, -0.68 + i * 0.05, (i % 2) * 0.04);
+      s.visible = i === 0;
+      g.add(s);
+      return s;
+    });
+    g.add(ball, rope, net);
+    ctx.dress?.(g);
+    return { g, inside };
+  }
+  function makeAbalone() {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#6f6a4a', roughness: 0.7 }));
+    m.scale.set(0.075, 0.035, 0.055);
+    ctx.dress?.(m);
+    return m;
+  }
+  function startHaenyeo(center, viewer) {
+    const c = center.clone();
+    const floor = ctx.floorY(c.x, c.z);
+    const side = viewer ? Math.atan2(c.z - viewer.z, c.x - viewer.x) + Math.PI / 2 : rand(0, 6.28);
+    const dx = Math.cos(side);
+    const dz = Math.sin(side);
+    const S = new THREE.Vector3(c.x, -0.32, c.z);
+    const B = new THREE.Vector3(c.x + dx * 0.4, floor + 0.55, c.z + dz * 0.4);
+    const P0 = new THREE.Vector3(S.x - dx * 8, S.y, S.z - dz * 8);
+    const P4 = new THREE.Vector3(S.x + dx * 11, S.y, S.z + dz * 11);
+    const depth = S.y - B.y;
+    const down = THREE.MathUtils.clamp(depth / 1.5, 3.5, 10);
+    const segs = [
+      { d: 5, to: S.clone() }, // 0 물 위로 헤엄쳐 옴
+      { d: 1.6, to: new THREE.Vector3(S.x + dx * 0.4, -1.1, S.z + dz * 0.4) }, // 1 거꾸로 곤두박질(자맥질)
+      { d: down, to: B.clone().setY(B.y + 0.4) }, // 2 바닥까지 내려감
+      { d: 8, to: B.clone() }, // 3 바위에서 전복 따기
+      { d: down * 0.85, to: S.clone() }, // 4 올라옴
+      { d: 4.5, to: S.clone() }, // 5 숨비소리, 망사리에 담기
+      { d: 11, to: P4 } // 6 다음 자리로
+    ];
+    const h = makeHaenyeo();
+    h.g.position.copy(P0);
+    group.add(solid(h.g, 0.6, 0.25));
+    const tw = makeTewak();
+    tw.g.position.set(P0.x + dx * 0.9, -0.05, P0.z + dz * 0.9);
+    group.add(tw.g);
+    const shell = makeAbalone();
+    shell.position.set(B.x - dx * 0.25, floor + 0.04, B.z - dz * 0.25);
+    group.add(shell);
+    return { kind: 'haenyeo', t: 0, focus: S.clone().setY(-2), S, B, P0, segs, h, tw, shell, side, dx, dz, prev: P0.clone(), vel: new THREE.Vector3(), bub: 0, said: 0, sumbi: 0, caught: 0, stored: 0 };
+  }
+  const _hp = new THREE.Vector3();
+  function updateHaenyeo(e, dt, t) {
+    e.t += dt;
+    const T = e.t;
+    const o = e.h.g;
+    const seg = along(e.P0, e.segs, T, _hp);
+    o.position.copy(_hp);
+    e.vel.subVectors(_hp, e.prev).divideScalar(Math.max(dt, 1e-4));
+    e.prev.copy(_hp);
+    const sp = e.vel.length();
+    if (seg === 3) {
+      // 바위 앞에서 고개를 살짝 숙이고 거의 멈춤
+      o.rotation.x += (-0.55 - o.rotation.x) * (1 - Math.exp(-3 * dt));
+    } else if (seg === 5) {
+      o.rotation.x += (0.15 - o.rotation.x) * (1 - Math.exp(-3 * dt));
+    } else if (seg === 1) {
+      // 자맥질: 상체를 숙이고 다리를 하늘로 세우며 거꾸로 들어감
+      o.rotation.x += (-1.45 - o.rotation.x) * (1 - Math.exp(-4 * dt));
+    } else if (sp > 0.05) orient(o, e.vel.x, e.vel.y, e.vel.z, dt, 3);
+    o.rotation.z = Math.sin(t * 1.3) * 0.05;
+    // 팔: 내려갈 땐 앞으로 쭉, 물 위에선 옆으로 젓기, 바닥에선 오른팔로 빗창질
+    const surf = seg === 0 || seg === 5 || seg === 6;
+    for (const a of e.h.arms) {
+      let goal;
+      if (seg === 3) goal = a.sd > 0 ? -0.5 + Math.sin(T * 5) * 0.25 : -0.9;
+      else if (surf) goal = -1.6 + Math.sin(t * 2.2 + (a.sd > 0 ? Math.PI : 0)) * 0.9;
+      else if (seg === 2) goal = -2.7;
+      else goal = -2.6;
+      a.pivot.rotation.x += (goal - a.pivot.rotation.x) * (1 - Math.exp(-6 * dt));
+      a.pivot.rotation.z = a.sd * (surf ? 0.35 : 0.08);
+    }
+    const kick = seg === 3 ? 0.12 : surf ? 0.22 : 0.4;
+    const kf = seg === 3 ? 2.5 : 4.2;
+    for (const l of e.h.legs) l.pivot.rotation.x = Math.sin(t * kf + (l.sd > 0 ? Math.PI : 0)) * kick;
+    // 태왁: 처음엔 해녀가 밀고 오고, 물질하는 동안엔 그 자리에 둥실, 끝나면 다시 끌고 감
+    const tp = e.tw.g.position;
+    if (seg === 0 || seg === 6) tp.lerp(v.set(o.position.x + e.dx * 0.9, -0.05, o.position.z + e.dz * 0.9), 1 - Math.exp(-3 * dt));
+    tp.y = -0.05 + Math.sin(t * 1.4) * 0.04;
+    e.tw.g.rotation.z = Math.sin(t * 1.1) * 0.08;
+    // 전복: 바닥 일이 반쯤 지나면 손에 쥐고, 물 위에서 망사리로
+    const workAt = segEnd(e.segs, 3);
+    if (!e.caught && T > workAt + 5) {
+      e.caught = 1;
+      group.remove(e.shell);
+      e.h.grip.add(e.shell);
+      e.shell.position.set(0, 0, 0);
+      e.shell.scale.set(0.075, 0.035, 0.055);
+      ctx.sound('stoneTap', e.B, {});
+    }
+    if (e.caught && !e.stored && seg >= 5) {
+      e.stored = 1;
+      e.shell.visible = false;
+      e.tw.inside[1].visible = true;
+    }
+    // 숨: 내려가고 일하는 동안 조금씩, 올라오면서 많이 내쉼
+    e.bub -= dt;
+    if (seg >= 1 && seg <= 4 && e.bub < 0) {
+      e.bub = seg === 4 ? 0.12 : 0.6;
+      o.updateMatrixWorld();
+      v.set(0, 0, -0.65).applyMatrix4(o.matrixWorld);
+      for (let i = 0; i < (seg === 4 ? 2 : 3); i++) bubbles.spawn(v.x + rand(-0.04, 0.04), v.y, v.z + rand(-0.04, 0.04), { vy: rand(0.7, 1.1), s: rand(0.03, 0.07), life: 14, froth: 0.8, top: -0.06 });
+    }
+    if (seg === 1 && !e.splash) {
+      e.splash = 1;
+      ctx.sound('splash', e.S, {});
+    }
+    if (seg === 5 && !e.sumbi) {
+      e.sumbi = 1;
+      ctx.sound('sumbi', e.S, {});
+      ctx.say('🌬️ 호오이~ 숨비소리', '물 위로 올라온 해녀가 참았던 숨을 한꺼번에 내쉬면 휘파람 같은 소리가 나요. 이 소리를 "숨비소리"라고 해요. 잡은 전복은 태왁 아래 그물 "망사리"에 담아요.');
+    }
+    if (seg === 3 && !e.said) {
+      e.said = 1;
+      ctx.say('🐚 빗창으로 전복을 떼어 내요', '바위에 딱 붙은 전복은 "빗창"이라는 납작한 쇠붙이로 조심조심 떼어 내요. 해녀는 산소통 없이 한 번에 1~2분쯤 숨을 참고 일해요.');
+    }
+    // 보는 곳: 해녀를 따라가되 조금 느긋하게
+    e.focus.lerp(o.position, 1 - Math.exp(-1.5 * dt));
+    if (T > segEnd(e.segs, 7) + 1) {
+      drop(o);
+      drop(e.tw.g);
+      if (!e.caught) drop(e.shell);
+      return false;
+    }
+    return true;
+  }
+
+  // ---------- 🦦 해달 점심 ----------
+  function startOtter(center, viewer) {
+    const c = center.clone();
+    const floor = ctx.floorY(c.x, c.z);
+    const side = viewer ? Math.atan2(c.z - viewer.z, c.x - viewer.x) + Math.PI / 2 : rand(0, 6.28);
+    const dx = Math.cos(side);
+    const dz = Math.sin(side);
+    const S = new THREE.Vector3(c.x - dx * 1.5, -0.18, c.z - dz * 1.5);
+    const U = new THREE.Vector3(c.x + dx * 1.2, floor + 0.09, c.z + dz * 1.2);
+    const depth = S.y - U.y;
+    const down = THREE.MathUtils.clamp(depth / 1.7, 3, 8);
+    const segs = [
+      { d: 3.5, to: S.clone() }, // 0 등 대고 둥실
+      { d: 1.5, to: new THREE.Vector3(S.x + dx * 0.4, -1, S.z + dz * 0.4) }, // 1 몸을 뒤집어 곤두박질
+      { d: down, to: U.clone().setY(U.y + 0.45) }, // 2 바닥으로
+      { d: 3.2, to: U.clone().setY(U.y + 0.3) }, // 3 성게와 돌을 집음
+      { d: down * 0.9, to: S.clone() }, // 4 올라옴
+      { d: 2, to: S.clone() }, // 5 다시 등을 대고 누움
+      { d: 17, to: new THREE.Vector3(S.x + dx * 2.5, S.y, S.z + dz * 2.5) } // 6 배 위에서 콩콩 깨 먹으며 천천히 흘러감
+    ];
+    const m = ctx.makeCreature('otter');
+    m.group.rotation.order = 'YXZ';
+    m.group.position.copy(S);
+    group.add(solid(m.group, 0.4, 0.3));
+    const urchin = new THREE.Mesh(urchinGeo('#3b1a6b', 60), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }));
+    urchin.position.copy(U);
+    urchin.scale.setScalar(1.3);
+    const stone = new THREE.Mesh(new THREE.IcosahedronGeometry(0.07, 1), new THREE.MeshStandardMaterial({ color: '#7b7d80', roughness: 0.95 }));
+    stone.scale.set(1.2, 0.6, 1);
+    stone.position.set(U.x - dx * 0.35, U.y - 0.04, U.z - dz * 0.35);
+    ctx.dress?.(urchin);
+    ctx.dress?.(stone);
+    group.add(urchin, stone);
+    return { kind: 'otterlunch', t: 0, focus: S.clone(), S, segs, m, urchin, stone, prev: S.clone(), vel: new THREE.Vector3(), roll: 0, held: 0, tap: 0, said: 0, said2: 0, bites: 0, yaw: side };
+  }
+  const _op = new THREE.Vector3();
+  function updateOtter(e, dt, t) {
+    e.t += dt;
+    const T = e.t;
+    const o = e.m.group;
+    const seg = along(e.S, e.segs, T, _op);
+    o.position.copy(_op);
+    e.vel.subVectors(_op, e.prev).divideScalar(Math.max(dt, 1e-4));
+    e.prev.copy(_op);
+    // 뒤집기: 물속에선 배를 아래로(roll = π), 물 위에선 배를 하늘로(0)
+    const wantRoll = seg >= 1 && seg <= 4 ? Math.PI : 0;
+    e.roll += (wantRoll - e.roll) * (1 - Math.exp(-3.5 * dt));
+    if (seg >= 1 && seg <= 4 && e.vel.length() > 0.05) orient(o, e.vel.x, -e.vel.y, e.vel.z, dt, 3); // 뒤집힌 몸이라 위아래 기울기를 반대로
+    else {
+      o.rotation.x += (0 - o.rotation.x) * (1 - Math.exp(-2 * dt));
+      o.rotation.y += Math.sin(t * 0.3) * 0.002;
+    }
+    o.rotation.z = e.roll;
+    e.m.animate(seg >= 1 && seg <= 4 ? t * 2.5 : t);
+    // 집은 성게·돌은 가슴(몸의 +y 쪽, 머리 가까이)에
+    if (!e.held && seg >= 3 && T > segEnd(e.segs, 3) + 1.4) e.held = 1;
+    if (e.held) {
+      o.updateMatrixWorld();
+      const lying = seg >= 5;
+      const tapPh = lying ? Math.max(0, Math.sin(T * 4.4)) : 0;
+      e.stone.position.copy(v.set(0, 0.17, -0.2).applyMatrix4(o.matrixWorld));
+      e.urchin.position.copy(v.set(0, 0.22 + tapPh * 0.16, -0.36).applyMatrix4(o.matrixWorld));
+      if (lying) {
+        e.tap -= dt;
+        if (e.tap < 0 && T < segEnd(e.segs, 6) - 3) {
+          e.tap = 1.43; // 두드리는 박자(4.4 rad/s 의 한 바퀴)
+          ctx.sound('stoneTap', o.position, {});
+          e.bites++;
+          for (let i = 0; i < 4; i++) murk.spawn(e.urchin.position.x, e.urchin.position.y, e.urchin.position.z, { vx: rand(-0.2, 0.2), vz: rand(-0.2, 0.2), vy: rand(-0.1, 0.05), s: rand(0.05, 0.09), life: 2.5, a: 0.5 });
+        }
+        // 깨질수록 조금씩 작아짐 (먹고 있음)
+        e.urchin.scale.setScalar(THREE.MathUtils.lerp(1.3, 0.35, Math.min(1, e.bites / 10)));
+      }
+    }
+    if (seg === 1 && !e.splash) {
+      e.splash = 1;
+      ctx.sound('splash', e.S, {});
+    }
+    if (seg === 3 && !e.said) {
+      e.said = 1;
+      ctx.say('🦦 성게를 찾았어요!', '해달은 앞발로 바닥을 더듬어 성게와 조개를 찾아요. 잘 보면 납작한 돌멩이도 하나 챙겨요!');
+    }
+    if (seg === 6 && !e.said2 && T > segEnd(e.segs, 6) + 2) {
+      e.said2 = 1;
+      ctx.say('🪨 배 위에서 돌로 콩콩!', '해달은 등을 대고 누워 배 위에 돌을 올리고, 딱딱한 성게를 돌에 두드려 깨 먹어요. 마음에 드는 돌은 겨드랑이 주머니에 넣어 두고 계속 써요.');
+    }
+    e.focus.lerp(o.position, 1 - Math.exp(-1.5 * dt));
+    if (T > segEnd(e.segs, 7) + 1) {
+      drop(o);
+      drop(e.urchin);
+      drop(e.stone);
+      return false;
+    }
+    return true;
+  }
+
+  // ---------- 🐧 젠투펭귄 다이빙 ----------
+  function startPenguins(center, viewer) {
+    const c = center.clone();
+    const floor = ctx.floorY(c.x, c.z);
+    const D = THREE.MathUtils.clamp(floor + 2.5, -9, -4);
+    const base = viewer ? Math.atan2(viewer.z - c.z, viewer.x - c.x) + Math.PI * 0.75 : rand(0, 6.28);
+    const pods = [];
+    for (let i = 0; i < 3; i++) {
+      const m = ctx.makeCreature('gentoo');
+      m.group.rotation.order = 'YXZ';
+      m.group.visible = false;
+      group.add(solid(m.group, 1.2, 0.5));
+      pods.push({ m, delay: i * 1.3 + rand(0, 0.4), a0: base + (i - 1) * 0.5, r: rand(6.5, 8.5), dir: 1, ph: rand(0, 6), prev: new THREE.Vector3(), vel: new THREE.Vector3(), bub: 0, out: 0, wd: rand(0.9, 1.15) });
+    }
+    return { kind: 'penguinrush', t: 0, focus: new THREE.Vector3(c.x, D, c.z), center: c, D, pods, said: 0, whoosh: 0 };
+  }
+  function updatePenguins(e, dt, t) {
+    e.t += dt;
+    const T = e.t;
+    const c = e.center;
+    let n = 0;
+    _hp.set(0, 0, 0);
+    for (const p of e.pods) {
+      const s = T - p.delay;
+      const o = p.m.group;
+      if (s < 0 || p.out) continue;
+      const W = 0.48 * p.wd; // 한 바퀴 13초쯤 = 초속 3.5m 안팎
+      const ang = p.a0 + W * s;
+      const dive = smooth(s, 0, 2.6) * (1 - smooth(s, 15, 19));
+      const r = p.r + Math.sin(s * 0.7 + p.ph) * 1.2;
+      v.set(c.x + Math.cos(ang) * r, 0.25 - (0.25 - e.D) * dive + Math.sin(s * 1.6 + p.ph) * 0.7 * dive, c.z + Math.sin(ang) * r);
+      if (!o.visible) {
+        o.visible = true;
+        o.position.copy(v);
+        p.prev.copy(v);
+        ctx.sound('splash', v, {});
+        for (let i = 0; i < 25; i++) bubbles.spawn(v.x + rand(-0.6, 0.6), v.y - rand(0, 0.8), v.z + rand(-0.6, 0.6), { vy: rand(0.4, 1.2), s: rand(0.04, 0.12), life: 5, froth: 1.2, top: -0.06 });
+      }
+      o.position.copy(v);
+      p.vel.subVectors(v, p.prev).divideScalar(Math.max(dt, 1e-4));
+      p.prev.copy(v);
+      orient(o, p.vel.x, p.vel.y, p.vel.z, dt, 6);
+      o.rotation.z = Math.sin(t * 2 + p.ph) * 0.15 - 0.25; // 도는 쪽으로 살짝 기울임
+      p.m.animate(t * 1.6 + p.ph);
+      // 깃털 사이 공기가 거품 줄기로 뒤로 새어 나옴
+      p.bub -= dt;
+      if (p.bub < 0 && dive > 0.2) {
+        p.bub = 0.1;
+        o.updateMatrixWorld();
+        for (const q of [[0, 0, 0.5], [1.1, -0.35, 1.4], [-1.2, 0.3, 1.7]]) {
+          v.set(q[0], q[1], q[2]).applyMatrix4(o.matrixWorld);
+          bubbles.spawn(v.x, v.y, v.z, { vy: rand(0.5, 0.9), s: rand(0.025, 0.05), life: 3.5, froth: 0.4, top: -0.06 });
+        }
+      }
+      // 마지막엔 물 밖으로 튀어 오르듯 사라짐
+      if (s > 18.5 && o.position.y > -0.1) {
+        p.out = 1;
+        o.visible = false;
+        ctx.sound('splash', o.position, {});
+      }
+      _hp.add(o.position);
+      n++;
+    }
+    if (n) e.focus.lerp(_hp.divideScalar(n), 1 - Math.exp(-1.2 * dt));
+    if (T > 6 && !e.whoosh) {
+      e.whoosh = 1;
+      ctx.sound('whoosh', e.focus, {});
+    }
+    if (T > 7 && !e.said) {
+      e.said = 1;
+      ctx.say('💨 펭귄 가운데 가장 빠른 수영 선수', '젠투펭귄은 물속에서 시속 30km 넘게 헤엄칠 수 있어요. 날개를 노처럼 저어 물속을 날듯이 다니고, 깃털 사이에 품었던 공기가 거품 줄기가 되어 뒤로 새어 나와요.');
+    }
+    if (T > 30 || (T > 20 && e.pods.every((p) => p.out))) {
+      for (const p of e.pods) drop(p.m.group);
+      return false;
+    }
+    return true;
+  }
+
+  // ---------- 🦈 귀상어 떼 ----------
+  function startHammers(center, viewer) {
+    const c = center.clone();
+    const floor = ctx.floorY(c.x, c.z);
+    c.y = THREE.MathUtils.clamp(floor + 6.5, -13, -5);
+    const away = viewer ? Math.atan2(c.z - viewer.z, c.x - viewer.x) : 0;
+    const packs = [];
+    for (let i = 0; i < 5; i++) {
+      const m = ctx.makeCreature('hammerhead');
+      m.group.rotation.order = 'YXZ';
+      m.group.visible = false;
+      group.add(solid(m.group, 2, 1.2));
+      packs.push({ m, i, ph: (i / 5) * Math.PI * 2 + rand(-0.3, 0.3), r: rand(5.5, 8.5), dy: rand(-1.8, 2), prev: new THREE.Vector3(), vel: new THREE.Vector3() });
+    }
+    return { kind: 'hammerschool', t: 0, focus: c.clone(), center: c, packs, away, said: 0 };
+  }
+  function updateHammers(e, dt, t) {
+    e.t += dt;
+    const T = e.t;
+    const c = e.center;
+    const gather = smooth(T, 0, 10);
+    const leave = smooth(T, 38, 50);
+    for (const p of e.packs) {
+      const o = p.m.group;
+      const ang = p.ph - T * 0.085; // 느긋하게 한 바퀴 70초쯤
+      const r = THREE.MathUtils.lerp(24, p.r, gather) + Math.sin(T * 0.2 + p.i) * 0.8 + leave * 34;
+      const ax = leave > 0 ? ang * (1 - leave) + (e.away + (p.i - 2) * 0.15) * leave : ang;
+      v.set(c.x + Math.cos(ax) * r, c.y + p.dy + Math.sin(T * 0.3 + p.i) * 0.5 - leave * 5, c.z + Math.sin(ax) * r);
+      if (!o.visible) {
+        o.visible = true;
+        o.position.copy(v);
+        p.prev.copy(v);
+      }
+      o.position.copy(v);
+      p.vel.subVectors(v, p.prev).divideScalar(Math.max(dt, 1e-4));
+      p.prev.copy(v);
+      orient(o, p.vel.x, p.vel.y, p.vel.z, dt, 2.5);
+      p.m.animate(t + p.i * 1.7);
+    }
+    if (T > 12 && !e.said) {
+      e.said = 1;
+      ctx.say('🔨 망치 머리의 비밀', '넓적한 머리 양 끝에 눈이 있어서 둘레를 넓게 볼 수 있어요. 머리 아래쪽에는 먹이가 내는 아주 약한 전기를 느끼는 감각 기관이 촘촘해서, 모래 속에 숨은 가오리도 찾아내요.');
+    }
+    if (T > 54) {
+      for (const p of e.packs) drop(p.m.group);
+      return false;
+    }
+    return true;
+  }
+
   return {
     get current() {
       return ev;
@@ -1320,7 +1836,11 @@ export function createEventStage(ctx) {
         mantacyclone: () => startCyclone(center, viewer),
         spawning: () => startSpawning(center),
         hatchlings: () => startHatch(center, viewer),
-        jellybloom: () => startJelly(center, viewer)
+        jellybloom: () => startJelly(center, viewer),
+        haenyeo: () => startHaenyeo(center, viewer),
+        otterlunch: () => startOtter(center, viewer),
+        penguinrush: () => startPenguins(center, viewer),
+        hammerschool: () => startHammers(center, viewer)
       };
       ev = starts[kind]?.() || null;
       return ev;
@@ -1334,7 +1854,7 @@ export function createEventStage(ctx) {
       spawnPts.update(dt, t, 0.06);
       if (ev?.kind !== 'cleaning') updateStation(dt, t, null);
       if (!ev) return null;
-      const updates = { lava: updateLava, baitball: updateBait, bubblenet: updateNet, cleaning: updateClean, mantacyclone: updateCyclone, spawning: updateSpawning, hatchlings: updateHatch, jellybloom: updateJelly };
+      const updates = { lava: updateLava, baitball: updateBait, bubblenet: updateNet, cleaning: updateClean, mantacyclone: updateCyclone, spawning: updateSpawning, hatchlings: updateHatch, jellybloom: updateJelly, haenyeo: updateHaenyeo, otterlunch: updateOtter, penguinrush: updatePenguins, hammerschool: updateHammers };
       const going = updates[ev.kind](ev, dt, t);
       keepAboveFloor();
       if (!going) {
