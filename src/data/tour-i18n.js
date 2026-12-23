@@ -23,10 +23,10 @@ export const TOUR_I18N = {
       prevCityTitle: '이전 도시 (◀)',
       nextCityTitle: '다음 도시 (▶)',
       pauseTitle: '일시정지 / 재생 (Space)',
-      speedTitle: '순회 속도 조절 (1x / 2x / 3x)',
+      speedTitle: '여행 속도 조절 (1x / 2x / 3x)',
       timeTitle: '낮 / 밤 야경 전환',
-      exitLabel: '✕ 순회 끝내기',
-      exitTitle: '순회 끝내기 (Esc)',
+      exitLabel: '✕ 여행 끝내기',
+      exitTitle: '여행 끝내기 (Esc)',
       pausedTag: '⏸ 일시정지',
       nightPrefix: '야경 · ',
       tod: {

@@ -3,18 +3,18 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=267';
-import { CONSTELLATIONS } from './data/constellations.js?v=267';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=267';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=267';
-import { createSpaceEventsController } from './events.js?v=267';
-import { createCityDioramaController } from './city.js?v=267';
-import { createOceanController } from './ocean.js?v=267';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=267';
-import { DIVE_SITES } from './data/ocean.js?v=267';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=267';
-import { createSpaceTour } from './space-tour.js?v=267';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=267';
+import { CELESTIAL_BODIES } from './data/planets.js?v=268';
+import { CONSTELLATIONS } from './data/constellations.js?v=268';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=268';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=268';
+import { createSpaceEventsController } from './events.js?v=268';
+import { createCityDioramaController } from './city.js?v=268';
+import { createOceanController } from './ocean.js?v=268';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=268';
+import { DIVE_SITES } from './data/ocean.js?v=268';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=268';
+import { createSpaceTour } from './space-tour.js?v=268';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=268';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -3359,7 +3359,7 @@ function applyGlobeLandmarksState(focusCamera = true) {
       tourAllBtn.style.borderColor = 'rgba(56, 189, 248, 0.65)';
       tourAllBtn.style.background = 'rgba(56, 189, 248, 0.16)';
       tourAllBtn.style.color = '#e0f2fe';
-      tourAllBtn.textContent = '📺 명소 순회 모드';
+      tourAllBtn.textContent = '📺 명소 여행 모드';
       tourAllBtn.addEventListener('click', () => landmarkTour.start('all'));
       globeLandmarksBarEl.appendChild(tourAllBtn);
       const stopBtn = document.createElement('button');
@@ -3502,8 +3502,8 @@ function renderCityTimeButtons(landmark) {
   const lTourBtn = document.createElement('button');
   lTourBtn.type = 'button';
   lTourBtn.className = `globe-city-btn${landmarkTour?.isActive() ? ' active' : ''}`;
-  lTourBtn.textContent = '📺 명소 순회';
-  lTourBtn.title = '한국·세계 3D 명소를 저절로 둘러보는 순회 모드 (TV용)';
+  lTourBtn.textContent = '📺 명소 여행';
+  lTourBtn.title = '한국·세계 3D 명소를 저절로 둘러보는 여행 모드 (TV용)';
   lTourBtn.addEventListener('click', () => {
     lTourBtn.blur();
     landmarkTour.start('all', landmark.id);
@@ -3621,7 +3621,7 @@ function renderDiveButtons(sites) {
   const tour = document.createElement('button');
   tour.type = 'button';
   tour.className = 'globe-city-btn ocean-dive-back';
-  tour.textContent = '📺 모든 바다 순회하기';
+  tour.textContent = '📺 모든 바다 여행하기';
   tour.title = '저절로 헤엄치며 친구를 모두 만나면 다음 바다로 넘어가요';
   tour.addEventListener('click', () => tvEnterOcean(DIVE_SITES[0].id, true));
   globeCitiesEl.replaceChildren(
@@ -4611,13 +4611,13 @@ function tvMainMenu() {
   if (inCity) {
     const activeLm = TOURIST_LANDMARKS.find((item) => item.id === state.activeTouristId) || TOURIST_LANDMARKS[0];
     if (landmarkTour.isActive()) {
-      items.push({ label: '⏹️ 명소 순회 끝내기', run: () => landmarkTour.stop(false) });
+      items.push({ label: '⏹️ 명소 여행 끝내기', run: () => landmarkTour.stop(false) });
     } else {
       items.push({
-        label: '📺 명소 순회 모드',
+        label: '📺 명소 여행 모드',
         sub: '한국·세계 3D 명소를 자동으로 돌아봐요',
         run: () => ({
-          title: '📺 명소 순회 테마 고르기',
+          title: '📺 명소 여행 테마 고르기',
           items: LANDMARK_TOUR_COLLECTIONS.map((col) => ({
             label: `${col.label} — ${col.fullLabel}`,
             run: () => landmarkTour.start(col.id, col.id === 'all' ? activeLm.id : null)
@@ -4682,8 +4682,8 @@ function tvMainMenu() {
     });
     items.push({ label: '🌍 지구본으로 나가기', run: () => goBackOneStep() });
   } else if (inOcean) {
-    if (showing) items.push({ label: '⏹️ 바다 순회 끝내기', run: () => clickById('btn-ocean-tv') });
-    else items.push({ label: '📺 바다 순회 모드', sub: '친구를 모두 만나면 다음 바다로 넘어가요', run: () => tvEnterOcean(oceanController.getShareState().id, true) });
+    if (showing) items.push({ label: '⏹️ 바다 여행 끝내기', run: () => clickById('btn-ocean-tv') });
+    else items.push({ label: '📺 바다 여행 모드', sub: '친구를 모두 만나면 다음 바다로 넘어가요', run: () => tvEnterOcean(oceanController.getShareState().id, true) });
     items.push({ label: '🌊 바다·강 골라서 구경', sub: '고른 곳에서 자동으로 헤엄쳐요', run: tvSeaMenu });
     items.push({ label: '📖 도감·오늘의 미션', sub: '만난 친구와 오늘의 미션, 도장판을 봐요', run: () => clickById('btn-ocean-dex') });
     if (!showing) items.push({ label: isOn('btn-ocean-auto') ? '⏸️ 자동 헤엄 멈추기' : '🏊 여기서 자동 헤엄', run: () => clickById('btn-ocean-auto') });
@@ -4693,22 +4693,22 @@ function tvMainMenu() {
     items.push({ label: sound ? '🔇 소리 끄기' : '🔊 소리 켜기', run: () => (clickById('btn-ocean-sound'), 'stay') });
     items.push({ label: '🌍 물 밖으로 나가기', run: () => goBackOneStep() });
   } else {
-    if (spaceTour.isActive()) items.push({ label: '⏹️ 우주 순회 끝내기', run: () => spaceTour.stop() });
-    else items.push({ label: '🌌 우주 순회 모드', sub: '행성들과 일식·혜성 같은 우주 이벤트를 저절로 보여줘요', run: () => spaceTour.start() });
-    if (landmarkTour.isActive()) items.push({ label: '⏹️ 명소 순회 끝내기', run: () => landmarkTour.stop(false) });
+    if (spaceTour.isActive()) items.push({ label: '⏹️ 우주 여행 끝내기', run: () => spaceTour.stop() });
+    else items.push({ label: '🌌 우주 여행 모드', sub: '행성들과 일식·혜성 같은 우주 이벤트를 저절로 보여줘요', run: () => spaceTour.start() });
+    if (landmarkTour.isActive()) items.push({ label: '⏹️ 명소 여행 끝내기', run: () => landmarkTour.stop(false) });
     else items.push({
-      label: '🏛️ 명소 순회 모드',
+      label: '🏛️ 명소 여행 모드',
       sub: '전통 유산·한국 도시·세계 명소를 자동으로 구경해요',
       run: () => ({
-        title: '📺 명소 순회 테마 고르기',
+        title: '📺 명소 여행 테마 고르기',
         items: LANDMARK_TOUR_COLLECTIONS.map((col) => ({
           label: `${col.label} — ${col.fullLabel}`,
           run: () => landmarkTour.start(col.id)
         }))
       })
     });
-    if (showing) items.push({ label: '⏹️ 바다 순회 끝내기', run: () => clickById('btn-ocean-tv') });
-    else items.push({ label: '📺 바다 순회 모드', sub: '친구를 모두 만나면 다음 바다로 넘어가요', run: () => tvEnterOcean(DIVE_SITES[0].id, true) });
+    if (showing) items.push({ label: '⏹️ 바다 여행 끝내기', run: () => clickById('btn-ocean-tv') });
+    else items.push({ label: '📺 바다 여행 모드', sub: '친구를 모두 만나면 다음 바다로 넘어가요', run: () => tvEnterOcean(DIVE_SITES[0].id, true) });
     items.push({ label: '🌊 바다·강 골라서 구경', sub: '고른 곳에서 자동으로 헤엄쳐요', run: tvSeaMenu });
     const worldSights = TOURIST_LANDMARKS.filter((lm) => lm.id === 'seoul-tower' || lm.countryId !== 'kr');
     items.push({

@@ -2,7 +2,7 @@
 // 태양 → 행성들을 천천히 돌아보며 이름·이야기를 보여 주고, 사이사이에 일식·혜성·탐사선 같은 우주 이벤트를 틀어 줌
 // 실제로 곧 일어나는 일식·월식·유성우가 있으면 그 이벤트를 먼저 보여 주고 날짜를 알려 줌
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=267';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=268';
 
 // 실제 천문 현상 (세계시 기준 날짜, 하루쯤 차이 날 수 있음)
 const REAL_EVENTS = [
@@ -32,8 +32,9 @@ const SHOWER_NOTE = '별똥별은 혜성이 흘리고 간 먼지가 지구 공�
 const EVENTS = ['solar-eclipse', 'comet', 'alignment', 'lunar-eclipse', 'voyager-1', 'moon-probe', 'mars-probe'];
 // 이벤트 길이(초)와 지구에서 보는 시간
 const EVENT_TIME = {
-  'solar-eclipse': { dur: 34, ground: 12, playAt: 15, playSpeed: 0.05, followBody: 'earth' },
-  'lunar-eclipse': { dur: 34, ground: 12, playAt: 15, playSpeed: 0.05, followBody: 'earth' },
+  // 일식: 땅(12초) → 우주로 올라가는 동안(8.5초)은 멈춰 두고, 지구에 달 그림자가 드리운 걸 몇 초 보여 준 뒤에야 달이 움직임
+  'solar-eclipse': { dur: 44, ground: 12, playAt: 26, playSpeed: 0.025, followBody: 'earth' },
+  'lunar-eclipse': { dur: 44, ground: 12, playAt: 26, playSpeed: 0.05, followBody: 'earth' },
   alignment: { dur: 26, ground: 0, playAt: 10 },
   // 혜성: 카메라를 혜성에 붙이지 않고 해와 혜성 사이를 넓게 봐서, 멀리서 다가왔다 멀리 떠나는 게 보이게
   comet: { dur: 70, ground: 0, progress: true, speed: 0.18, follow: 20, focusMix: 0.8, followScale: 0.45 },
@@ -90,7 +91,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
     <div class="space-tour-title"><strong></strong><span></span></div>
     <div class="space-tour-card"><p></p></div>
     <div class="space-tour-news"></div>
-    <button type="button" class="space-tour-exit">✕ 순회 끝내기</button>`;
+    <button type="button" class="space-tour-exit">✕ 여행 끝내기</button>`;
   document.body.appendChild(root);
   const titleEl = root.querySelector('.space-tour-title');
   const cardEl = root.querySelector('.space-tour-card');
