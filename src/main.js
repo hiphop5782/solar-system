@@ -3,18 +3,19 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=269';
-import { CONSTELLATIONS } from './data/constellations.js?v=269';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=269';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=269';
-import { createSpaceEventsController } from './events.js?v=269';
-import { createCityDioramaController } from './city.js?v=269';
-import { createOceanController } from './ocean.js?v=269';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=269';
-import { DIVE_SITES } from './data/ocean.js?v=269';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=269';
-import { createSpaceTour } from './space-tour.js?v=269';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=269';
+import { CELESTIAL_BODIES } from './data/planets.js?v=270';
+import { CONSTELLATIONS } from './data/constellations.js?v=270';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=270';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=270';
+import { createSpaceEventsController } from './events.js?v=270';
+import { createCityDioramaController } from './city.js?v=270';
+import { createOceanController } from './ocean.js?v=270';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=270';
+import { DIVE_SITES } from './data/ocean.js?v=270';
+import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=270';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=270';
+import { createSpaceTour } from './space-tour.js?v=270';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=270';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -4968,7 +4969,22 @@ const btnShareView = document.getElementById('btn-share-view');
 let isRestoringFromUrl = false;
 let urlSyncTimer = null;
 
+// 지금 화면 종류: 바닷속 / 도시(명소 여행 포함) / 우주 (클로드: 탭 제목·공유 미리보기용)
+function currentPageMode() {
+  if (state.oceanMode) return 'ocean';
+  if (state.cityMode || landmarkTour.isActive()) return 'city';
+  return 'space';
+}
+function syncPageMeta() {
+  const mode = currentPageMode();
+  const place = mode === 'ocean' ? DIVE_SITES.find((s) => s.id === oceanController.getShareState?.()?.id)?.name || '' : '';
+  setPageMode(mode, place);
+}
+// 화면 전환(우주↔도시↔바다)이 주소 갱신 없이 일어날 때도 탭 제목이 따라가게 (같은 값이면 아무것도 안 함)
+setInterval(syncPageMeta, 1500);
+
 function syncShareUrlNow() {
+  syncPageMeta();
   if (isRestoringFromUrl) return;
   const url = buildShareUrl();
   window.history.replaceState(null, '', url);
@@ -4993,8 +5009,10 @@ document.addEventListener('click', (e) => {
 });
 
 btnShareView?.addEventListener('click', async () => {
-  const url = buildShareUrl();
-  window.history.replaceState(null, '', url);
+  const viewUrl = buildShareUrl();
+  window.history.replaceState(null, '', viewUrl);
+  // 복사하는 주소는 화면별 미리보기(썸네일·제목)가 붙는 주소로
+  const url = toPreviewShareUrl(viewUrl, currentPageMode());
   try {
     await navigator.clipboard.writeText(url);
     const prev = btnShareView.textContent;
