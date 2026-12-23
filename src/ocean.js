@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=270';
-import { buildLocator, preloadLocator } from './ocean-locator.js?v=270';
-import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=270';
-import * as DECOR from './ocean-decor.js?v=270';
-import { createOceanAudio } from './ocean-audio.js?v=270';
-import { LITE } from './ocean-textures.js?v=270';
-import { createBehavior } from './ocean-behavior.js?v=270';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=270';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=270';
-import { fitOneLine } from './tour-ui.js?v=270';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=270';
-import { createOceanDex } from './ocean-dex.js?v=270';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=271';
+import { buildLocator, preloadLocator } from './ocean-locator.js?v=271';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=271';
+import * as DECOR from './ocean-decor.js?v=271';
+import { createOceanAudio } from './ocean-audio.js?v=271';
+import { LITE } from './ocean-textures.js?v=271';
+import { createBehavior } from './ocean-behavior.js?v=271';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=271';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=271';
+import { fitOneLine } from './tour-ui.js?v=271';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=271';
+import { createOceanDex } from './ocean-dex.js?v=271';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -1286,6 +1286,18 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       floorY,
       light,
       makeCreature: makeModel,
+      // 사건에서 새로 만든 물체(해녀·태왁 등)도 생물처럼 물빛·물결 무늬를 입힘
+      dress(obj) {
+        obj.traverse((o) => {
+          if (!o.isMesh) return;
+          for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+            if (!m.isMeshStandardMaterial || m.userData.oceanDressed) continue;
+            m.userData.oceanDressed = true;
+            dressSkin(m);
+            patchOceanMaterial(m, shared, { detail: 'skin' });
+          }
+        });
+      },
       say: showInfo,
       sound(name, wp, extra) {
         evTmp.copy(wp).sub(pos);
@@ -1312,7 +1324,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
 
   // 특별한 순간을 다이버 앞쪽(잘 보이는 곳)에서 시작. kind 가 없으면 저절로 일어나는(auto) 것 중에서 차례로
   // 사건이 펼쳐지는 둘레(m): 고래는 17m 밖에서 다가오며 돌고, 물고기 떼 사냥꾼은 18m 밖에서 들어옴
-  const EVENT_REACH = { bubblenet: 17, baitball: 14, mantacyclone: 10, jellybloom: 12, hatchlings: 6 };
+  const EVENT_REACH = { bubblenet: 17, baitball: 14, mantacyclone: 10, jellybloom: 12, hatchlings: 6, hammerschool: 14, penguinrush: 10 };
   function highestFloor(x, z, R) {
     let f = floorY(x, z);
     for (const k of [0.5, 1])
