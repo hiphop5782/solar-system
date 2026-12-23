@@ -1,7 +1,9 @@
 // 명소 덧씌우기: Gemini GLB 파일은 그대로 두고, 불러온 사본에서 옛 명소만 감춘 뒤 실제 모습을 본뜬 새 모델을 붙임.
 // 대상: N서울타워(서울 본 모델), 이순신·세종대왕 동상(광화문 청크), 도쿄타워, 자유의 여신상.
 import * as THREE from 'three';
-import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=252';
+import { buildGwanghwamunGate, buildGwanghwamunProps } from './gwanghwamun-gate.js?v=266';
+import { applyPaving } from './world-pave.js?v=266';
+import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=266';
 
 const active = new Set(); // 밤낮·깜빡임을 받을 덧씌운 모델들
 let nightNow = 0;
@@ -79,6 +81,7 @@ export function cutTriangles(model, nameRe, test) {
 
 // 덧씌운 모델 등록: 매 프레임 깜빡임은 화면에 그려질 때만 돌림
 function register(model, overlay) {
+  overlay.root.userData.highlightRoot = true; // 명소 순회 외곽선 강조 대상
   // 모든 재질에 하늘 반사(환경맵): 유리는 강하게, 나머지는 은은하게. 밤엔 setEnvNight로 줄임
   const env = envCube();
   overlay.root.traverse((o) => {
@@ -148,6 +151,38 @@ export function applyLandmarkOverlay(id, model) {
     const sj = buildSejongStatue();
     sj.root.position.set(sx, 4.2, sz);
     register(model, sj);
+    // 광화문: 옛 석축·문루·지붕(x -1044~-979, z -2767~-2750)만 지우고 정밀 모델로 바꿈. 월대·궁궐 담·안쪽 전각은 그대로
+    cutTriangles(model, /Plaza_Hero/, (x, y, z) => x > -1044.5 && x < -979 && z > -2767.5 && z < -2750.3 && y > 1.3);
+    // 월대 끝 옛 해태(받침+공)도 지우고 새 해태로
+    cutTriangles(model, /Plaza_Hero/, (x, y, z) => y > 3.45 && z > -2703 && z < -2695 && (Math.abs(x + 1028.8) < 2.2 || Math.abs(x + 988.5) < 2.2));
+    const gate = buildGwanghwamunGate();
+    gate.root.position.set(-1011.5, 1.0, -2759);
+    // 광장·월대 화강암 판석과 도로 아스팔트에 실제 크기 무늬 + 물기 (이 청크 사본만)
+    if (!/(?:\?|&)lite=1/.test(location.search)) {
+      applyPaving(model, [
+        [/Plaza_Hero/, /^Granite(Light|Warm|Dark)/, 'granite'],
+        [/Gwanghwamun_Roads/, /RoadAsphalt/, 'asphalt']
+      ]);
+      const env = envCube();
+      const paved = [];
+      model.traverse((o) => {
+        if (!o.isMesh) return;
+        for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+          if (m?.userData.paveUniforms && !paved.includes(m)) {
+            m.envMap = env;
+            m.envMapIntensity = 0.7;
+            paved.push(m);
+          }
+        }
+      });
+      const gateNight = gate.setNight;
+      gate.setNight = (b) => {
+        gateNight(b);
+        for (const m of paved) m.envMapIntensity = 0.7 * (1 - 0.75 * b);
+      };
+    }
+    register(model, gate);
+    register(model, buildGwanghwamunProps(model)).root.userData.highlightRoot = false; // 소품은 외곽선 대상 아님
   } else if (id === 'tokyo-tower') {
     hideNodes(model, /^(Leg|MainDeck|MidRed|MidWhite|TopDeck|AntRed|AntWhite)/);
     const t = buildTokyoTower();
