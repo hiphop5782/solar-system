@@ -1,4 +1,4 @@
-// ✨ 명소 순회: 지금 보는 명소가 은은하게 빛나도록(빛무리 + 가장자리 빛) 강조
+// ✨ 명소 여행: 지금 보는 명소의 바깥벽을 감싸는 빛이 세 번 깜빡인 뒤 꺼짐
 // - 덧씌운 모델(userData.highlightRoot: N서울타워·롯데타워·동상·도쿄타워·자유의 여신상)은 모델 전체에
 // - 그 밖엔 목표 지점 둘레 건물 삼각형 중 서로 붙은 덩어리(건물 하나)를 골라 외곽선용으로 복사
 // - 고를 게 없으면 false 를 돌려줘서 city.js 의 동그라미·화살표가 대신 뜸
@@ -12,15 +12,18 @@ const SEARCH_R = 140; // 목표 둘레에서 건물을 찾는 반경(m)
 const PICK_R = 9; // 목표에서 이만큼 안에 걸친 덩어리를 명소로 봄
 const MAX_TRIS = 400000;
 
-// 글로잉: 모델 둘레로 부풀린 껍데기(뒷면)가 가장자리에서 밝고 바깥으로 갈수록 스러지는 빛무리 + 모델 가장자리 림 빛
-function haloMaterial(scale, strength) {
+// 글로잉: 건물 바깥벽을 감싸는 빛 — 모델을 살짝 부풀린 껍데기(뒷면)를 벽 바로 바깥에 그림.
+// 벽에 붙은 쪽이 가장 밝고 바깥으로 갈수록 스러짐 (건물 면 위에는 아무것도 안 칠해서 안에서 새는 빛처럼 안 보임)
+// falloff 0 이면 고르게 칠한 얇은 띠(벽 테두리), 클수록 바깥으로 부드럽게 퍼짐
+function haloMaterial(scale, strength, falloff = 0.5) {
   const m = new THREE.ShaderMaterial({
     uniforms: {
       uColor: { value: new THREE.Color('#ffc955') },
       uOpacity: { value: 0 },
       uWidth: { value: 0.014 * scale },
       uMaxW: { value: 6 * scale },
-      uStrength: { value: strength }
+      uStrength: { value: strength },
+      uFall: { value: falloff }
     },
     vertexShader: `
       uniform float uWidth;
@@ -40,11 +43,12 @@ function haloMaterial(scale, strength) {
       uniform vec3 uColor;
       uniform float uOpacity;
       uniform float uStrength;
+      uniform float uFall;
       varying vec3 vN;
       varying vec3 vV;
       void main() {
         float d = clamp(-dot(normalize(vN), normalize(vV)), 0.0, 1.0);
-        float g = pow(d, 1.6) * uStrength;
+        float g = (uFall > 0.0 ? pow(d, uFall) : 1.0) * uStrength;
         gl_FragColor = vec4(uColor * g * uOpacity, 1.0);
       }`,
     side: THREE.BackSide,
@@ -55,48 +59,16 @@ function haloMaterial(scale, strength) {
   m.userData.sharedMat = true;
   return m;
 }
-function rimMaterial() {
-  const m = new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: new THREE.Color('#ffd877') }, uOpacity: { value: 0 }, uFill: { value: 0.03 } },
-    vertexShader: `
-      varying vec3 vN;
-      varying vec3 vV;
-      void main() {
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vN = normalize(normalMatrix * normal);
-        vV = normalize(-mv.xyz);
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: `
-      uniform vec3 uColor;
-      uniform float uOpacity;
-      uniform float uFill;
-      varying vec3 vN;
-      varying vec3 vV;
-      void main() {
-        float f = 1.0 - clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0);
-        float g = pow(f, 3.0) * 0.75 + uFill;
-        gl_FragColor = vec4(uColor * g * uOpacity, 1.0);
-      }`,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -4
-  });
-  m.userData.sharedMat = true;
-  return m;
-}
 const LITE = typeof location !== 'undefined' && /[?&]lite=1/.test(location.search);
 
 export function createLandmarkHighlight(root) {
-  const haloIn = haloMaterial(1, 0.7);
-  const haloOut = haloMaterial(2.6, 0.45);
-  const rimMat = rimMaterial();
-  // TV(가벼운 모드)는 바깥 빛무리 한 겹 생략
-  const MATS = LITE ? [haloIn, rimMat] : [haloOut, haloIn, rimMat];
-  const ORDER = new Map([[haloOut, 19], [haloIn, 20], [rimMat, 21]]);
+  const haloIn = haloMaterial(0.35, 1.1, 0); // 벽에 딱 붙은 밝은 띠
+  const haloOut = haloMaterial(1.6, 1.0, 0.8); // 그 바깥으로 번지는 빛
+  // TV(가벼운 모드)는 번지는 빛 한 겹 생략
+  const MATS = LITE ? [haloIn] : [haloOut, haloIn];
+  const ORDER = new Map([[haloOut, 19], [haloIn, 20]]);
+  const PULSE_SEC = 1.6; // 한 번 밝아졌다 어두워지는 시간
+  const PULSES = 3; // 세 번 깜빡이고 나면 꺼서 명소를 그대로 감상
   let current = null; // { key, attached: Mesh[], own: Group|null, ok }
   let phase = 0;
   const tmpBox = new THREE.Box3();
@@ -104,8 +76,8 @@ export function createLandmarkHighlight(root) {
   const tmpSphere = new THREE.Sphere();
 
   function setSize(sz = 40) {
-    haloIn.uniforms.uMaxW.value = THREE.MathUtils.clamp(sz * 0.035, 0.25, 9);
-    haloOut.uniforms.uMaxW.value = THREE.MathUtils.clamp(sz * 0.09, 0.6, 22);
+    haloIn.uniforms.uMaxW.value = THREE.MathUtils.clamp(sz * 0.03, 0.25, 2);
+    haloOut.uniforms.uMaxW.value = THREE.MathUtils.clamp(sz * 0.08, 0.6, 5);
   }
   function setVisible(v) {
     if (!current) return;
@@ -167,7 +139,7 @@ export function createLandmarkHighlight(root) {
     });
     if (!attached.length) return null;
     const bb = best.userData.hlBox;
-    return { attached, own: null, size: Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z) };
+    return { attached, own: null, size: Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) };
   }
 
   // GLB 건물: 목표 둘레 삼각형 → 맞닿은 꼭짓점끼리 묶어 덩어리 → 목표에 걸친 덩어리만 복사
@@ -304,7 +276,7 @@ export function createLandmarkHighlight(root) {
     root.add(own);
     geo.computeBoundingBox();
     const gb = geo.boundingBox;
-    return { attached: [], own, size: Math.max(gb.max.x - gb.min.x, gb.max.y - gb.min.y, gb.max.z - gb.min.z) };
+    return { attached: [], own, size: Math.max(gb.max.x - gb.min.x, gb.max.z - gb.min.z) };
   }
 
   return {
@@ -323,7 +295,7 @@ export function createLandmarkHighlight(root) {
         clear();
         const found = pickOverlay(target) || pickGlb(target);
         current = { key, attached: found?.attached || [], own: found?.own || null, ok: Boolean(found), overlay: Boolean(found && !found.own), retry: 0.8, tries: 0 };
-        // 빛무리 두께 상한: 명소 크기의 일부만큼 (작은 동상이 빛덩이에 묻히지 않게)
+        // 빛 두께 상한: 명소 가로 폭의 일부만큼 (벽에 붙어 보이게, 작은 동상이 빛덩이에 묻히지 않게)
         setSize(found?.size);
         phase = 0;
       }
@@ -340,16 +312,19 @@ export function createLandmarkHighlight(root) {
         }
       }
       if (!current.ok) return false;
-      setVisible(true);
       phase += dt;
-      const pulse = 0.5 + 0.5 * Math.sin(phase * 2.6);
-      // 숨쉬듯 부드럽게 밝아졌다 어두워짐 (밤엔 덜 눈부시게)
-      const k = alpha * (night > 0.45 ? 0.75 : 1);
-      haloIn.uniforms.uOpacity.value = (0.55 + 0.35 * pulse) * k;
-      haloOut.uniforms.uOpacity.value = (0.45 + 0.4 * pulse) * k;
-      haloIn.uniforms.uWidth.value = 0.012 + 0.004 * pulse;
-      haloOut.uniforms.uWidth.value = 0.03 + 0.012 * pulse;
-      rimMat.uniforms.uOpacity.value = (0.5 + 0.35 * pulse) * k;
+      // 세 번 깜빡인 뒤엔 꺼 둠 (동그라미·화살표도 안 띄우게 true 는 그대로)
+      if (phase >= PULSE_SEC * PULSES) {
+        setVisible(false);
+        return true;
+      }
+      setVisible(true);
+      const pulse = 0.5 - 0.5 * Math.cos((phase / PULSE_SEC) * Math.PI * 2);
+      const k = alpha * pulse * (night > 0.45 ? 0.9 : 1);
+      haloIn.uniforms.uOpacity.value = k;
+      haloOut.uniforms.uOpacity.value = k;
+      haloIn.uniforms.uWidth.value = 0.007 + 0.002 * pulse;
+      haloOut.uniforms.uWidth.value = 0.03 + 0.015 * pulse;
       return true;
     },
     clear

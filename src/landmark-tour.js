@@ -2,14 +2,14 @@
 // - 한 도시에서 오래 머물며 각 명소를 정면 비행 + 다각도 전환(각도 컷)으로 하나씩 소개
 // - 다국어 리소스(tour-i18n.js) 분리로 추후 국제화(?lang=en 등) 확장 지원
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=268';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=269';
 import {
   detectTourLocale,
   getTourStrings,
   getCityTitleMeta,
   getSpotCaption
-} from './data/tour-i18n.js?v=268';
-import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=268';
+} from './data/tour-i18n.js?v=269';
+import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=269';
 
 const DEFAULT_LOCALE = detectTourLocale();
 const STR = getTourStrings(DEFAULT_LOCALE);
@@ -130,13 +130,14 @@ const SEOUL_SPOTS_TRAD = [
   'dongdaemun'
 ];
 
-const TURN_SEC = 0.85;
-const ANGLE1_SEC = 3.2;
-const CUT_HALF_SEC = 0.10;
-const ANGLE2_SEC = 3.5;
-const LONG_ASCEND_SEC = 1.3;
-const LONG_DESCEND_SEC = 2.8;
-const FADE_OUT_SEC = 0.55;
+// 명소 사이는 천천히 날아가며 주변 경치를 보여 주고, 장면마다 충분히 머묾 (클로드: 빨랐던 전환을 예전 속도로 되돌림)
+const TURN_SEC = 2.0;
+const ANGLE1_SEC = 5.5;
+const CUT_HALF_SEC = 0.6;
+const ANGLE2_SEC = 6.0;
+const LONG_ASCEND_SEC = 2.6;
+const LONG_DESCEND_SEC = 6.2;
+const FADE_OUT_SEC = 1.4;
 
 const ease = (x) => {
   const c = Math.max(0, Math.min(1, x));
@@ -623,8 +624,8 @@ export function createLandmarkTour({
     const turnToTgt = computeForwardLookTarget(pts, 0, lookAheadDist, targetPlan.tgt);
 
     const dur = isCloseTemple
-      ? THREE.MathUtils.clamp(Math.max(3.2, dist / 55), 3.2, 7.2)
-      : THREE.MathUtils.clamp(Math.max(3.4, dist / 210), 3.4, 9.2);
+      ? THREE.MathUtils.clamp(Math.max(8.5, dist / 28), 8.5, 14.5)
+      : THREE.MathUtils.clamp(Math.max(8.5, dist / 95), 8.5, 19.5);
 
     return {
       pts,
@@ -944,7 +945,7 @@ export function createLandmarkTour({
       if (stageT >= ANGLE1_SEC) {
         spotStage = 'cutOut';
         stageT = 0;
-        fadeEl.classList.add('cut');
+        fadeEl.classList.remove('cut'); // 두 번째 장면으로도 부드럽게 페이드
         fadeEl.classList.add('on');
       }
     } else if (spotStage === 'cutOut') {
