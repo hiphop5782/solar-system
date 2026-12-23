@@ -30,8 +30,8 @@ jobs:
           mkdir -p _site
           cp index.html styles.css favicon.svg CNAME _site/
           cp -r src _site/
-          # TV 리모컨용 짧은 주소 (/sea, /space, /landmarks)
-          for d in sea space landmarks; do if [ -d "$d" ]; then cp -r "$d" _site/; fi; done
+          # TV 리모컨용 짧은 주소 (/sea, /space, /landmarks) + 공유 미리보기 (/s 페이지, /og 썸네일)
+          for d in sea space landmarks s og; do if [ -d "$d" ]; then cp -r "$d" _site/; fi; done
           node -e "const fs=require('fs'); const sha='${{ github.sha }}'.slice(0,7); const p='_site/index.html'; fs.writeFileSync(p, fs.readFileSync(p,'utf8').replaceAll('__BUILD_SHA__', sha));"
 
       - name: Setup Pages
