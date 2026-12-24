@@ -4,7 +4,7 @@
 // 외벽은 은빛 유리 + 가는 흰 세로 멀리언 + 층마다 흰 띠. 밤엔 왕관이 하얗게, 솔기에 빛줄기, 꼭대기에 빨간 항공등.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { envCube, setEnvNight } from './landmark-models.js?v=291';
+import { envCube, setEnvNight } from './landmark-models.js?v=292';
 
 // 서울 좌표(N서울타워 원점, m): Gemini 청크와 같은 자리·방향
 export const LOTTE = { x: 10085, z: 4305, baseY: -16.9, rotY: 0.32, height: 555 };
