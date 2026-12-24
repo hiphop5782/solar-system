@@ -4,7 +4,7 @@
 // 전용 다리 상판 자리(tools/seoul/build_bridge_footprint.py 가 뽑은 4m 격자) 근처의 청크 다리 띠만 지움.
 // 전용 모델에 없는 다리는 띠가 그대로 남아서 다리가 사라지지 않음. GLB 파일은 건드리지 않음(불러온 사본만).
 import * as THREE from 'three';
-import { cutTriangles } from './landmark-overlays.js?v=290';
+import { cutTriangles } from './landmark-overlays.js?v=291';
 
 const SRC = './src/assets/terrain/hanriver-bridge-decks.json';
 const NEAR_CELLS = 14; // 4m × 14 = 56m 안: OSM 은 상하행 차로를 따로 그리고, 전용 모델이 지도보다 30~45m 어긋난 다리도 있음(월드컵대교). 가장 가까운 이웃 다리(한강대교↔한강철교)도 150m 떨어져 있어 안전
