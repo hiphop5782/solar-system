@@ -2,14 +2,14 @@
 // - 한 도시에서 오래 머물며 각 명소를 정면 비행 + 다각도 전환(각도 컷)으로 하나씩 소개
 // - 다국어 리소스(tour-i18n.js) 분리로 추후 국제화(?lang=en 등) 확장 지원
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=287';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=288';
 import {
   detectTourLocale,
   getTourStrings,
   getCityTitleMeta,
   getSpotCaption
-} from './data/tour-i18n.js?v=287';
-import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=287';
+} from './data/tour-i18n.js?v=288';
+import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=288';
 
 const DEFAULT_LOCALE = detectTourLocale();
 const STR = getTourStrings(DEFAULT_LOCALE);
@@ -880,6 +880,11 @@ export function createLandmarkTour({
     }
     enterCity(lm);
     subSpots = pickSpotsForLandmark(lm);
+    // 서울은 코스 순서는 그대로 두고 출발점만 무작위 (늘 남산타워부터 시작하지 않게, 클로드)
+    if (lm.id === 'seoul-tower' && subSpots.length > 3) {
+      const k = Math.floor(Math.random() * subSpots.length);
+      subSpots = [...subSpots.slice(k), ...subSpots.slice(0, k)];
+    }
     updateStatusUi();
     syncUrlNow?.();
   }
@@ -899,8 +904,9 @@ export function createLandmarkTour({
   // 대표 도시를 우선 진입시키고 나머지 도시는 매회 순서를 섞음
   function shuffledPlaylist(groupId) {
     const a = buildPlaylist(groupId).slice();
-    for (let i = a.length - 1; i > 1; i--) {
-      const j = 1 + Math.floor(Math.random() * i);
+    // 첫 도시도 섞음: 매번 서울에서 시작하지 않게 (클로드)
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
       [a[i], a[j]] = [a[j], a[i]];
     }
     return a;
