@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { cutTriangles } from './landmark-overlays.js?v=281';
+import { cutTriangles } from './landmark-overlays.js?v=282';
 
 // 강남역 사거리(테헤란로 진입부) 실측 좌표 기반 스트리트 레벨 히어로 디테일 존
 export const GANGNAM_STREET_ANCHOR = {

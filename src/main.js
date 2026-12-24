@@ -3,24 +3,25 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { createPerfGovernor } from './perf-governor.js?v=281';
+import { createPerfGovernor } from './perf-governor.js?v=282';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=281';
-import { CONSTELLATIONS } from './data/constellations.js?v=281';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=281';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=281';
-import { createSpaceEventsController } from './events.js?v=281';
-import { createCityDioramaController } from './city.js?v=281';
-import { createOceanController } from './ocean.js?v=281';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=281';
-import { DIVE_SITES } from './data/ocean.js?v=281';
-import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=281';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=281';
-import { createSpaceTour } from './space-tour.js?v=281';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=281';
+import { CELESTIAL_BODIES } from './data/planets.js?v=282';
+import { CONSTELLATIONS } from './data/constellations.js?v=282';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=282';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=282';
+import { createSpaceEventsController } from './events.js?v=282';
+import { createCityDioramaController } from './city.js?v=282';
+import { createOceanController } from './ocean.js?v=282';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=282';
+import { DIVE_SITES } from './data/ocean.js?v=282';
+import { getSpotCaption } from './data/tour-i18n.js?v=282';
+import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=282';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=282';
+import { createSpaceTour } from './space-tour.js?v=282';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=282';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -3605,6 +3606,12 @@ function renderCityTimeButtons(landmark) {
 
   const curSpotId = cityController.getActiveSpotId?.();
   const fastSpots = cityController.getFastSpots();
+  // 설명 줄: 바로가기로 간 명소가 있으면 그 명소 설명, 없으면 도시 기본 설명 (클로드)
+  if (globeDescEl) {
+    const curSpot = curSpotId ? fastSpots.find((s) => s.id === curSpotId) : null;
+    const cap = curSpot ? getSpotCaption(curSpot, '', 'ko') : null;
+    globeDescEl.textContent = cap?.desc ? `${(curSpot.label.match(/^\S+/) || [''])[0]} ${cap.name} — ${cap.desc}` : landmark.desc;
+  }
 
   if (landmark.id === 'seoul-tower' && fastSpots.length > 0) {
     if (curSpotId && curSpotId !== seoulTabSyncedSpotId) {
