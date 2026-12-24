@@ -59,6 +59,53 @@ function haloMaterial(scale, strength, falloff = 0.5) {
   m.userData.sharedMat = true;
   return m;
 }
+// 길·다리 따라 깔리는 빛 띠: 가장자리로 스러지고, 빛 알갱이가 길을 따라 흘러감
+// through=true: 건물에 가려도 비쳐 보이는 옅은 선 (같은 uniforms 를 나눠 씀)
+function ribbonMaterial(shared = null) {
+  const through = Boolean(shared);
+  const m = new THREE.ShaderMaterial({
+    uniforms: shared ? shared.uniforms : {
+      uColor: { value: new THREE.Color('#ffb020') },
+      uOpacity: { value: 0 },
+      uTime: { value: 0 }
+    },
+    defines: { THROUGH_K: through ? '0.32' : '1.0' },
+    vertexShader: `
+      attribute float aLen;
+      varying vec2 vUv;
+      varying float vLen;
+      void main() {
+        vUv = uv;
+        vLen = aLen;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      uniform float uTime;
+      varying vec2 vUv;
+      varying float vLen;
+      void main() {
+        float a = abs(vUv.y - 0.5) * 2.0;
+        float edge = smoothstep(1.0, 0.72, a) * (0.55 + 0.45 * smoothstep(0.55, 0.95, a)); // 양쪽 테두리가 더 밝게
+        float flow = 0.5 + 0.5 * sin(vLen * 0.12 - uTime * 5.0);
+        float g = edge * (0.55 + 0.6 * flow * flow);
+        // 낮에도 밝은 다리 위에서 보이게 덧칠(가산 아님): 가운데는 옅고 테두리는 진한 금빛
+        vec3 col = mix(uColor, vec3(1.0, 0.97, 0.85), flow * 0.45);
+        gl_FragColor = vec4(col * 1.15, clamp(g * uOpacity * 1.25 * THROUGH_K, 0.0, 1.0));
+      }`,
+    transparent: true,
+    depthWrite: false,
+    depthTest: !through,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4
+  });
+  m.userData.sharedMat = true;
+  return m;
+}
+
 const LITE = typeof location !== 'undefined' && /[?&]lite=1/.test(location.search);
 
 export function createLandmarkHighlight(root) {
@@ -67,6 +114,8 @@ export function createLandmarkHighlight(root) {
   // TV(가벼운 모드)는 번지는 빛 한 겹 생략
   const MATS = LITE ? [haloIn] : [haloOut, haloIn];
   const ORDER = new Map([[haloOut, 19], [haloIn, 20]]);
+  const ribbonMat = ribbonMaterial();
+  const ribbonThrough = ribbonMaterial(ribbonMat);
   const PULSE_SEC = 1.6; // 한 번 밝아졌다 어두워지는 시간
   const PULSES = 3; // 세 번 깜빡이고 나면 꺼서 명소를 그대로 감상
   let current = null; // { key, attached: Mesh[], own: Group|null, ok }
@@ -92,6 +141,160 @@ export function createLandmarkHighlight(root) {
       current.own.traverse((o) => o.geometry?.dispose());
     }
     current = null;
+  }
+
+  // 목표 둘레 지면·다리·도로 윗면 삼각형(나무·차·물 빼고)을 모아 두고, 점마다 그 아래 가장 높은 면 높이
+  function surfaceSampler(x0, x1, z0, z1, capY) {
+    root.updateMatrixWorld(true);
+    const tris = [];
+    const box = new THREE.Box3(new THREE.Vector3(x0, -1e4, z0), new THREE.Vector3(x1, 1e4, z1));
+    const tb = new THREE.Box3();
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+    const c = new THREE.Vector3();
+    root.traverse((o) => {
+      if (!o.isMesh || !o.visible || o.userData.hlPart || o.isInstancedMesh || o.isSkinnedMesh) return;
+      if (/Tree|Forest|Foliage|Vehicle|Car|Boat|Highlight|Outline|Sky|Cloud|Backdrop|Lamp|Light|Glow|Beam/i.test(`${o.name} ${o.parent?.name || ''}`)) return;
+      const g = o.geometry;
+      const pos = g?.attributes.position;
+      if (!pos) return;
+      if (!g.boundingBox) g.computeBoundingBox();
+      tb.copy(g.boundingBox).applyMatrix4(o.matrixWorld);
+      if (!tb.intersectsBox(box)) return;
+      const idx = g.index;
+      const n = idx ? idx.count : pos.count;
+      const mw = o.matrixWorld;
+      for (let i = 0; i + 2 < n; i += 3) {
+        a.fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(mw);
+        b.fromBufferAttribute(pos, idx ? idx.getX(i + 1) : i + 1).applyMatrix4(mw);
+        c.fromBufferAttribute(pos, idx ? idx.getX(i + 2) : i + 2).applyMatrix4(mw);
+        if (Math.max(a.x, b.x, c.x) < x0 || Math.min(a.x, b.x, c.x) > x1 || Math.max(a.z, b.z, c.z) < z0 || Math.min(a.z, b.z, c.z) > z1) continue;
+        // 거의 세운 벽은 뺌 (윗면만)
+        const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z, vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
+        const ny = uz * vx - ux * vz;
+        const nl = Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx);
+        if (nl < 1e-9 || Math.abs(ny) / nl < 0.5) continue;
+        tris.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+      }
+    });
+    return (x, z) => {
+      let best = -Infinity;
+      for (let t = 0; t < tris.length; t += 9) {
+        const ax = tris[t], az = tris[t + 2], bx = tris[t + 3], bz = tris[t + 5], cx = tris[t + 6], cz = tris[t + 8];
+        const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+        if (Math.abs(d) < 1e-9) continue;
+        const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d;
+        const l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d;
+        const l3 = 1 - l1 - l2;
+        if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue;
+        const y = l1 * tris[t + 1] + l2 * tris[t + 4] + l3 * tris[t + 7];
+        if (y > best && y < capY) best = y;
+      }
+      return best;
+    };
+  }
+
+  // 길·다리 빛 띠: path = { p: [[x, z], ...], w: 폭(m), cap: 이 높이보다 위 면(고가도로 등)은 무시 }
+  function buildRibbon(path, rootInv) {
+    const pts = path.p;
+    if (!pts || pts.length < 2) return null;
+    const w = path.w || 14;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const [x, z] of pts) {
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+    }
+    const sample = surfaceSampler(x0 - w, x1 + w, z0 - w, z1 + w, path.cap ?? 60);
+    // 3m 간격으로 다시 찍기
+    const P = [];
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [ax, az] = pts[i];
+      const [bx, bz] = pts[i + 1];
+      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 3));
+      for (let k = 0; k < n; k++) P.push([ax + (bx - ax) * (k / n), az + (bz - az) * (k / n)]);
+    }
+    P.push(pts[pts.length - 1]);
+    // 길 가운데 높이만 쓰고, 지붕·문 같은 튀는 값은 앞뒤 27m 중앙값으로 눌러 줌 (길은 매끈하게 이어지니까)
+    const raw = P.map(([x, z]) => sample(x, z));
+    let lastY = raw.find(Number.isFinite) ?? 0;
+    for (let i = 0; i < raw.length; i++) {
+      if (Number.isFinite(raw[i])) lastY = raw[i];
+      else raw[i] = lastY;
+    }
+    const Y = raw.map((_, i) => {
+      const win = raw.slice(Math.max(0, i - 4), i + 5).sort((a, b) => a - b);
+      return Math.min(raw[i], win[win.length >> 1] + 0.6);
+    });
+    const pos = [];
+    const uv = [];
+    const len = [];
+    const ind = [];
+    let L = 0;
+    for (let i = 0; i < P.length; i++) {
+      const [x, z] = P[i];
+      const [px, pz] = P[Math.max(0, i - 1)];
+      const [nx, nz] = P[Math.min(P.length - 1, i + 1)];
+      if (i) L += Math.hypot(x - px, z - pz);
+      let dx = nx - px;
+      let dz = nz - pz;
+      const dl = Math.hypot(dx, dz) || 1;
+      dx /= dl;
+      dz /= dl;
+      const sx = -dz * w * 0.5;
+      const sz = dx * w * 0.5;
+      for (const s of [-1, 1]) {
+        const vx = x + sx * s;
+        const vz = z + sz * s;
+        const v = new THREE.Vector3(vx, Y[i] + 0.45, vz).applyMatrix4(rootInv);
+        pos.push(v.x, v.y, v.z);
+        uv.push(L / w, s < 0 ? 0 : 1);
+        len.push(L);
+      }
+      if (i) {
+        const a = (i - 1) * 2;
+        ind.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute('aLen', new THREE.Float32BufferAttribute(len, 1));
+    geo.setIndex(ind);
+    const grp = new THREE.Group();
+    for (const [mat, order] of [[ribbonThrough, 20], [ribbonMat, 21]]) {
+      const m = new THREE.Mesh(geo, mat);
+      m.userData.hlPart = true;
+      m.userData.noCollision = true;
+      m.raycast = () => {};
+      m.renderOrder = order;
+      m.frustumCulled = false;
+      grp.add(m);
+    }
+    return grp;
+  }
+
+  // 명소 소개에 딸린 강조 목록(glow): 건물 여러 채(pick)와 길·다리 띠(paths)
+  function pickExtra(glow, target) {
+    if (!glow) return null;
+    root.updateMatrixWorld(true);
+    const rootInv = root.matrixWorld.clone().invert();
+    const own = new THREE.Group();
+    own.name = 'LandmarkOutlineExtra';
+    own.userData.noCollision = true;
+    let size = 0;
+    for (const [x, z, y] of glow.pick || []) {
+      const f = pickGlb(new THREE.Vector3(x, y ?? target.y, z), true);
+      if (!f) continue;
+      f.own.parent?.remove(f.own);
+      own.add(f.own);
+      size = Math.max(size, f.size);
+    }
+    for (const path of glow.paths || []) {
+      const r = buildRibbon(path, rootInv);
+      if (r) own.add(r);
+    }
+    if (!own.children.length) return null;
+    root.add(own);
+    return { attached: [], own, size: size || 40 };
   }
 
   // 덧씌운 모델: 목표가 그 모델 가까이면 모델의 모든 메시에 외곽선·채움을 자식으로 붙임
@@ -143,7 +346,7 @@ export function createLandmarkHighlight(root) {
   }
 
   // GLB 건물: 목표 둘레 삼각형 → 맞닿은 꼭짓점끼리 묶어 덩어리 → 목표에 걸친 덩어리만 복사
-  function pickGlb(target) {
+  function pickGlb(target, single = false) {
     root.updateMatrixWorld(true);
     const rootInv = root.matrixWorld.clone().invert();
     const tris = []; // 월드 좌표 9개씩
@@ -224,17 +427,33 @@ export function createLandmarkHighlight(root) {
         if (tris[o + 2] > cb.maxZ) cb.maxZ = tris[o + 2];
       }
     }
+    // 강조 목록의 점: 좌표가 조금 어긋나도 30m 안 가장 가까운 건물 덩어리 쪽으로 옮겨 잡음
+    let tgt = target;
+    if (single) {
+      let bd = Infinity;
+      let bc = null;
+      for (const cb of comps.values()) {
+        if (cb.maxY - cb.minY < 4 || cb.maxX - cb.minX > 400 || cb.maxZ - cb.minZ > 400) continue; // 하늘 돔 같은 거대 덩어리 제외
+        const d = Math.hypot(Math.max(cb.minX - target.x, 0, target.x - cb.maxX), Math.max(cb.minZ - target.z, 0, target.z - cb.maxZ));
+        if (d < bd) {
+          bd = d;
+          bc = cb;
+        }
+      }
+      if (!bc || bd > 30) return null;
+      if (bd > 3) tgt = new THREE.Vector3((bc.minX + bc.maxX) / 2, target.y, (bc.minZ + bc.maxZ) / 2);
+    }
     const picked = [];
     for (const cb of comps.values()) {
       const w = Math.max(cb.maxX - cb.minX, cb.maxZ - cb.minZ);
       const h = cb.maxY - cb.minY;
       if (h < 2.5) continue; // 납작한 바닥·도로는 뺌
-      const dx = Math.max(cb.minX - target.x, 0, target.x - cb.maxX);
-      const dz = Math.max(cb.minZ - target.z, 0, target.z - cb.maxZ);
-      if (Math.hypot(dx, dz) > PICK_R || cb.maxY < target.y - 60) continue;
+      const dx = Math.max(cb.minX - tgt.x, 0, tgt.x - cb.maxX);
+      const dz = Math.max(cb.minZ - tgt.z, 0, tgt.z - cb.maxZ);
+      if (Math.hypot(dx, dz) > (single ? 6 : PICK_R) || cb.maxY < target.y - 60) continue;
       if (w > 320) {
         // 성곽처럼 아주 긴 덩어리: 목표 둘레 80m 만 잘라서 씀
-        cb.tris = cb.tris.filter((t) => Math.hypot(tris[t * 9] - target.x, tris[t * 9 + 2] - target.z) < 80);
+        cb.tris = cb.tris.filter((t) => Math.hypot(tris[t * 9] - tgt.x, tris[t * 9 + 2] - tgt.z) < (single ? 30 : 80));
         if (!cb.tris.length) continue;
       }
       picked.push(cb);
@@ -281,7 +500,7 @@ export function createLandmarkHighlight(root) {
 
   return {
     // 매 프레임: 강조했으면 true (동그라미·화살표는 숨김), 못 했으면 false
-    update(target, alpha, dt, night = 0) {
+    update(target, alpha, dt, night = 0, glow = null) {
       if (!target) {
         clear();
         return false;
@@ -290,17 +509,18 @@ export function createLandmarkHighlight(root) {
         setVisible(false);
         return Boolean(current?.ok);
       }
-      const key = `${Math.round(target.x)}:${Math.round(target.y)}:${Math.round(target.z)}`;
+      const key = `${Math.round(target.x)}:${Math.round(target.y)}:${Math.round(target.z)}:${glow ? 'g' : ''}`;
       if (!current || current.key !== key) {
         clear();
-        const found = pickOverlay(target) || pickGlb(target);
+        // 강조 목록이 있으면 그걸로 (목표점 하나만 고르면 엉뚱한 건물 하나만 빛남)
+        const found = pickExtra(glow, target) || pickOverlay(target) || pickGlb(target);
         current = { key, attached: found?.attached || [], own: found?.own || null, ok: Boolean(found), overlay: Boolean(found && !found.own), retry: 0.8, tries: 0 };
         // 빛 두께 상한: 명소 가로 폭의 일부만큼 (벽에 붙어 보이게, 작은 동상이 빛덩이에 묻히지 않게)
         setSize(found?.size);
         phase = 0;
       }
       // 명소 청크·덧씌운 모델이 아직 덜 불러와졌을 수 있음: 처음 몇 초는 다시 찾아 봄
-      if (!current.overlay && current.tries < 8 && (current.retry -= dt) <= 0) {
+      if (!glow && !current.overlay && current.tries < 8 && (current.retry -= dt) <= 0) {
         current.retry = 0.8;
         current.tries++;
         const ov = pickOverlay(target) || (!current.ok ? pickGlb(target) : null);
@@ -325,6 +545,8 @@ export function createLandmarkHighlight(root) {
       haloOut.uniforms.uOpacity.value = k;
       haloIn.uniforms.uWidth.value = 0.007 + 0.002 * pulse;
       haloOut.uniforms.uWidth.value = 0.03 + 0.015 * pulse;
+      ribbonMat.uniforms.uOpacity.value = alpha * (0.35 + 0.65 * pulse);
+      ribbonMat.uniforms.uTime.value = phase;
       return true;
     },
     clear

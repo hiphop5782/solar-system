@@ -2,6 +2,7 @@
 // 각 build 함수는 { root, setNight(b), tick(dt, t) } 를 돌려줌.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
 // Keep the procedural figure for distant views and failed downloads.
 function plazaFigure(root, figure, name, materials) {
@@ -1251,6 +1252,22 @@ export function buildTokyoTower() {
 }
 
 // ---------- 자유의 여신상 ----------
+let statueJob = null;
+function loadStatueGlb() {
+  if (statueJob) return statueJob;
+  const loader = new GLTFLoader();
+  const draco = new DRACOLoader();
+  draco.setDecoderPath('./src/assets/draco/');
+  loader.setDRACOLoader(draco);
+  statueJob = loader
+    .loadAsync('./src/assets/models/liberty-statue.glb?v=293')
+    .then((g) => g.scene)
+    .catch((e) => {
+      console.warn('[liberty] glb', e);
+      return null;
+    });
+  return statueJob;
+}
 // 실제: 받침대 47m(기초+받침대) 위 46m 구리상(녹청색). 오른손 횃불(금박 불꽃), 왼손 독립선언 서판, 7갈래 왕관.
 export function buildLibertyStatue() {
   const root = new THREE.Group();
@@ -1411,22 +1428,65 @@ export function buildLibertyStatue() {
   fig.add(tablet);
   root.add(fig);
 
+  // Blender로 깎은 동상(옷 주름·망토·얼굴·왕관 창문·서판 글자)으로 바꿔 끼움. 못 받으면 위 단순 모형 그대로.
+  const glbMats = [];
+  let glbFlame = null;
+  loadStatueGlb().then((scene) => {
+    if (!scene) return;
+    const env = envCube();
+    scene.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      o.receiveShadow = true;
+      o.userData.overlay = true;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (!m) continue;
+        m.envMap = env;
+        if (m.name === 'lib_flame') {
+          m.envMapIntensity = 1.3;
+          glbFlame = m;
+        } else {
+          m.envMapIntensity = 0.45;
+          m.emissive = new THREE.Color(0x0e2a22);
+          m.emissiveIntensity = 0.5;
+          glbMats.push(m);
+        }
+        m.userData.envBase = m.envMapIntensity;
+      }
+    });
+    scene.position.y = 35.8;
+    fig.visible = false;
+    root.add(scene);
+    setNightLib(nightB);
+  });
+
   let lit = 0;
+  let nightB = 0;
   const flameLight = new THREE.Color(0xffb02e);
+  const nightCopper = new THREE.Color(0x3d8a70);
+  function setNightLib(b) {
+    nightB = b;
+    lit = THREE.MathUtils.smoothstep(b, 0.3, 0.85);
+    copper.emissive.setHex(0x0e2a22).lerp(nightCopper, lit);
+    copperDark.emissive.setHex(0x0a2019).lerp(new THREE.Color(0x2c6a56), lit);
+    copperSkin.emissive.setHex(0x0e2a22).lerp(nightCopper, lit);
+    for (const m of glbMats) m.emissive.setHex(0x0e2a22).lerp(nightCopper, lit);
+    granite.emissiveIntensity = 0.32 * lit;
+    graniteDark.emissiveIntensity = 0.22 * lit;
+    setEnvNight(root, b);
+  }
   return {
     root,
-    setNight(b) {
-      lit = THREE.MathUtils.smoothstep(b, 0.3, 0.85);
-      copper.emissive.setHex(0x0e2a22).lerp(new THREE.Color(0x3d8a70), lit);
-      copperDark.emissive.setHex(0x0a2019).lerp(new THREE.Color(0x2c6a56), lit);
-      copperSkin.emissive.setHex(0x0e2a22).lerp(new THREE.Color(0x3d8a70), lit);
-      granite.emissiveIntensity = 0.32 * lit;
-      graniteDark.emissiveIntensity = 0.22 * lit;
-      setEnvNight(root, b);
-    },
+    setNight: setNightLib,
     tick(dt, t) {
+      const k = 0.5 + 1.6 * lit + 0.12 * Math.sin(t * 7) * (0.3 + lit);
       flameMat.emissive.copy(flameLight);
-      flameMat.emissiveIntensity = 0.5 + 1.6 * lit + 0.12 * Math.sin(t * 7) * (0.3 + lit);
+      flameMat.emissiveIntensity = k;
+      if (glbFlame) {
+        glbFlame.emissive.copy(flameLight);
+        glbFlame.emissiveIntensity = k;
+      }
     }
   };
 }

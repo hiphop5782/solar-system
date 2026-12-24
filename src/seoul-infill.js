@@ -24,10 +24,10 @@ function hash(x, z) {
   return s - Math.floor(s);
 }
 
-export function addChunkInfill(id, model, { lite = false } = {}) {
+export function addChunkInfill(id, model, { lite = false, rect = null, spots = null } = {}) {
   if (!model || model.userData.infillQueued || SKIP_IDS.test(id || '')) return;
   model.userData.infillQueued = true;
-  queue.push({ id, model, lite });
+  queue.push({ id, model, lite, rect, spots });
   if (!running) {
     running = true;
     setTimeout(pump, 1500); // 땅 색칠(공원 초록)·덧씌우기 다 끝난 뒤
@@ -41,14 +41,14 @@ function pump() {
     return;
   }
   try {
-    if (job.model.parent) buildInfill(job.model, job.lite);
+    if (job.model.parent) buildInfill(job.model, job.lite, job);
   } catch (e) {
     console.warn('[infill]', job.id, e);
   }
   setTimeout(pump, 120);
 }
 
-function buildInfill(model, lite) {
+function buildInfill(model, lite, opts = {}) {
   model.updateMatrixWorld(true);
   const inv = model.matrixWorld.clone().invert();
   const rel = new THREE.Matrix4();
@@ -139,6 +139,8 @@ function buildInfill(model, lite) {
       if (mask && !mask[k]) return false;
       if (!col) return !!mask;
       const r = col.getX(k), g = col.getY(k), b = col.getZ(k);
+      // 다른 도시(opts.rect): 땅 색 범위가 서울과 달라 초록(공원·산)·파랑(물)만 아니면 시가지로 봄
+      if (opts.rect) return g < Math.max(r, b) * 1.12;
       return g < Math.max(r, b) * 1.12 && b < r * 1.25 && Math.max(r, g, b) < 0.35;
     };
     eachTri(o, (a, b, c) => {
@@ -155,6 +157,7 @@ function buildInfill(model, lite) {
   }
   // 3) 길·그 밖의 모든 것(건물·나무·물·철길·명소·차량)
   for (const o of others) {
+    if (opts.rect && /Water/.test(o.name)) continue; // 바다판이 땅 밑까지 깔린 도시: 아래에서 땅보다 높은 곳만 물로
     const mn = Array.isArray(o.material) ? '' : o.material?.name || '';
     const isRoad = ROADLIKE.test(o.name) || /RoadAsphalt|ParkingAsphalt|BridgeDeck/.test(mn);
     const isHard = HARDLIKE.test(o.name) || HARDLIKE.test(mn);
@@ -165,7 +168,7 @@ function buildInfill(model, lite) {
   {
     const waters = [];
     (model.parent || model).traverse((o) => {
-      if (o.isMesh && /Water/.test(o.name || '') && !model.getObjectById(o.id)) waters.push(o);
+      if (o.isMesh && /Water/.test(o.name || '') && (opts.rect || !model.getObjectById(o.id))) waters.push(o);
     });
     for (const o of waters) {
       rel.multiplyMatrices(inv, o.matrixWorld);
@@ -235,8 +238,9 @@ function buildInfill(model, lite) {
   {
     const hd = chamfer(hard);
     for (let k = 0; k < N; k++) if (hd[k] < HARD_GAP) block[k] = 1;
-    for (const [sx, sz] of SPOT_TARGETS) {
-      const R = SPOT_CLEAR_R;
+    // 다른 도시(부산 등)는 덧씌우기가 준 자리·반지름만 비움, rect 밖은 막음
+    for (const [sx, sz, sr] of opts.spots || SPOT_TARGETS) {
+      const R = sr || SPOT_CLEAR_R;
       if (sx + R < x0 || sx - R > x1 || sz + R < z0 || sz - R > z1) continue;
       const i0 = Math.max(0, Math.floor((sx - R - x0) / CS)), i1 = Math.min(nx - 1, Math.ceil((sx + R - x0) / CS));
       const j0 = Math.max(0, Math.floor((sz - R - z0) / CS)), j1 = Math.min(nz - 1, Math.ceil((sz + R - z0) / CS));
@@ -244,6 +248,16 @@ function buildInfill(model, lite) {
         for (let i = i0; i <= i1; i++) {
           if (Math.hypot(x0 + i * CS - sx, z0 + j * CS - sz) < R) block[j * nx + i] = 1;
         }
+      }
+    }
+  }
+  if (opts.rect) {
+    const [rx0, rx1, rz0, rz1] = opts.rect;
+    for (let j = 0; j < nz; j++) {
+      const z = z0 + j * CS;
+      for (let i = 0; i < nx; i++) {
+        const x = x0 + i * CS;
+        if (x < rx0 || x > rx1 || z < rz0 || z > rz1) block[j * nx + i] = 1;
       }
     }
   }
