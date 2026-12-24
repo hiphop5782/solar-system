@@ -7,19 +7,19 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=275';
-import { CONSTELLATIONS } from './data/constellations.js?v=275';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=275';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=275';
-import { createSpaceEventsController } from './events.js?v=275';
-import { createCityDioramaController } from './city.js?v=275';
-import { createOceanController } from './ocean.js?v=275';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=275';
-import { DIVE_SITES } from './data/ocean.js?v=275';
-import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=275';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=275';
-import { createSpaceTour } from './space-tour.js?v=275';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=275';
+import { CELESTIAL_BODIES } from './data/planets.js?v=276';
+import { CONSTELLATIONS } from './data/constellations.js?v=276';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=276';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=276';
+import { createSpaceEventsController } from './events.js?v=276';
+import { createCityDioramaController } from './city.js?v=276';
+import { createOceanController } from './ocean.js?v=276';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=276';
+import { DIVE_SITES } from './data/ocean.js?v=276';
+import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=276';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=276';
+import { createSpaceTour } from './space-tour.js?v=276';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=276';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -1278,10 +1278,10 @@ function initStandaloneGlobe() {
           lmMenuBtn.style.borderColor = 'rgba(251, 191, 36, 0.72)';
           lmMenuBtn.style.background = 'rgba(251, 191, 36, 0.16)';
           lmMenuBtn.style.color = '#fef3c7';
-          lmMenuBtn.textContent = isKr ? '🏛️ 명소 보기' : `🗾 일본 주요 도시 (${countryLandmarks.length}곳 3D)`;
+          lmMenuBtn.textContent = isKr ? `🏙️ 대한민국 3D 도시 (${countryLandmarks.length}곳)` : `🗾 일본 주요 도시 (${countryLandmarks.length}곳 3D)`;
           lmMenuBtn.addEventListener('click', () => {
             globeDescEl.textContent = isKr
-              ? '🏛️ 대한민국 주요 명소 3D 투어 — 원하는 지역을 누르면 실제 지형·건물 3D 시뮬레이션으로 이동해요!'
+              ? '🏙️ 대한민국 3D 도시 — 원하는 도시를 누르면 실제 지형·건물 3D 시뮬레이션으로 들어가요!'
               : '🗾 일본 주요 도시 고증 3D 시뮬레이션 — 실제 국토지리원 지형(DEM)과 역사 건축 고증으로 구현한 도시로 이동해요!';
             globeCitiesEl.innerHTML = '';
             for (const lm of countryLandmarks) {
@@ -1299,7 +1299,7 @@ function initStandaloneGlobe() {
             const globeLmBtn = document.createElement('button');
             globeLmBtn.type = 'button';
             globeLmBtn.className = 'globe-city-btn';
-            globeLmBtn.textContent = '🌐 세계 명소 핀 보기';
+            globeLmBtn.textContent = '🌐 세계 도시 핀 보기';
             globeLmBtn.addEventListener('click', () => {
               state.globeShowLandmarks = true;
               btnGlobeLandmarks?.classList.add('active');
@@ -3313,6 +3313,48 @@ function buildGlobeLandmarkMiniatures() {
   }
 }
 
+// 도시 단위로 묶기: '도쿄 미나토'·'도쿄 아사쿠사' → 도쿄, '불국사(경주)' → 경주, '부산 원도심' → 부산
+function landmarkCityName(lm) {
+  const paren = lm.city.match(/\(([^)]+)\)/);
+  return paren ? paren[1] : lm.city.split(' ')[0];
+}
+function groupLandmarksByCity() {
+  const groups = new Map();
+  for (const lm of TOURIST_LANDMARKS) {
+    const key = landmarkCityName(lm);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(lm);
+  }
+  return groups;
+}
+
+// 한 도시에 3D 장면이 여러 개면(도쿄 미나토·아사쿠사·시부야 등) 골라서 들어가게
+function selectGlobeCityGroup(cityName, list) {
+  const first = list[0];
+  if (globeTitleEl) globeTitleEl.textContent = `${first.emoji} ${cityName} — 3D 장면 ${list.length}곳`;
+  if (globeDescEl) globeDescEl.textContent = list.map((lm) => `${lm.emoji} ${lm.name}`).join(' / ');
+  focusGlobeLatLon(first.lat, first.lon);
+  setGlobePanelCollapsed(false);
+  if (!globeLandmarksBarEl) return;
+  globeLandmarksBarEl.innerHTML = '';
+  for (const lm of list) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `globe-city-btn${state.activeTouristId === lm.id ? ' active' : ''}`;
+    b.textContent = `🚶 ${lm.city === cityName ? lm.name : lm.city}`;
+    b.title = lm.name;
+    b.addEventListener('click', () => enterCityDiorama(lm));
+    globeLandmarksBarEl.appendChild(b);
+  }
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'globe-city-btn';
+  back.textContent = '← 도시 목록';
+  back.addEventListener('click', () => applyGlobeLandmarksState(false));
+  globeLandmarksBarEl.appendChild(back);
+  globeLandmarksBarEl.classList.remove('hidden');
+}
+
 function selectGlobeLandmarkMiniature(lm) {
   state.activeTouristId = lm.id;
   if (globeTitleEl) globeTitleEl.textContent = `${lm.emoji} ${lm.name} (${lm.city})`;
@@ -3334,7 +3376,7 @@ function selectGlobeLandmarkMiniature(lm) {
     stopBtn.style.borderColor = 'rgba(248, 113, 113, 0.55)';
     stopBtn.style.background = 'rgba(248, 113, 113, 0.14)';
     stopBtn.style.color = '#fecaca';
-    stopBtn.textContent = '✕ 명소 그만 보기';
+    stopBtn.textContent = '✕ 도시 그만 보기';
     stopBtn.addEventListener('click', () => {
       state.globeShowLandmarks = false;
       btnGlobeLandmarks?.classList.remove('active');
@@ -3385,12 +3427,12 @@ function applyGlobeLandmarksState(focusCamera = true) {
     if (globeLandmarksBarEl) {
       globeLandmarksBarEl.classList.remove('city-sim-bar');
       globeLandmarksBarEl.innerHTML = '';
-      for (const lm of TOURIST_LANDMARKS) {
+      for (const [cityName, list] of groupLandmarksByCity()) {
         const b = document.createElement('button');
         b.type = 'button';
-        b.className = `globe-city-btn${state.activeTouristId === lm.id ? ' active' : ''}`;
-        b.textContent = `${lm.emoji} ${lm.city}`;
-        b.addEventListener('click', () => selectGlobeLandmarkMiniature(lm));
+        b.className = `globe-city-btn${list.some((lm) => lm.id === state.activeTouristId) ? ' active' : ''}`;
+        b.textContent = list.length > 1 ? `${list[0].emoji} ${cityName} · ${list.length}곳` : `${list[0].emoji} ${cityName}`;
+        b.addEventListener('click', () => (list.length > 1 ? selectGlobeCityGroup(cityName, list) : selectGlobeLandmarkMiniature(list[0])));
         globeLandmarksBarEl.appendChild(b);
       }
       const tourAllBtn = document.createElement('button');
@@ -3399,7 +3441,7 @@ function applyGlobeLandmarksState(focusCamera = true) {
       tourAllBtn.style.borderColor = 'rgba(56, 189, 248, 0.65)';
       tourAllBtn.style.background = 'rgba(56, 189, 248, 0.16)';
       tourAllBtn.style.color = '#e0f2fe';
-      tourAllBtn.textContent = '📺 명소 여행 모드';
+      tourAllBtn.textContent = '📺 도시 여행 모드';
       tourAllBtn.addEventListener('click', () => landmarkTour.start('all'));
       globeLandmarksBarEl.appendChild(tourAllBtn);
       const stopBtn = document.createElement('button');
@@ -3419,10 +3461,10 @@ function applyGlobeLandmarksState(focusCamera = true) {
       globeLandmarksBarEl.classList.remove('hidden');
     }
 
-    if (globeTitleEl) globeTitleEl.textContent = '🏛️ 지구본 위 3D 세계 명소';
+    if (globeTitleEl) globeTitleEl.textContent = '🏙️ 지구본 위 3D 도시';
     if (globeDescEl) {
       globeDescEl.textContent =
-        '✨ 지구본 위에 솟아오른 10대 랜드마크 모형이나 아래 도시 버튼을 눌러보세요! 선택한 명소의 3D 장면으로 바로 들어갈 수도 있어요.';
+        '✨ 지구본 위 랜드마크 모형이나 아래 도시 버튼을 눌러보세요! 도시 전체를 3D로 둘러보다가 랜드마크 하나만 골라 가까이 볼 수도 있어요.';
     }
     setGlobePanelCollapsed(false);
     if (focusCamera) focusGlobeLatLon(37.55, 126.98);
@@ -3542,8 +3584,8 @@ function renderCityTimeButtons(landmark) {
   const lTourBtn = document.createElement('button');
   lTourBtn.type = 'button';
   lTourBtn.className = `globe-city-btn${landmarkTour?.isActive() ? ' active' : ''}`;
-  lTourBtn.textContent = '📺 명소 여행';
-  lTourBtn.title = '한국·세계 3D 명소를 저절로 둘러보는 여행 모드 (TV용)';
+  lTourBtn.textContent = '📺 도시 여행';
+  lTourBtn.title = '한국·세계 3D 도시와 랜드마크를 저절로 둘러보는 여행 모드 (TV용)';
   lTourBtn.addEventListener('click', () => {
     lTourBtn.blur();
     landmarkTour.start('all', landmark.id);
@@ -3607,6 +3649,19 @@ function renderCityTimeButtons(landmark) {
   if (visibleSpots.length > 0) {
     const spotsRow = document.createElement('div');
     spotsRow.className = 'city-bar-row spots';
+    // 맨 앞은 도시 전체, 그 뒤는 랜드마크 하나씩
+    const allBtn = document.createElement('button');
+    allBtn.type = 'button';
+    allBtn.className = `globe-city-btn city-overview-btn${curSpotId ? '' : ' active'}`;
+    allBtn.textContent = `🏙️ ${landmarkCityName(landmark)} 전체`;
+    allBtn.title = '도시 전체 모습으로 돌아가기';
+    allBtn.addEventListener('click', () => {
+      allBtn.blur();
+      cityController.glideToOverview?.();
+      renderCityTimeButtons(landmark);
+      syncShareUrlNow();
+    });
+    spotsRow.appendChild(allBtn);
     for (const spot of visibleSpots) {
       const sBtn = document.createElement('button');
       sBtn.type = 'button';
@@ -4659,13 +4714,13 @@ function tvMainMenu() {
   if (inCity) {
     const activeLm = TOURIST_LANDMARKS.find((item) => item.id === state.activeTouristId) || TOURIST_LANDMARKS[0];
     if (landmarkTour.isActive()) {
-      items.push({ label: '⏹️ 명소 여행 끝내기', run: () => landmarkTour.stop(false) });
+      items.push({ label: '⏹️ 도시 여행 끝내기', run: () => landmarkTour.stop(false) });
     } else {
       items.push({
-        label: '📺 명소 여행 모드',
-        sub: '한국·세계 3D 명소를 자동으로 돌아봐요',
+        label: '📺 도시 여행 모드',
+        sub: '한국·세계 3D 도시와 랜드마크를 자동으로 돌아봐요',
         run: () => ({
-          title: '📺 명소 여행 테마 고르기',
+          title: '📺 도시 여행 테마 고르기',
           items: LANDMARK_TOUR_COLLECTIONS.map((col) => ({
             label: `${col.label} — ${col.fullLabel}`,
             run: () => landmarkTour.start(col.id, col.id === 'all' ? activeLm.id : null)
@@ -4698,17 +4753,24 @@ function tvMainMenu() {
     const spots = cityController.getFastSpots();
     if (spots.length > 0) {
       items.push({
-        label: `📍 ${activeLm.city} 주요 명소 (${spots.length})`,
+        label: `📍 ${activeLm.city} 랜드마크 하나씩 보기 (${spots.length})`,
         run: () => ({
-          title: `📍 ${activeLm.city} 명소 바로가기`,
-          items: spots.map((sp) => ({
+          title: `📍 ${activeLm.city} 랜드마크 바로가기`,
+          items: [{
+            label: `🏙️ ${landmarkCityName(activeLm)} 전체 보기`,
+            run: () => {
+              cityController.glideToOverview?.();
+              renderCityTimeButtons(activeLm);
+              syncShareUrlNow();
+            }
+          }].concat(spots.map((sp) => ({
             label: sp.label,
             run: () => {
               (cityController.glideToSpot || cityController.teleportToSpot)(sp);
               renderCityTimeButtons(activeLm);
               syncShareUrlNow();
             }
-          }))
+          })))
         })
       });
     }
@@ -4730,9 +4792,9 @@ function tvMainMenu() {
       })
     });
     items.push({
-      label: `🌍 세계 명소 3D (${worldCities.length})`,
+      label: `🌍 세계 도시 3D (${worldCities.length})`,
       run: () => ({
-        title: '🌍 세계 주요 명소 선택',
+        title: '🌍 세계 주요 도시 선택',
         items: worldCities.map((lm) => ({ label: `${lm.emoji} ${lm.city} — ${lm.name}`, run: () => tvEnterCity(lm) }))
       })
     });
@@ -4751,12 +4813,12 @@ function tvMainMenu() {
   } else {
     if (spaceTour.isActive()) items.push({ label: '⏹️ 우주 여행 끝내기', run: () => spaceTour.stop() });
     else items.push({ label: '🌌 우주 여행 모드', sub: '행성들과 일식·혜성 같은 우주 이벤트를 저절로 보여줘요', run: () => spaceTour.start() });
-    if (landmarkTour.isActive()) items.push({ label: '⏹️ 명소 여행 끝내기', run: () => landmarkTour.stop(false) });
+    if (landmarkTour.isActive()) items.push({ label: '⏹️ 도시 여행 끝내기', run: () => landmarkTour.stop(false) });
     else items.push({
-      label: '🏛️ 명소 여행 모드',
-      sub: '전통 유산·한국 도시·세계 명소를 자동으로 구경해요',
+      label: '🏙️ 도시 여행 모드',
+      sub: '전통 유산·한국 도시·세계 도시를 자동으로 구경해요',
       run: () => ({
-        title: '📺 명소 여행 테마 고르기',
+        title: '📺 도시 여행 테마 고르기',
         items: LANDMARK_TOUR_COLLECTIONS.map((col) => ({
           label: `${col.label} — ${col.fullLabel}`,
           run: () => landmarkTour.start(col.id)
@@ -4768,9 +4830,9 @@ function tvMainMenu() {
     items.push({ label: '🌊 바다·강 골라서 구경', sub: '고른 곳에서 자동으로 헤엄쳐요', run: tvSeaMenu });
     const worldSights = TOURIST_LANDMARKS.filter((lm) => lm.id === 'seoul-tower' || lm.countryId !== 'kr');
     items.push({
-      label: '🏛️ 세계·한국 3D 명소 구경',
+      label: '🏙️ 세계·한국 3D 도시 구경',
       run: () => ({
-        title: '🏛️ 3D 명소 바로가기',
+        title: '🏙️ 3D 도시 바로가기',
         items: worldSights.map((lm) => ({ label: `${lm.emoji} ${lm.city} — ${lm.name}`, run: () => tvEnterCity(lm) }))
       })
     });

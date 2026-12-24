@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=275';
-import { createSeoulBackdrop } from './seoul-terrain.js?v=275';
-import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=275';
-import { createLandmarkHighlight } from './landmark-highlight.js?v=275';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=275';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=276';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=276';
+import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=276';
+import { createLandmarkHighlight } from './landmark-highlight.js?v=276';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=276';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -4264,7 +4264,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=275`,
+      `./src/assets/models/${id}.glb?v=276`,
       (gltf) => {
         if (!active || seq !== loadSeq) {
           disposeObjTree(gltf.scene);
@@ -4322,7 +4322,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             updateSeoulChunkStreaming(true);
             populateMountainForest(model, 2800);
           }, 120);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=275', (bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=276', (bGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(bGltf.scene);
               return;
@@ -4342,7 +4342,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           });
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=275', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=276', (wGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(wGltf.scene);
               return;
@@ -4385,7 +4385,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=275`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=276`, (cGltf) => {
               if (!active || seq !== loadSeq) {
                 disposeObjTree(cGltf.scene);
                 return;
@@ -4542,7 +4542,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=275`,
+        `./src/assets/models/${chunk.id}.glb?v=276`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) {
@@ -4637,6 +4637,19 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       }
       if (evictedAny) invalidateObstacleCache();
     }
+  }
+
+  // 랜드마크 하나 보다가 도시 전체 모습(처음 들어왔을 때 자리)으로 날아서 돌아감
+  function glideToOverview() {
+    if (!active) return;
+    const p0 = camera.position.clone();
+    const t0 = controls.target.clone();
+    applyOverviewCamera();
+    const pose = { id: null, ox: camera.position.x, oy: camera.position.y, oz: camera.position.z, tx: controls.target.x, ty: controls.target.y, tz: controls.target.z };
+    camera.position.copy(p0);
+    controls.target.copy(t0);
+    controls.update();
+    glideToSpot(pose);
   }
 
   function resolveSpotPose(spot) {
@@ -5031,6 +5044,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     update,
     teleportToSpot,
     glideToSpot,
+    glideToOverview,
     getSurfaceHeightAt,
     sampleFlightClearance,
     sampleClearanceY,

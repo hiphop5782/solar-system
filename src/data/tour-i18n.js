@@ -15,11 +15,11 @@ export const TOUR_I18N = {
   ko: {
     ui: {
       collections: [
-        { id: 'all', label: '🌐 전체', fullLabel: '세계·한국 전체 명소' },
+        { id: 'all', label: '🌐 전체', fullLabel: '세계·한국 전체 도시' },
         { id: 'trad', label: '🏯 전통', fullLabel: '전통 한국 유산' },
         { id: 'kr', label: '🇰🇷 한국', fullLabel: '대한민국 3D 도시' },
         { id: 'jp', label: '🇯🇵 일본', fullLabel: '일본 주요 도시 3D' },
-        { id: 'world', label: '🌍 세계', fullLabel: '세계 주요 명소' }
+        { id: 'world', label: '🌍 세계', fullLabel: '세계 주요 도시' }
       ],
       prevCityTitle: '이전 도시 (◀)',
       nextCityTitle: '다음 도시 (▶)',
