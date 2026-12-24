@@ -4,8 +4,9 @@
 // 조명·안개·톤매핑은 청크와 같은 MeshStandardMaterial 을 그대로 써서 경계에서 밝기가 튀지 않게 함.
 // 청크 가장자리 450m 안쪽은 높이와 땅색을 청크 땅에 맞춰 서서히 이어 붙임(이음새 다듬기).
 import * as THREE from 'three';
-import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=278';
-import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=278';
+import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=279';
+import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=279';
+import { createBackdropCity } from './seoul-backdrop-city.js?v=279';
 
 const BASE = './src/assets/terrain/';
 const VERTEX_STEP = 3; // 높이 격자 3칸(90m)마다 꼭짓점
@@ -268,8 +269,8 @@ export function createSeoulBackdrop() {
   material.customProgramCacheKey = () => 'seoul-backdrop-v9';
 
   let mesh = null;
-  let proxyBldgs = null;
-  let proxyMat = null;
+  let city = null;
+  let cityTimer = 0;
   let meta = null;
   let loading = null;
   let loadGen = 0;
@@ -393,113 +394,9 @@ export function createSeoulBackdrop() {
     mesh.renderOrder = -1;
     group.add(mesh);
 
-    // 바탕 시가지 3D 원경 빌딩 (서울 전역 북~남 고르게 채우고, 로드된 청크 안쪽만 숨김)
-    {
-      const stepM = 155;
-      const items = [];
-      for (let by = meta.yMin + 900; by < meta.yMax - 900; by += stepM) {
-        for (let bx = meta.xMin + 900; bx < meta.xMax - 900; bx += stepM) {
-          const jx = bx + (Math.sin(bx * 0.13 + by * 0.29) * 0.5) * stepM * 0.72;
-          const jy = by + (Math.cos(bx * 0.21 - by * 0.17) * 0.5) * stepM * 0.72;
-          const ci = Math.min(cw - 1, Math.max(0, Math.round((jx - meta.xMin) / meta.coverCell)));
-          const cj = Math.min(ch - 1, Math.max(0, Math.round((meta.yMax - jy) / meta.coverCell)));
-          const idxC = (cj * cw + ci) * 4;
-          const cr = cPx[idxC], cg = cPx[idxC + 1], cb = cPx[idxC + 2];
-          // 물(G), 숲/공원(R), 큰도로(B) 제외 순수 시가지
-          if (cr > 85 || cg > 85 || cb > 95) continue;
-          const hAsl = demAt(jx, jy);
-          if (hAsl < 6.0 || hAsl > 115.0) continue;
-          const seed = Math.abs(Math.sin(jx * 0.037 + jy * 0.071) * 43758.5453) % 1;
-          if (seed > 0.74) continue;
-          const distCenter = Math.hypot(jx, jy);
-          const edgeFade = Math.max(0.0, Math.min(1.0, (17500 - distCenter) / 5500));
-          if (edgeFade <= 0.05) continue;
-          const h1 = Math.abs(Math.sin(jx * 0.091 - jy * 0.053) * 19381.1) % 1;
-          const h2 = Math.abs(Math.cos(jx * 0.067 + jy * 0.083) * 29173.7) % 1;
-          const bw = 20 + h1 * 28;
-          const bd = 18 + h2 * 26;
-          const bh = (10 + Math.pow(seed / 0.74, 2.2) * 52) * edgeFade;
-          const py = hAsl - meta.baseElev - 1.5;
-          items.push({ x: jx, y: py, z: -jy, bw, bd, bh, yaw: h1 * Math.PI, tone: h2 });
-          if (items.length >= 22000) break;
-        }
-        if (items.length >= 22000) break;
-      }
-      if (items.length > 0) {
-        const bGeo = new THREE.BoxGeometry(1, 1, 1);
-        bGeo.translate(0, 0.5, 0);
-        proxyMat = new THREE.MeshStandardMaterial({
-          color: 0xffffff,
-          roughness: 0.88,
-          metalness: 0.12
-        });
-        proxyMat.customProgramCacheKey = () => 'seoul-proxy-bldgs-v3';
-        proxyMat.onBeforeCompile = (shader) => {
-          shader.uniforms.uRects = uniforms.uRects;
-          shader.uniforms.uRectCount = uniforms.uRectCount;
-          shader.uniforms.uNight = uniforms.uNight;
-          shader.vertexShader = `
-            uniform vec4 uRects[${MAX_RECTS}];
-            uniform int uRectCount;
-            varying float vProxyH;
-          ` + shader.vertexShader.replace('#include <begin_vertex>', `
-            #include <begin_vertex>
-            vProxyH = transformed.y;
-            vec3 _ic = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
-            bool _hideP = false;
-            for (int i = 0; i < ${MAX_RECTS}; i++) {
-              if (i >= uRectCount) break;
-              vec4 r = uRects[i];
-              if (_ic.x > r.x - 32.0 && _ic.x < r.z + 32.0 && _ic.z > r.y - 32.0 && _ic.z < r.w + 32.0) {
-                _hideP = true;
-                break;
-              }
-            }
-            if (_hideP) {
-              transformed = vec3(0.0);
-            }
-          `);
-          shader.fragmentShader = `
-            uniform float uNight;
-            varying float vProxyH;
-          ` + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
-            #include <emissivemap_fragment>
-            float _pNightT = smoothstep(0.30, 0.88, uNight);
-            if (_pNightT > 0.002) {
-              float _winGlow = smoothstep(0.15, 0.85, vProxyH) * 0.22 * _pNightT;
-              totalEmissiveRadiance += vec3(0.75, 0.62, 0.36) * _winGlow;
-            }
-          `);
-        };
-        proxyBldgs = new THREE.InstancedMesh(bGeo, proxyMat, items.length);
-        proxyBldgs.name = 'SeoulBackdropProxyBuildings';
-        proxyBldgs.frustumCulled = false;
-        proxyBldgs.castShadow = false;
-        proxyBldgs.receiveShadow = true;
-        const dummy = new THREE.Object3D();
-        const col = new THREE.Color();
-        for (let i = 0; i < items.length; i++) {
-          const it = items[i];
-          dummy.position.set(it.x, it.y, it.z);
-          dummy.rotation.set(0, it.yaw, 0);
-          dummy.scale.set(it.bw, it.bh, it.bd);
-          dummy.updateMatrix();
-          proxyBldgs.setMatrixAt(i, dummy.matrix);
-          // SetRGB sets linear color in r160: keep realistic architectural charcoal/slate (0.065..0.19) instead of bright white
-          const shade = 0.065 + it.tone * 0.125;
-          const warm = (it.yaw % 1.0) > 0.55;
-          col.setRGB(
-            shade * (warm ? 1.08 : 0.92),
-            shade * (warm ? 1.00 : 0.96),
-            shade * (warm ? 0.90 : 1.08)
-          );
-          proxyBldgs.setColorAt(i, col);
-        }
-        proxyBldgs.instanceMatrix.needsUpdate = true;
-        if (proxyBldgs.instanceColor) proxyBldgs.instanceColor.needsUpdate = true;
-        group.add(proxyBldgs);
-      }
-    }
+    // 바탕 시가지: 아파트 단지·빌라 골목·큰길가 상가를 땅덮개에 맞춰 채움 (청크 자리는 뺌)
+    city = createBackdropCity({ meta, cPx, cw, ch, demAt, parent: group, nightUniform: uniforms.uNight });
+    city.rebuild([...rects.values()]);
 
     for (const [id, model] of pendingModels) collectSeam(id, model);
     pendingModels.clear();
@@ -639,6 +536,11 @@ export function createSeoulBackdrop() {
       rectArray[i++].set(r[0], r[1], r[2], r[3]);
     }
     uniforms.uRectCount.value = i;
+    // 바탕 시가지 건물도 청크 자리만 다시 뺌 (청크가 잇달아 올라오면 한 번에)
+    if (city) {
+      clearTimeout(cityTimer);
+      cityTimer = setTimeout(() => city?.rebuild([...rects.values()]), 60);
+    }
   }
 
   return {
@@ -677,15 +579,10 @@ export function createSeoulBackdrop() {
         mesh.geometry?.dispose();
         mesh = null;
       }
-      if (proxyBldgs) {
-        group.remove(proxyBldgs);
-        proxyBldgs.geometry?.dispose();
-        proxyBldgs.dispose();
-        proxyBldgs = null;
-      }
-      if (proxyMat) {
-        proxyMat.dispose();
-        proxyMat = null;
+      clearTimeout(cityTimer);
+      if (city) {
+        city.dispose();
+        city = null;
       }
       if (uniforms.uHeight.value) {
         uniforms.uHeight.value.dispose();

@@ -1,10 +1,12 @@
 // 명소 덧씌우기: Gemini GLB 파일은 그대로 두고, 불러온 사본에서 옛 명소만 감춘 뒤 실제 모습을 본뜬 새 모델을 붙임.
 // 대상: N서울타워(서울 본 모델), 이순신·세종대왕 동상(광화문 청크), 도쿄타워, 자유의 여신상.
 import * as THREE from 'three';
-import { buildGwanghwamunGate, buildGwanghwamunProps } from './gwanghwamun-gate.js?v=278';
-import { applyPaving } from './world-pave.js?v=278';
-import { applyCurtainWalls, setCurtainWallNight } from './gangnam-detail.js?v=278';
-import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=278';
+import { buildGwanghwamunGate, buildGwanghwamunProps } from './gwanghwamun-gate.js?v=279';
+import { applyPaving } from './world-pave.js?v=279';
+import { applyCurtainWalls, setCurtainWallNight } from './gangnam-detail.js?v=279';
+import { buildGyeongbokgung, clearOldGyeongbokgung, cutPondTerrain } from './gyeongbokgung.js?v=279';
+import { build63, clearOld63, buildDDP, clearOldDDP, buildSevit, clearOldSevit } from './seoul-icons.js?v=279';
+import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=279';
 
 const active = new Set(); // 밤낮·깜빡임을 받을 덧씌운 모델들
 let nightNow = 0;
@@ -188,6 +190,23 @@ export function applyLandmarkOverlay(id, model) {
   } else if (id === 'city-gangnam-yeoksam') {
     // 강남역·테헤란로 유리 빌딩: 커튼월 무늬 (Gemini 스트리트 장면은 그대로)
     applyCurtainWalls(model);
+  } else if (id === 'city-gyeongbokgung-bukchon') {
+    // 경복궁: 옛 흰 판·작은 전각을 지우고 OSM 실제 배치대로 전각·회랑·경회루·향원정·궁장을 다시 지음
+    clearOldGyeongbokgung(model, cutTriangles);
+    register(model, buildGyeongbokgung(model)).root.userData.highlightRoot = false;
+    cutPondTerrain(model, cutTriangles); // 높이 표본을 뜬 뒤에 파냄
+  } else if (id === 'city-yeouido-63-mapo') {
+    // 63빌딩: 옛 금빛 막대를 지우고 계단식 사다리꼴 금빛 유리 탑 + 저층부
+    clearOld63(model, cutTriangles);
+    register(model, build63(model));
+  } else if (id === 'city-dongdaemun') {
+    // DDP: 옛 타원 덩어리 셋을 지우고 OSM 윤곽대로 흐르는 은빛 외피
+    clearOldDDP(model, cutTriangles);
+    register(model, buildDDP(model));
+  } else if (id === 'city-banpo-sevit') {
+    // 세빛섬: 옛 접시 모양을 지우고 OSM 자리에 꽃봉오리 유리 섬 셋
+    clearOldSevit(model, cutTriangles);
+    register(model, buildSevit(model, -25.4));
   } else if (id === 'tokyo-tower') {
     hideNodes(model, /^(Leg|MainDeck|MidRed|MidWhite|TopDeck|AntRed|AntWhite)/);
     const t = buildTokyoTower();

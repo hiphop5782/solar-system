@@ -5,7 +5,7 @@
 // 나머지는 자유롭게 돌려 볼 수 있음. 우주 여행(자동) 중에는 여행 카메라가 getFocus 를 따라감.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { buildDartModel } from './probe-models.js?v=278';
+import { buildDartModel } from './probe-models.js?v=279';
 
 const TYPES = new Set(['solar-storm', 'dart']);
 const STORM_LEN = 46;
