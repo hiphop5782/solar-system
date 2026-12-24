@@ -2,7 +2,9 @@
 // - 보이저 1호: 3.7m 흰 접시 안테나 + 10각형 본체(금색 레코드) + RTG 3개 막대 + 13m 자기장 막대
 //               + 카메라 관측 플랫폼 막대 + 10m 플라스마파 안테나 두 가닥
 // - 화성 탐사선: 화성정찰위성(MRO) 모양. 금박 본체 + 3m 접시 안테나 + 큰 태양전지 날개 두 장 + 망원 카메라
-// 방향: 그룹의 +Z가 나아가는 쪽(events.js에서 lookAt). 화성 궤도에선 +Z가 화성을 봄.
+// - 달 탐사선: 다누리호(KPLO, 2022년 발사한 우리나라 첫 달 궤도선). 금박 상자 본체 + 한쪽으로만 펼친 태양전지 날개
+//               + 지구를 보는 접시 안테나 + 달을 보는 카메라들(섀도캠·고해상도 카메라·광시야 편광 카메라) + 자기장 측정 막대
+// 방향: 그룹의 +Z가 나아가는 쪽(events.js에서 lookAt). 화성·달 궤도에선 +Z가 그 천체를 봄.
 import * as THREE from 'three';
 
 let foilTex = null;
@@ -264,6 +266,232 @@ export function buildVoyagerModel() {
   craft.rotation.z = 0.35;
   group.traverse((o) => { o.raycast = () => {}; });
   return group;
+}
+
+// 태극기 판 (다누리호 옆면에 붙은 국기)
+let flagTex = null;
+function getKoreanFlagTexture() {
+  if (flagTex) return flagTex;
+  const c = document.createElement('canvas');
+  c.width = 192;
+  c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, 192, 128);
+  const cx = 96;
+  const cy = 64;
+  const r = 32;
+  g.save();
+  g.translate(cx, cy);
+  g.rotate(Math.atan2(2, 3)); // 태극 무늬는 대각선으로 기울어 있음
+  g.fillStyle = '#cd2e3a';
+  g.beginPath();
+  g.arc(0, 0, r, Math.PI, 0);
+  g.fill();
+  g.fillStyle = '#0047a0';
+  g.beginPath();
+  g.arc(0, 0, r, 0, Math.PI);
+  g.fill();
+  g.fillStyle = '#cd2e3a';
+  g.beginPath();
+  g.arc(-r / 2, 0, r / 2, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#0047a0';
+  g.beginPath();
+  g.arc(r / 2, 0, r / 2, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+  // 네 귀퉁이 괘 (건·곤·감·리): 막대 세 줄, 끊긴 막대는 가운데를 비움
+  const gwae = [[0, 0, 0], [1, 1, 1], [1, 0, 1], [0, 1, 0]];
+  const spots = [[-1, -1], [1, 1], [1, -1], [-1, 1]];
+  g.fillStyle = '#000000';
+  spots.forEach(([sx, sy], i) => {
+    g.save();
+    g.translate(cx + sx * 58, cy + sy * 39);
+    g.rotate(Math.atan2(sy * 2, sx * 3) + Math.PI / 2);
+    for (let k = 0; k < 3; k++) {
+      const y = (k - 1) * 6;
+      if (gwae[i][k]) {
+        g.fillRect(-12, y - 2, 10.5, 4);
+        g.fillRect(1.5, y - 2, 10.5, 4);
+      } else g.fillRect(-12, y - 2, 24, 4);
+    }
+    g.restore();
+  });
+  flagTex = new THREE.CanvasTexture(c);
+  flagTex.colorSpace = THREE.SRGBColorSpace;
+  return flagTex;
+}
+
+export function buildDanuriModel() {
+  const M = mats();
+  const group = new THREE.Group();
+  const craft = new THREE.Group();
+  group.add(craft);
+
+  // 본체: 금박으로 싼 상자 (실제 약 1.8 × 2.1 × 2.3 m). +Z 면이 달을 봄
+  const bus = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.36, 0.4), M.foil);
+  craft.add(bus);
+  // 옆면 일부는 은색 방열판 (열을 내보내는 흰 판)
+  const radiator = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.26), new THREE.MeshStandardMaterial({ color: 0xe6e8ec, roughness: 0.35, metalness: 0.3, emissive: 0x15161a, side: THREE.DoubleSide }));
+  radiator.position.set(0, -0.181, 0);
+  radiator.rotation.x = Math.PI / 2;
+  craft.add(radiator);
+  // 태극기 (왼쪽 옆면)
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.093), new THREE.MeshStandardMaterial({ map: getKoreanFlagTexture(), roughness: 0.6, emissive: 0x333333, emissiveMap: getKoreanFlagTexture() }));
+  flag.position.set(-0.1705, 0.06, 0.04);
+  flag.rotation.y = -Math.PI / 2;
+  craft.add(flag);
+  // 아래·위 테두리 프레임
+  const frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.341, 0.361, 0.401)), new THREE.LineBasicMaterial({ color: 0x6b5220 }));
+  craft.add(frame);
+
+  // 달 쪽(+Z) 탑재체 판: 섀도캠(NASA, 늘 그늘진 극지 분화구를 찍는 큰 흰 상자 망원경)
+  const shadow = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 0.2), M.white);
+  shadow.position.set(0.07, 0.07, 0.29);
+  craft.add(shadow);
+  const shadowHood = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.012), M.black);
+  shadowHood.position.set(0.07, 0.07, 0.396);
+  craft.add(shadowHood);
+  // 고해상도 카메라(LUTI): 검은 원통 망원경 둘
+  for (const x of [-0.06, -0.12]) {
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.12, 16), M.darkFoil);
+    tube.rotation.x = Math.PI / 2;
+    tube.position.set(x, -0.08, 0.26);
+    craft.add(tube);
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.023, 16), M.lens);
+    lens.position.set(x, -0.08, 0.321);
+    craft.add(lens);
+  }
+  // 광시야 편광 카메라(PolCam): 작은 상자 + 렌즈 둘
+  const pol = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.05), M.metal);
+  pol.position.set(0.08, -0.1, 0.225);
+  craft.add(pol);
+  for (const x of [0.06, 0.1]) {
+    const l = new THREE.Mesh(new THREE.CircleGeometry(0.012, 12), M.lens);
+    l.position.set(x, -0.1, 0.251);
+    craft.add(l);
+  }
+  // 감마선 분광기(KGRS): 금박 위 은색 원통
+  const grs = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.07, 14), M.metal);
+  grs.rotation.x = Math.PI / 2;
+  grs.position.set(-0.09, 0.1, 0.235);
+  craft.add(grs);
+
+  // 태양전지 날개: 한쪽(+X)으로만 길게 (판 세 장이 이어짐)
+  const wing = new THREE.Group();
+  wing.add(rod(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.12, 0, 0), 0.012, M.strut));
+  const panelGeo = new THREE.BoxGeometry(0.3, 0.012, 0.34);
+  const matsArr = [M.panelBack, M.panelBack, M.cells, M.panelBack, M.panelBack, M.panelBack];
+  for (let k = 0; k < 3; k++) {
+    const p = new THREE.Mesh(panelGeo, matsArr);
+    p.position.x = 0.12 + 0.15 + k * 0.305;
+    wing.add(p);
+    const e = new THREE.LineSegments(new THREE.EdgesGeometry(panelGeo), new THREE.LineBasicMaterial({ color: 0xc9ced6 }));
+    e.position.copy(p.position);
+    wing.add(e);
+  }
+  wing.position.set(0.17, 0.02, -0.05);
+  wing.rotation.x = -0.5; // 해를 향해 비스듬히
+  craft.add(wing);
+
+  // 접시 안테나: 반대쪽(-X) 위에 지지대로 올려 지구를 봄
+  const dishGroup = new THREE.Group();
+  const dish = parabolicDish(0.15, 0.04, M.white);
+  dishGroup.add(dish);
+  const dishBack = parabolicDish(0.15, 0.04, M.dishBack);
+  dishBack.position.y = -0.003;
+  dishGroup.add(dishBack);
+  const feed = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.014, 0.07, 8), M.white);
+  feed.position.y = 0.035;
+  dishGroup.add(feed);
+  dishGroup.position.set(-0.27, 0.22, -0.12);
+  dishGroup.rotation.set(-0.9, 0, 0.5);
+  craft.add(dishGroup);
+  craft.add(rod(new THREE.Vector3(-0.15, 0.17, -0.1), new THREE.Vector3(-0.26, 0.21, -0.12), 0.012, M.strut));
+
+  // 자기장 측정기(KMAG): 본체 자기장에 방해받지 않게 1.2 m 막대 끝에 붙임
+  const boomA = new THREE.Vector3(-0.17, -0.15, 0.1);
+  const boomB = new THREE.Vector3(-0.62, -0.32, 0.18);
+  craft.add(rod(boomA, boomB, 0.006, M.strut, 5));
+  const mag = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.035), M.white);
+  mag.position.copy(boomB);
+  craft.add(mag);
+
+  // 뒤쪽(-Z) 주 엔진 노즐 넷 + 불꽃
+  const nozzles = [];
+  for (const [x, y] of [[0.07, 0.07], [-0.07, 0.07], [0.07, -0.07], [-0.07, -0.07]]) {
+    const n = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.032, 0.06, 10, 1, true), M.metal);
+    n.rotation.x = -Math.PI / 2;
+    n.position.set(x, y, -0.23);
+    craft.add(n);
+    nozzles.push(n.position);
+  }
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0x8fd0ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
+  const flame = new THREE.Group();
+  for (const p of nozzles) {
+    const f = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.12, 10, 1, true), flameMat);
+    f.rotation.x = -Math.PI / 2;
+    f.position.set(p.x, p.y, -0.32);
+    flame.add(f);
+  }
+  craft.add(flame);
+
+  craft.scale.setScalar(1.25);
+  group.traverse((o) => { o.raycast = () => {}; });
+  return { group, flame };
+}
+
+// DART(NASA 쌍소행성 궤도 수정 실험, 2022년 충돌): 상자 본체 + 양옆으로 길게 펼친 두루마리 태양전지(ROSA)
+// + 위에 납작한 원판 안테나 + 앞(+Z)에 망원 카메라 DRACO. 방향: +Z 가 나아가는 쪽
+export function buildDartModel() {
+  const M = mats();
+  const group = new THREE.Group();
+  const craft = new THREE.Group();
+  group.add(craft);
+  const bus = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.22), M.foil);
+  craft.add(bus);
+  craft.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.201, 0.201, 0.221)), new THREE.LineBasicMaterial({ color: 0x6b5220 })));
+  // DRACO 카메라: 앞으로 튀어나온 검은 원통
+  const draco = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 16), M.darkFoil);
+  draco.rotation.x = Math.PI / 2;
+  draco.position.set(0.03, 0.03, 0.16);
+  craft.add(draco);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.03, 16), M.lens);
+  lens.position.set(0.03, 0.03, 0.221);
+  craft.add(lens);
+  // 납작한 원판 안테나(RLSA)
+  const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.012, 28), M.white);
+  ant.position.set(0, 0.125, -0.02);
+  craft.add(ant);
+  // 두루마리 태양전지 두 장: 길고 가는 판, 끝에 말린 원통
+  for (const s of [1, -1]) {
+    const w = new THREE.Group();
+    w.add(rod(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.08 * s, 0, 0), 0.008, M.strut));
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.006, 0.17), [M.panelBack, M.panelBack, M.cells, M.panelBack, M.panelBack, M.panelBack]);
+    panel.position.x = (0.08 + 0.31) * s;
+    w.add(panel);
+    for (const x of [0.08, 0.7]) {
+      const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.18, 10), M.strut);
+      roll.rotation.x = Math.PI / 2;
+      roll.position.x = x * s;
+      w.add(roll);
+    }
+    w.position.x = 0.1 * s;
+    w.rotation.x = -0.75; // 햇빛 쪽으로 비스듬히
+    craft.add(w);
+  }
+  // 이온 엔진(NEXT-C) 노즐 + 푸른 빛
+  const noz = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.03, 18, 1, true), M.metal);
+  noz.rotation.x = Math.PI / 2;
+  noz.position.z = -0.125;
+  craft.add(noz);
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.3, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0x7fb6ff, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }));
+  flame.rotation.x = -Math.PI / 2;
+  flame.position.z = -0.28;
+  craft.add(flame);
+  group.traverse((o) => { o.raycast = () => {}; });
+  return { group, flame };
 }
 
 export function buildMarsOrbiterModel() {
