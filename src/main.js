@@ -3,25 +3,26 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { createPerfGovernor } from './perf-governor.js?v=283';
+import { createPerfGovernor } from './perf-governor.js?v=284';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=283';
-import { CONSTELLATIONS } from './data/constellations.js?v=283';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=283';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=283';
-import { createSpaceEventsController } from './events.js?v=283';
-import { createCityDioramaController } from './city.js?v=283';
-import { createOceanController } from './ocean.js?v=283';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=283';
-import { DIVE_SITES } from './data/ocean.js?v=283';
-import { getSpotCaption } from './data/tour-i18n.js?v=283';
-import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=283';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=283';
-import { createSpaceTour } from './space-tour.js?v=283';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=283';
+import { CELESTIAL_BODIES } from './data/planets.js?v=284';
+import { CONSTELLATIONS } from './data/constellations.js?v=284';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=284';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=284';
+import { createSpaceEventsController } from './events.js?v=284';
+import { createCityDioramaController } from './city.js?v=284';
+import { createOceanController } from './ocean.js?v=284';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=284';
+import { DIVE_SITES } from './data/ocean.js?v=284';
+import { getSpotCaption } from './data/tour-i18n.js?v=284';
+import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn } from './city-spot-fade.js?v=284';
+import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=284';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=284';
+import { createSpaceTour } from './space-tour.js?v=284';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=284';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -3607,10 +3608,23 @@ function renderCityTimeButtons(landmark) {
   const curSpotId = cityController.getActiveSpotId?.();
   const fastSpots = cityController.getFastSpots();
   // 설명 줄: 바로가기로 간 명소가 있으면 그 명소 설명, 없으면 도시 기본 설명 (클로드)
-  if (globeDescEl) {
+  {
     const curSpot = curSpotId ? fastSpots.find((s) => s.id === curSpotId) : null;
     const cap = curSpot ? getSpotCaption(curSpot, '', 'ko') : null;
-    globeDescEl.textContent = cap?.desc ? `${(curSpot.label.match(/^\S+/) || [''])[0]} ${cap.name} — ${cap.desc}` : landmark.desc;
+    const icon = curSpot ? (curSpot.label.match(/^\S+/) || [''])[0] : '';
+    if (globeDescEl) {
+      globeDescEl.textContent = !curSpot
+        ? landmark.desc
+        : cap?.desc
+          ? `${icon} ${cap.name} — ${cap.desc}`
+          : `${curSpot.label} — ${landmarkCityName(landmark)} 곳곳을 3D로 둘러보는 중이에요.`;
+    }
+    // 제목 줄도 지금 보고 있는 명소로 (없으면 도시 기본 제목)
+    if (globeTitleEl) {
+      globeTitleEl.textContent = curSpot
+        ? `${curSpot.label} (${landmark.city} · 3D 시뮬레이션)`
+        : `${landmark.emoji} ${landmark.name} (${landmark.city} · 3D 시뮬레이션)`;
+    }
   }
 
   // 도시 화면: 아래 막대는 낮/밤·속도·도시여행만. 지역 탭·명소·전국 도시는 왼쪽 사이드바로 (클로드)
@@ -3699,9 +3713,15 @@ function renderCityTimeButtons(landmark) {
       sBtn.addEventListener('click', () => {
         sBtn.blur();
         if (window.innerWidth <= 900) citySidebarOpen = false; // 좁은 화면은 고르면 접어서 풍경이 보이게
-        (cityController.glideToSpot || cityController.teleportToSpot)(spot);
-        renderCityTimeButtons(landmark);
-        syncShareUrlNow();
+        // 카메라를 날려 보내지 않고 페이드로 바로 그 자리에 (서울은 도착 때 지도에 위치 표시)
+        fadeTo(
+          () => cityController.teleportToSpot(spot),
+          () => {
+            renderCityTimeButtons(landmark);
+            syncShareUrlNow();
+          }
+        );
+        syncCitySidebarOpen();
       });
       spotsRow.appendChild(sBtn);
     }
@@ -3731,6 +3751,19 @@ function renderCityTimeButtons(landmark) {
     }
     sideBody.appendChild(krRow);
   }
+  if (landmark.id === 'seoul-tower') {
+    const mapBtn = document.createElement('button');
+    mapBtn.type = 'button';
+    mapBtn.className = `globe-city-btn city-side-map${isMinimapOn() ? ' active' : ''}`;
+    mapBtn.textContent = `🗺️ 미니맵 ${isMinimapOn() ? '켜짐' : '꺼짐'}`;
+    mapBtn.title = '오른쪽 위 서울 미니맵 켜기/끄기';
+    mapBtn.addEventListener('click', () => {
+      mapBtn.blur();
+      setMinimapOn(!isMinimapOn());
+      renderCityTimeButtons(landmark);
+    });
+    sideBody.appendChild(mapBtn);
+  }
   const earthBtn = document.createElement('button');
   earthBtn.type = 'button';
   earthBtn.className = 'globe-city-btn city-side-earth';
@@ -3742,6 +3775,25 @@ function renderCityTimeButtons(landmark) {
 
   globeLandmarksBarEl.classList.remove('hidden');
 }
+
+// 서울 미니맵 (city-spot-fade.js): 서울 도시 화면·순회 모드에서 보고 있는 곳을 표시 (클로드)
+createCityMinimap({
+  camera,
+  controls,
+  getContext: () => {
+    const seoul = !!state.cityMode && state.activeTouristId === 'seoul-tower' && cityController.isActive();
+    if (!seoul) return { seoul: false };
+    const id = (cityController.getActiveSpotId?.() || '').replace(/-encore$/, '') || null;
+    const sp = id ? cityController.getFastSpots().find((s) => s.id === id) : null;
+    return { seoul: true, tour: !!landmarkTour?.isActive(), spotId: id, spotLabel: sp?.label || '' };
+  }
+});
+window.addEventListener('solar:minimap-pref', () => {
+  if (state.cityMode && state.activeTouristId) {
+    const lm = TOURIST_LANDMARKS.find((l) => l.id === state.activeTouristId);
+    if (lm) renderCityTimeButtons(lm);
+  }
+});
 
 // 도시 사이드바: 넓은 화면(900px 초과)은 처음부터 펼침, 좁은 화면은 '📍 지역' 버튼만 두고 누르면 펼침 (클로드)
 let citySidebarEl = null;

@@ -1,0 +1,133 @@
+// 명소 바로가기: 카메라를 날려 보내지 않고 화면을 어둡게 했다가 그 자리에서 밝힘 + 서울 미니맵 (클로드)
+
+// tools/seoul/build_minimap.py 의 범위와 같아야 함 (x=동쪽, y=북쪽 m, 장면 z = -북쪽)
+const MAP = { x0: -18000, x1: 15000, y0: -11500, y1: 12000, src: './src/assets/terrain/seoul-minimap.jpg' };
+const FADE_OUT_MS = 260;
+const HOLD_MS = 420; // 새 자리 조각을 불러올 틈
+const FADE_IN_MS = 520;
+
+let veil = null;
+let busy = 0;
+
+function ensureVeil() {
+  if (veil) return veil;
+  veil = document.createElement('div');
+  veil.className = 'city-fade-veil';
+  document.body.appendChild(veil);
+  return veil;
+}
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const nextFrames = (n) => new Promise((r) => {
+  const step = () => (--n <= 0 ? r() : requestAnimationFrame(step));
+  requestAnimationFrame(step);
+});
+
+// ── 서울 미니맵 ──
+// 넓은 화면(PC·TV): 서울 도시 화면·순회 모드에서 오른쪽 위에 늘 떠 있음. 보고 있는 곳(점)과 바라보는 방향(부채꼴).
+// 좁은 화면(폰): 화면을 가리지 않게, 새 명소에 도착했을 때만 잠깐 떴다 사라짐.
+// 끄기: 미니맵의 ✕ 또는 사이드바의 '🗺️ 미니맵' 버튼. 브라우저에 기억함.
+const PREF_KEY = 'solar.cityMinimap';
+const WIDE = () => window.innerWidth > 900;
+let mm = null;
+
+export function isMinimapOn() {
+  try {
+    return localStorage.getItem(PREF_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+export function setMinimapOn(on) {
+  try {
+    localStorage.setItem(PREF_KEY, on ? 'on' : 'off');
+  } catch {}
+  mm?.refresh(true);
+}
+
+/**
+ * @param {object} o
+ *   camera, controls: 장면 카메라·궤도 조작기 (점 = controls.target, 방향 = 카메라→목표)
+ *   getContext(): { seoul: boolean, tour: boolean, spotId, spotLabel }
+ */
+export function createCityMinimap({ camera, controls, getContext }) {
+  const el = document.createElement('div');
+  el.id = 'city-minimap';
+  el.className = 'city-minimap';
+  el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = `<div class="city-minimap-map"><img alt="" src="${MAP.src}"><span class="city-minimap-view"></span><span class="city-minimap-dot"></span></div><div class="city-minimap-name"></div><button type="button" class="city-minimap-close" aria-label="미니맵 끄기" title="미니맵 끄기">✕</button>`;
+  document.body.appendChild(el);
+  const dot = el.querySelector('.city-minimap-dot');
+  const view = el.querySelector('.city-minimap-view');
+  const nameEl = el.querySelector('.city-minimap-name');
+  el.querySelector('.city-minimap-close').addEventListener('click', (e) => {
+    e.currentTarget.blur();
+    setMinimapOn(false);
+    window.dispatchEvent(new Event('solar:minimap-pref'));
+  });
+
+  let lastSpot = undefined;
+  let peekUntil = 0;
+  function place() {
+    const t = controls.target;
+    const u = (t.x - MAP.x0) / (MAP.x1 - MAP.x0);
+    const v = (MAP.y1 - -t.z) / (MAP.y1 - MAP.y0);
+    const inside = u >= 0 && u <= 1 && v >= 0 && v <= 1;
+    dot.style.display = view.style.display = inside ? '' : 'none';
+    if (!inside) return;
+    const L = `${(u * 100).toFixed(2)}%`;
+    const T = `${(v * 100).toFixed(2)}%`;
+    dot.style.left = view.style.left = L;
+    dot.style.top = view.style.top = T;
+    const dx = t.x - camera.position.x;
+    const dn = -(t.z - camera.position.z);
+    const deg = (Math.atan2(dx, dn) * 180) / Math.PI;
+    view.style.transform = `translate(-50%, -100%) rotate(${deg.toFixed(1)}deg)`;
+  }
+  function refresh(force = false) {
+    const c = getContext();
+    const show0 = c.seoul && isMinimapOn();
+    if (!show0) {
+      el.classList.remove('live', 'show');
+      lastSpot = c.seoul ? c.spotId : undefined;
+      return;
+    }
+    const spotChanged = c.spotId !== lastSpot;
+    if (spotChanged) {
+      // 처음 들어올 땐 이름만 맞추고, 바뀔 때마다 폰에선 잠깐 보여 줌
+      if (lastSpot !== undefined && c.spotId) peekUntil = performance.now() + 3600;
+      lastSpot = c.spotId;
+    }
+    nameEl.textContent = c.spotLabel || '📍 서울';
+    el.classList.toggle('tour', !!c.tour);
+    const wide = WIDE();
+    const show = wide || performance.now() < peekUntil;
+    el.classList.toggle('live', true);
+    el.classList.toggle('show', show);
+    if (show) place();
+  }
+  setInterval(refresh, 200);
+  window.addEventListener('resize', () => refresh(true));
+  mm = { refresh };
+  return mm;
+}
+
+/**
+ * 어둡게 → 순간이동 → 밝게. go() 가 실제 이동(teleport), after() 는 이동 직후(버튼 갱신 등).
+ * 빠르게 연달아 누르면 마지막 것만 이동함.
+ */
+export async function fadeTo(go, after) {
+  const my = ++busy;
+  const v = ensureVeil();
+  v.style.transitionDuration = `${FADE_OUT_MS}ms`;
+  v.classList.add('on');
+  await wait(FADE_OUT_MS);
+  if (my !== busy) return;
+  go();
+  after?.();
+  await nextFrames(2);
+  await wait(HOLD_MS);
+  if (my !== busy) return;
+  v.style.transitionDuration = `${FADE_IN_MS}ms`;
+  v.classList.remove('on');
+}
