@@ -131,3 +131,57 @@ export async function fadeTo(go, after) {
   v.style.transitionDuration = `${FADE_IN_MS}ms`;
   v.classList.remove('on');
 }
+
+// ── 도착 후 한 바퀴 ──
+// 명소에 도착하면 정면(바로가기 자리)에서 시작해, 랜드마크를 계속 바라본 채 천천히 한 바퀴 돌고 정면으로 돌아와 멈춤.
+// 카메라는 목표점을 중심으로 같은 거리·높이의 원을 따라 돎(옆으로 미끄러지는 이동 없음). 사용자가 조작하면 바로 멈춤.
+const ORBIT_SEC = 44;
+let orbit = null;
+
+export function stopOrbit() {
+  if (!orbit) return;
+  orbit.off();
+  orbit = null;
+}
+
+export function startOrbit(camera, controls, { seconds = ORBIT_SEC, delayMs = 900 } = {}) {
+  stopOrbit();
+  const t = controls.target.clone();
+  const dx0 = camera.position.x - t.x;
+  const dz0 = camera.position.z - t.z;
+  const r = Math.hypot(dx0, dz0);
+  if (r < 1) return;
+  const a0 = Math.atan2(dz0, dx0);
+  const y = camera.position.y;
+  let start = 0;
+  let raf = 0;
+  const stopEvents = ['pointerdown', 'wheel', 'keydown', 'touchstart'];
+  const onUser = (e) => {
+    if (e.type === 'keydown' && e.repeat) return;
+    stopOrbit();
+  };
+  const step = (now) => {
+    if (!orbit) return;
+    if (!start) start = now + delayMs;
+    const p = Math.min(1, Math.max(0, (now - start) / (seconds * 1000)));
+    // 천천히 출발해 천천히 멈춤
+    const e = p * p * (3 - 2 * p);
+    const a = a0 + e * Math.PI * 2;
+    camera.position.set(t.x + Math.cos(a) * r, y, t.z + Math.sin(a) * r);
+    controls.target.copy(t);
+    camera.lookAt(t);
+    if (p >= 1) {
+      stopOrbit();
+      return;
+    }
+    raf = requestAnimationFrame(step);
+  };
+  orbit = {
+    off() {
+      cancelAnimationFrame(raf);
+      for (const ev of stopEvents) window.removeEventListener(ev, onUser, true);
+    }
+  };
+  for (const ev of stopEvents) window.addEventListener(ev, onUser, true);
+  raf = requestAnimationFrame(step);
+}

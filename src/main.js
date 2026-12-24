@@ -3,26 +3,26 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { createPerfGovernor } from './perf-governor.js?v=284';
+import { createPerfGovernor } from './perf-governor.js?v=285';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=284';
-import { CONSTELLATIONS } from './data/constellations.js?v=284';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=284';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=284';
-import { createSpaceEventsController } from './events.js?v=284';
-import { createCityDioramaController } from './city.js?v=284';
-import { createOceanController } from './ocean.js?v=284';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=284';
-import { DIVE_SITES } from './data/ocean.js?v=284';
-import { getSpotCaption } from './data/tour-i18n.js?v=284';
-import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn } from './city-spot-fade.js?v=284';
-import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=284';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=284';
-import { createSpaceTour } from './space-tour.js?v=284';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=284';
+import { CELESTIAL_BODIES } from './data/planets.js?v=285';
+import { CONSTELLATIONS } from './data/constellations.js?v=285';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=285';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=285';
+import { createSpaceEventsController } from './events.js?v=285';
+import { createCityDioramaController } from './city.js?v=285';
+import { createOceanController } from './ocean.js?v=285';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=285';
+import { DIVE_SITES } from './data/ocean.js?v=285';
+import { getSpotCaption } from './data/tour-i18n.js?v=285';
+import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn, startOrbit, stopOrbit } from './city-spot-fade.js?v=285';
+import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=285';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=285';
+import { createSpaceTour } from './space-tour.js?v=285';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=285';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -3700,6 +3700,7 @@ function renderCityTimeButtons(landmark) {
     allBtn.addEventListener('click', () => {
       allBtn.blur();
       if (window.innerWidth <= 900) citySidebarOpen = false;
+      stopOrbit();
       cityController.glideToOverview?.();
       renderCityTimeButtons(landmark);
       syncShareUrlNow();
@@ -3714,11 +3715,14 @@ function renderCityTimeButtons(landmark) {
         sBtn.blur();
         if (window.innerWidth <= 900) citySidebarOpen = false; // 좁은 화면은 고르면 접어서 풍경이 보이게
         // 카메라를 날려 보내지 않고 페이드로 바로 그 자리에 (서울은 도착 때 지도에 위치 표시)
+        stopOrbit();
         fadeTo(
           () => cityController.teleportToSpot(spot),
           () => {
             renderCityTimeButtons(landmark);
             syncShareUrlNow();
+            // 도착하면 정면에서 시작해 랜드마크를 바라보며 천천히 한 바퀴 (조작하면 멈춤)
+            if (!spot.streetLevel) startOrbit(camera, controls);
           }
         );
         syncCitySidebarOpen();
@@ -4022,6 +4026,7 @@ document.getElementById('btn-ocean-exit')?.addEventListener('click', goBackOneSt
 
 function syncCityModeMenuUI(inCity) {
   document.body.classList.toggle('city-mode', inCity);
+  if (!inCity) stopOrbit();
   if (!inCity) syncCitySidebarOpen();
   globeFeatureButtonsEl?.classList.toggle('hidden', inCity);
   btnCityBackGlobe?.classList.toggle('hidden', !inCity);
