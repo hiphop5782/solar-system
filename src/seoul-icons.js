@@ -3,7 +3,8 @@
 // 좌표 = 청크 좌표(m, N서울타워 원점, z 남쪽+). 윤곽은 OpenStreetMap 기여자 © ODbL.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { makeGroundSampler } from './gyeongbokgung.js?v=280';
+import { makeGroundSampler } from './gyeongbokgung.js?v=281';
+import { attachLocalReflection } from './local-reflection.js?v=281';
 
 const LITE = /(?:\?|&)lite=1/.test(location.search);
 
@@ -31,18 +32,21 @@ export function build63(model) {
   const ground = makeGroundSampler(model, Y63.x - 120, Y63.z - 120, Y63.x + 120, Y63.z + 120, 20);
   const gy = ground(Y63.x, Y63.z);
   const uNight = { value: 0 };
-  const gold = new THREE.MeshStandardMaterial({ name: 'Y63Gold', color: '#ffd47e', metalness: 0.72, roughness: 0.14, emissive: '#000000' });
+  // 금 코팅 반사 유리: 거의 거울. 실제 주변 도시를 비추는 큐브맵(local-reflection)이 질감의 대부분을 만듦
+  const gold = new THREE.MeshStandardMaterial({ name: 'Y63Gold', color: '#ffb54a', metalness: 1.0, roughness: 0.09, emissive: '#000000' });
   patchFacade(gold, 'y63-gold-v1', `
     {
       float u = abs(vLN.x) > abs(vLN.z) ? vLP.z : vLP.x;
       float fy = fract(vLP.y / 3.9);
       float fx = fract(u / 1.6);
-      float band = step(0.82, fy);            // 층마다 진한 띠
-      float mull = step(0.9, fx);             // 가는 세로 멀리언
+      float band = step(0.9, fy);             // 층 사이 가는 스팬드럴 줄
+      float mull = step(0.94, fx);            // 가는 세로 멀리언
       float aa = clamp(1.0 - fwidth(vLP.y) / 3.9 * 1.5, 0.0, 1.0);
-      float frameAmt = mix(0.22, max(band, mull * 0.7), aa);
-      diffuseColor.rgb *= mix(1.0, 0.55, frameAmt);
-      fWin = (1.0 - frameAmt) * 0.6;
+      float frameAmt = mix(0.08, max(band * 0.8, mull * 0.6), aa);
+      // 판유리마다 아주 조금씩 다른 기울기 → 반사가 판마다 살짝 어긋나 보이는 실제 커튼월 느낌
+      float pane = fract(sin(dot(floor(vec2(u / 1.6, vLP.y / 3.9)), vec2(7.13, 157.1))) * 4375.85);
+      diffuseColor.rgb *= mix(1.0, 0.7, frameAmt) * (0.97 + 0.05 * pane);
+      fWin = 0.0;
       float cell = fract(sin(dot(floor(vec2(u / 1.6, vLP.y / 3.9)), vec2(12.9898, 78.233))) * 43758.5453);
       fLit = step(0.55, cell) * (1.0 - frameAmt) * 0.55 + step(${(Y63.H - 14).toFixed(1)}, vLP.y) * 0.5;
     }`, { uNight });
@@ -56,15 +60,17 @@ export function build63(model) {
     }`, { uNight });
   const roofMat = new THREE.MeshStandardMaterial({ name: 'Y63Roof', color: '#4b4a48', roughness: 0.7 });
 
-  // 몸통: 40단, 긴 변 60m → 꼭대기 30m (단마다 끊어서 계단 모서리), 짧은 변 27m → 23m
+  // 몸통 (모은 두 손 모양): 강 쪽 긴 면 60m 가 중턱까지 곧게 오르다 위로 갈수록 층마다 안으로 들어가
+  // 꼭대기 26m 로 모임. 짧은 면 27m → 24m. 60층을 층 단위로 끊어 계단 모서리가 보임
   const parts = [];
-  const steps = LITE ? 16 : 40;
+  const steps = LITE ? 20 : 60;
   for (let k = 0; k < steps; k++) {
     const t0 = k / steps;
     const h0 = Y63.H * t0;
     const h1 = Y63.H * ((k + 1) / steps);
-    const W = 60 - 30 * Math.pow(t0, 0.9);
-    const D = 27 - 4 * t0;
+    const tt = Math.max(0, (t0 - 0.4) / 0.6);
+    const W = 60 - 34 * Math.pow(tt, 1.35);
+    const D = 27 - 3 * t0;
     const g = new THREE.BoxGeometry(W, h1 - h0, D);
     g.translate(0, (h0 + h1) / 2, 0);
     parts.push(g);
@@ -110,12 +116,19 @@ export function build63(model) {
       o.receiveShadow = !LITE;
     }
   });
+  // 그 자리에서 본 진짜 주변(한강·여의도 빌딩숲)을 비추게
+  const refl = attachLocalReflection(root, {
+    center: new THREE.Vector3(Y63.x, gy + 110, Y63.z),
+    match: (m) => m === gold || m === podiumMat,
+    intensity: (m) => (m === gold ? 1.0 : 0.6)
+  });
   let tAcc = 0;
   return {
     root,
     setNight(b) {
       uNight.value = b;
-      gold.envMapIntensity = (gold.userData.envBase ?? 1) * (1 - 0.7 * b);
+      refl.invalidate(b);
+      gold.envMapIntensity = (gold.userData.envBase ?? 1) * (1 - 0.5 * b);
     },
     tick(dt) {
       tAcc += dt;
@@ -261,12 +274,18 @@ export function buildDDP(model) {
   mesh.castShadow = !LITE;
   mesh.receiveShadow = !LITE;
   root.add(mesh);
+  const ddpRefl = attachLocalReflection(root, {
+    center: new THREE.Vector3(1890, ground(1890, -1770) + 18, -1770),
+    match: (m) => m === skin,
+    intensity: () => 0.9
+  });
   // 지붕 위 잔디 산책길 (동쪽 낮은 쪽 일부)
   let tAcc = 0;
   return {
     root,
     setNight(b) {
       uNight.value = b;
+      ddpRefl.invalidate(b);
     },
     tick(dt) {
       tAcc += dt;
@@ -296,6 +315,7 @@ export function buildSevit(model, waterY) {
   const deck = new THREE.MeshStandardMaterial({ name: 'SevitDeck', color: '#e8e6e0', roughness: 0.6 });
   const pontoon = new THREE.MeshStandardMaterial({ name: 'SevitPontoon', color: '#5d6166', roughness: 0.7 });
   const overlays = [];
+  const glassMats = [];
   for (const isl of SEVIT) {
     const cx = isl.pts.reduce((a, p) => a + p[0], 0) / isl.pts.length;
     const cz = isl.pts.reduce((a, p) => a + p[1], 0) / isl.pts.length;
@@ -371,6 +391,7 @@ export function buildSevit(model, waterY) {
     shell.material.side = THREE.DoubleSide;
     grp.add(shell);
     overlays.push(hue);
+    glassMats.push(glass);
     root.add(grp);
   }
   root.traverse((o) => {
@@ -379,11 +400,17 @@ export function buildSevit(model, waterY) {
       o.receiveShadow = !LITE;
     }
   });
+  const sevRefl = attachLocalReflection(root, {
+    center: new THREE.Vector3(620, waterY + 12, 4350),
+    match: (m) => glassMats.includes(m),
+    intensity: () => 1.0
+  });
   let tAcc = 0;
   return {
     root,
     setNight(b) {
       uNight.value = b;
+      sevRefl.invalidate(b);
     },
     tick(dt) {
       tAcc += dt;
