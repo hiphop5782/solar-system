@@ -4,12 +4,13 @@
 // 조명·안개·톤매핑은 청크와 같은 MeshStandardMaterial 을 그대로 써서 경계에서 밝기가 튀지 않게 함.
 // 청크 가장자리 450m 안쪽은 높이와 땅색을 청크 땅에 맞춰 서서히 이어 붙임(이음새 다듬기).
 import * as THREE from 'three';
-import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=286';
-import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=286';
-import { retoneCityGround, greenFromCover } from './seoul-ground-tone.js?v=286';
-import { dedupeHanBridges } from './seoul-bridge-dedupe.js?v=286';
-import { addRoadDetail } from './seoul-road-detail.js?v=286';
-import { createBackdropCity } from './seoul-backdrop-city.js?v=286';
+import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=287';
+import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=287';
+import { retoneCityGround, greenFromCover } from './seoul-ground-tone.js?v=287';
+import { dedupeHanBridges } from './seoul-bridge-dedupe.js?v=287';
+import { addRoadDetail } from './seoul-road-detail.js?v=287';
+import { addChunkInfill } from './seoul-infill.js?v=287';
+import { createBackdropCity } from './seoul-backdrop-city.js?v=287';
 
 const BASE = './src/assets/terrain/';
 const VERTEX_STEP = 3; // 높이 격자 3칸(90m)마다 꼭짓점
@@ -642,6 +643,8 @@ export function createSeoulBackdrop() {
       addRoadDetail(model, { lite: new URLSearchParams(location.search).get('lite') === '1' });
       // N서울타워(본 모델)·광화문 동상 덧씌우기
       applyLandmarkOverlay(id, model);
+      // OSM 건물이 빠진 회색 공터 블록: 길가 상가·안쪽 빌라로 채움 (클로드)
+      addChunkInfill(id, model, { lite: new URLSearchParams(location.search).get('lite') === '1' });
       // 잠실 청크: 옛 롯데타워만 감추고 실제 모습의 새 탑을 덧씌움 (GLB 파일은 그대로)
       if (id === 'city-jamsil-lotte') {
         if (!model.userData.lotteOverlay) {
