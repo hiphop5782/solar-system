@@ -1,16 +1,17 @@
 // 명소 덧씌우기: Gemini GLB 파일은 그대로 두고, 불러온 사본에서 옛 명소만 감춘 뒤 실제 모습을 본뜬 새 모델을 붙임.
 // 대상: N서울타워(서울 본 모델), 이순신·세종대왕 동상(광화문 청크), 도쿄타워, 자유의 여신상.
 import * as THREE from 'three';
-import { buildGwanghwamunGate, buildGwanghwamunProps } from './gwanghwamun-gate.js?v=291';
-import { applyPaving } from './world-pave.js?v=291';
-import { applyCurtainWalls, setCurtainWallNight } from './gangnam-detail.js?v=291';
-import { buildGyeongbokgung, clearOldGyeongbokgung, cutPondTerrain } from './gyeongbokgung.js?v=291';
-import { build63, clearOld63, buildDDP, clearOldDDP, buildSevit, clearOldSevit } from './seoul-icons.js?v=291';
-import { buildMuseum, clearOldMuseum } from './museum-kr.js?v=291';
-import { buildSeoulStation, clearOldSeoulStation } from './seoul-station.js?v=291';
-import { buildSeoulCityHall, clearOldCityHall } from './seoul-cityhall.js?v=291';
-import { buildSungnyemunSite } from './sungnyemun-site.js?v=291';
-import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=291';
+import { buildGwanghwamunGate, buildGwanghwamunProps } from './gwanghwamun-gate.js?v=292';
+import { applyPaving } from './world-pave.js?v=292';
+import { applyCurtainWalls, setCurtainWallNight } from './gangnam-detail.js?v=292';
+import { buildGyeongbokgung, clearOldGyeongbokgung, cutPondTerrain } from './gyeongbokgung.js?v=292';
+import { build63, clearOld63, buildDDP, clearOldDDP, buildSevit, clearOldSevit } from './seoul-icons.js?v=292';
+import { buildMuseum, clearOldMuseum } from './museum-kr.js?v=292';
+import { buildSeoulStation, clearOldSeoulStation } from './seoul-station.js?v=292';
+import { buildSeoulCityHall, clearOldCityHall } from './seoul-cityhall.js?v=292';
+import { buildMyeongdongCathedral, clearOldCathedral } from './myeongdong-cathedral.js?v=292';
+import { buildSungnyemunSite } from './sungnyemun-site.js?v=292';
+import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=292';
 
 const active = new Set(); // 밤낮·깜빡임을 받을 덧씌운 모델들
 let nightNow = 0;
@@ -219,6 +220,10 @@ export function applyLandmarkOverlay(id, model) {
     // 서울역: 서울로7017 고가 위에 잘못 얹힌 옛 역 모형을 감추고 OSM 자리에 문화역서울284 + 새 유리 역사 + 서울로 화분
     clearOldSeoulStation(model, cutTriangles);
     register(model, buildSeoulStation(model));
+  } else if (id === 'city-chungmuro-myeongdong') {
+    // 명동대성당: 분홍 상자 + 뾰족탑 모형 대신 붉은 벽돌 고딕 성당 (OSM 본당·종탑 자리)
+    clearOldCathedral(model, cutTriangles);
+    register(model, buildMyeongdongCathedral(model));
   } else if (id === 'city-seoul-cityhall') {
     // 서울시청: 계단식 파란 판 모형 대신 광장 쪽으로 쏟아지는 파도 유리 새 청사 + 시계탑·청동 돔 옛 청사(서울도서관)
     clearOldCityHall(model, cutTriangles);
