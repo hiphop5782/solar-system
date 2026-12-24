@@ -8,8 +8,8 @@
 // 재질별로 한 덩어리로 합쳐 그려서 그리기 호출은 열 몇 번뿐.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng, canvasTex, stoneTex, tileTex, rafterTex, eaveTex, dancheongTex, bracketTex, latticeTex, roofGeometry, boxAt, ringBand, worldUV } from './gwanghwamun-gate.js?v=285';
-import { GBG_HALLS } from './data/gyeongbokgung-osm.js?v=285';
+import { rng, canvasTex, stoneTex, tileTex, rafterTex, eaveTex, dancheongTex, bracketTex, latticeTex, roofGeometry, boxAt, ringBand, worldUV } from './gwanghwamun-gate.js?v=286';
+import { GBG_HALLS } from './data/gyeongbokgung-osm.js?v=286';
 
 // 궁궐 틀: 가운데·축 기울기·반폭(u: 동서, v: 남북). 남쪽(+v)이 광화문
 export const PALACE = { cx: -1035, cz: -3190, yaw: 0.04, U: 262, V: 428 };

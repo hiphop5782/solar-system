@@ -2,14 +2,14 @@
 // - 한 도시에서 오래 머물며 각 명소를 정면 비행 + 다각도 전환(각도 컷)으로 하나씩 소개
 // - 다국어 리소스(tour-i18n.js) 분리로 추후 국제화(?lang=en 등) 확장 지원
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=285';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=286';
 import {
   detectTourLocale,
   getTourStrings,
   getCityTitleMeta,
   getSpotCaption
-} from './data/tour-i18n.js?v=285';
-import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=285';
+} from './data/tour-i18n.js?v=286';
+import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=286';
 
 const DEFAULT_LOCALE = detectTourLocale();
 const STR = getTourStrings(DEFAULT_LOCALE);
@@ -153,6 +153,15 @@ const ANGLE2_SEC = 6.0;
 const LONG_ASCEND_SEC = 2.6;
 const LONG_DESCEND_SEC = 6.2;
 const FADE_OUT_SEC = 1.4;
+// 명소 소개: 도착해서 살짝 다가간 뒤 360도 천천히 한 바퀴 돌며 전경을 보여 줌 (클로드)
+const ARRIVE_SEC = 4.0;
+const ORBIT_SEC = 34.0;
+const ORBIT_STEPS = 96;
+// 첫 장면이 앞 고층 빌딩에 가리는 명소는 도착 방향을 돌려 둠 (도) — 시청: 서울광장 쪽에서 신청사·구청사가 함께 보이게
+const TOUR_ARRIVE_TURN = { cityhall: 180 };
+// 이동 길에 고층 빌딩이 너무 많이 막고 있으면(이만큼 넘게 솟아야 하면) 날지 않고 페이드로 넘어감
+const HOP_FADE_LIFT = 55;
+const HOP_FADE_SEC = 0.7;
 
 const ease = (x) => {
   const c = Math.max(0, Math.min(1, x));
@@ -221,7 +230,8 @@ export function createLandmarkTour({
   let phaseT = 0;
   let subSpots = [];
   let subIdx = 0;
-  let spotStage = 'angle1'; // 'turn' | 'fly' | 'longAscend' | 'longDescend' | 'angle1' | 'cutOut' | 'angle2'
+  let spotStage = 'angle1'; // 'turn' | 'fly' | 'longAscend' | 'longDescend' | 'fadeHop' | 'angle1' | 'orbit' | 'cutOut' | 'angle2'
+  let flyLift = 0; // 비행 중 빌딩 피하기 높이 (부드럽게 따라감)
   let stageT = 0;
   let titleTimer = null;
   let titleHideTimer = null;
@@ -424,7 +434,7 @@ export function createLandmarkTour({
       titleEl.querySelector('span').textContent = banner.subtitle;
       titleEl.classList.add('show');
       updateStatusUi();
-      if (spotStage === 'angle1' || spotStage === 'angle2') {
+      if (spotStage === 'angle1' || spotStage === 'orbit' || spotStage === 'angle2') {
         revealSpotCard();
       }
       titleHideTimer = setTimeout(() => {
@@ -449,6 +459,29 @@ export function createLandmarkTour({
     return true;
   }
 
+  // 장면을 미리 짤 때 쓰는 촘촘한 가림 검사 (매 프레임용 isSightlineClear 는 6점이라 빌딩 사이로 새는 일이 있었음)
+  function isViewClearDense(camPos, targetVec, isTight) {
+    // 명소 한가운데뿐 아니라 양옆(넓은 건물 전체)까지 보이는지 봄
+    const sx = -(targetVec.z - camPos.z);
+    const sz = targetVec.x - camPos.x;
+    const sl = Math.hypot(sx, sz) || 1;
+    const side = isTight ? 0 : 28;
+    for (const k of side ? [0, 1, -1] : [0]) {
+      const tx = targetVec.x + (sx / sl) * side * k;
+      const tz = targetVec.z + (sz / sl) * side * k;
+      const aimY = targetVec.y + (isTight ? 2 : 8);
+      for (let i = 2; i <= 22; i++) {
+        const f = i / 24;
+        const px = THREE.MathUtils.lerp(camPos.x, tx, f);
+        const pz = THREE.MathUtils.lerp(camPos.z, tz, f);
+        const py = THREE.MathUtils.lerp(camPos.y, aimY, f);
+        const surf = cityController.getSurfaceHeightAt?.(px, pz, isTight ? 1.5 : 10, true) ?? -50;
+        if (surf > py - 4) return false;
+      }
+    }
+    return true;
+  }
+
   function planSpotShots(lm, spot, spotIdx, fromPosVec) {
     cityController.prefetchSpot?.(spot);
     const resolved = cityController.resolveSpotPose?.(spot) || spot;
@@ -458,12 +491,16 @@ export function createLandmarkTour({
     const clearMargin = isStreetSpot ? 1.1 : isCloseTemple ? 8 : 22;
     const tgt = new THREE.Vector3(resolved.tx, resolved.ty, resolved.tz);
     const heroPos = new THREE.Vector3(resolved.ox, resolved.oy, resolved.oz);
+    const arriveTurn = lm.id === 'seoul-tower' ? TOUR_ARRIVE_TURN[spot.id] : undefined;
+    if (arriveTurn !== undefined) {
+      heroPos.sub(tgt).applyAxisAngle(THREE.Object3D.DEFAULT_UP, THREE.MathUtils.degToRad(arriveTurn)).add(tgt);
+    }
     const heroOff = new THREE.Vector3().subVectors(heroPos, tgt);
     const baseDist = Math.max(isStreetSpot ? 8 : 24, heroOff.length());
 
     // Angle 1 arrival camera: align along forward incoming vector when tight, or preset hero view on wide/street hops
     let a1Start = heroPos.clone();
-    if (fromPosVec && !isStreetSpot) {
+    if (fromPosVec && !isStreetSpot && arriveTurn === undefined) {
       const incoming = new THREE.Vector3().subVectors(tgt, fromPosVec);
       incoming.y = 0;
       const incLen = incoming.length();
@@ -487,6 +524,11 @@ export function createLandmarkTour({
     const a1End = new THREE.Vector3().lerpVectors(a1Start, tgt, pushRatio1);
     const surfA1End = cityController.getSurfaceHeightAt?.(a1End.x, a1End.z, isStreetSpot ? 1.5 : 4) ?? -50;
     if (surfA1End > -40) a1End.y = Math.max(a1End.y, surfA1End + surfPad);
+    // 도착 첫 장면에서 명소가 앞 건물에 가리면(서울역·시청 등) 보일 때까지 조금씩 높임 (클로드)
+    if (!isStreetSpot) {
+      for (let k = 0; k < 14 && !isViewClearDense(a1Start, tgt, isTightView); k++) a1Start.y += 12;
+      for (let k = 0; k < 14 && !isViewClearDense(a1End, tgt, isTightView); k++) a1End.y += 12;
+    }
 
     // Angle 2: Deliberate alternate framing (curbside low angle for street showcase, else side/bird's-eye/reverse)
     const style = spotIdx % 3;
@@ -557,9 +599,60 @@ export function createLandmarkTour({
         const g = cityController.getSurfaceHeightAt?.(xz[0], xz[1], 1.5) ?? -50;
         return new THREE.Vector3(xz[0], Math.max(g > -40 ? g : 2, 1.2) + eyeShot.eye, xz[1]);
       };
-      return { tgt, a1Start, a1End, a2Start: at(eyeShot.from), a2End: at(eyeShot.to), a2Tgt: new THREE.Vector3(...eyeShot.look), a2Eye: true, isStreetSpot };
+      return { tgt, a1Start, a1End, a2Start: at(eyeShot.from), a2End: at(eyeShot.to), a2Tgt: new THREE.Vector3(...eyeShot.look), a2Eye: true, isStreetSpot, orbit: isStreetSpot ? null : planOrbit(tgt, a1End, isTightView) };
     }
-    return { tgt, a1Start, a1End, a2Start, a2End, isStreetSpot };
+    return { tgt, a1Start, a1End, a2Start, a2End, isStreetSpot, orbit: isStreetSpot ? null : planOrbit(tgt, a1End, isTightView) };
+  }
+
+  // 360도 한 바퀴 길: 반지름·높이는 도착 장면 그대로, 건물에 막히는 쪽은 미리 높여 두고 부드럽게 이음 (튕김 없음)
+  function planOrbit(tgt, from, isTight) {
+    const dx = from.x - tgt.x;
+    const dz = from.z - tgt.z;
+    // 너무 멀면 앞 빌딩에 가리기 쉬워서 조금 당겨 돎
+    const r = THREE.MathUtils.clamp(Math.hypot(dx, dz), isTight ? 30 : 60, isTight ? 140 : 210);
+    const a0 = Math.atan2(dx, dz);
+    const baseY = from.y;
+    const ys = new Float32Array(ORBIT_STEPS);
+    const p = new THREE.Vector3();
+    for (let i = 0; i < ORBIT_STEPS; i++) {
+      const a = a0 + (i / ORBIT_STEPS) * Math.PI * 2;
+      p.set(tgt.x + Math.sin(a) * r, baseY, tgt.z + Math.cos(a) * r);
+      const surf = cityController.getSurfaceHeightAt?.(p.x, p.z, 10) ?? -50;
+      if (surf > -40) p.y = Math.max(p.y, surf + (isTight ? 8 : 18));
+      for (let k = 0; k < 14 && !isViewClearDense(p, tgt, isTight); k++) p.y += 12;
+      ys[i] = p.y;
+    }
+    // 높여야 하는 곳은 앞뒤로 넓히고(미리 오르기) 몇 번 부드럽게 (둥근 길이라 끝과 처음이 이어짐)
+    let cur = Float32Array.from(ys);
+    for (let pass = 0; pass < 2; pass++) {
+      const nx = new Float32Array(ORBIT_STEPS);
+      for (let i = 0; i < ORBIT_STEPS; i++) {
+        let m = cur[i];
+        for (let j = -4; j <= 4; j++) m = Math.max(m, cur[(i + j + ORBIT_STEPS) % ORBIT_STEPS] - Math.abs(j) * 3);
+        nx[i] = m;
+      }
+      cur = nx;
+    }
+    for (let pass = 0; pass < 4; pass++) {
+      const nx = new Float32Array(ORBIT_STEPS);
+      for (let i = 0; i < ORBIT_STEPS; i++) {
+        const a = cur[(i - 1 + ORBIT_STEPS) % ORBIT_STEPS];
+        const b = cur[(i + 1) % ORBIT_STEPS];
+        nx[i] = Math.max(ys[i], a * 0.25 + cur[i] * 0.5 + b * 0.25);
+      }
+      cur = nx;
+    }
+    return { r, a0, ys: cur };
+  }
+
+  function sampleOrbit(orbit, tgt, t, out) {
+    const f = (((t % 1) + 1) % 1) * ORBIT_STEPS;
+    const i0 = Math.floor(f) % ORBIT_STEPS;
+    const i1 = (i0 + 1) % ORBIT_STEPS;
+    const y = THREE.MathUtils.lerp(orbit.ys[i0], orbit.ys[i1], f - Math.floor(f));
+    const a = orbit.a0 + t * Math.PI * 2;
+    out.set(tgt.x + Math.sin(a) * orbit.r, y, tgt.z + Math.cos(a) * orbit.r);
+    return out;
   }
 
   function buildForwardFlight(lm, fromPos, fromTgt, targetPlan) {
@@ -610,14 +703,14 @@ export function createLandmarkTour({
     }
 
     const bez = new THREE.CubicBezierCurve3(turnToPos, p1, p2, p3);
-    const STEPS = 44;
+    const STEPS = 120;
     const pts = [];
     const baseLift = new Float32Array(STEPS + 1);
     for (let i = 0; i <= STEPS; i++) {
       const u = i / STEPS;
       const pt = bez.getPoint(u);
       const edgeFade = Math.min(1, Math.min(u, 1 - u) / 0.14);
-      const rad = (isStreetSpot ? 0.9 : 2.0) + (isStreetSpot ? 4.0 : 9.0) * edgeFade;
+      const rad = (isStreetSpot ? 0.9 : 2.0) + (isStreetSpot ? 4.0 : 16.0) * edgeFade;
       const surf = cityController.getSurfaceHeightAt?.(pt.x, pt.z, rad) ?? -50;
       const minEndPad = isStreetSpot ? 1.1 : 4.0;
       const margin = minEndPad + (clearPad - minEndPad) * edgeFade;
@@ -630,15 +723,15 @@ export function createLandmarkTour({
     const widened = new Float32Array(STEPS + 1);
     for (let i = 0; i <= STEPS; i++) {
       let ml = baseLift[i];
-      for (let j = -2; j <= 2; j++) {
+      for (let j = -7; j <= 7; j++) {
         const idx = THREE.MathUtils.clamp(i + j, 0, STEPS);
-        ml = Math.max(ml, baseLift[idx] * (1.0 - Math.abs(j) * 0.14));
+        ml = Math.max(ml, baseLift[idx] * (1.0 - Math.abs(j) * 0.06));
       }
       widened[i] = ml;
     }
     const smoothed = new Float32Array(STEPS + 1);
     smoothed.set(widened);
-    for (let pass = 0; pass < 3; pass++) {
+    for (let pass = 0; pass < 8; pass++) {
       const nxt = new Float32Array(STEPS + 1);
       nxt[0] = baseLift[0];
       nxt[STEPS] = baseLift[STEPS];
@@ -659,8 +752,11 @@ export function createLandmarkTour({
       ? THREE.MathUtils.clamp(Math.max(8.5, dist / 28), 8.5, 14.5)
       : THREE.MathUtils.clamp(Math.max(8.5, dist / 95), 8.5, 19.5);
 
+    let maxLift = 0;
+    for (let i = 0; i <= STEPS; i++) maxLift = Math.max(maxLift, smoothed[i]);
     return {
       pts,
+      maxLift,
       lookAheadDist,
       dur,
       turnFromPos: p0,
@@ -731,7 +827,15 @@ export function createLandmarkTour({
       } else {
         flightData = buildForwardFlight(lm, fromPos, fromTgt, shotPlan);
         flyDur = flightData.dur;
-        spotStage = 'turn';
+        flyLift = 0;
+        if (flightData.maxLift > HOP_FADE_LIFT && !shotPlan.isStreetSpot) {
+          // 빌딩 숲을 넘느라 크게 솟구치거나 튕기느니, 화면을 잠깐 어둡게 했다가 다음 명소에서 밝힘
+          spotStage = 'fadeHop';
+          fadeEl.classList.remove('cut');
+          fadeEl.classList.add('on');
+        } else {
+          spotStage = 'turn';
+        }
       }
     }
 
@@ -911,8 +1015,17 @@ export function createLandmarkTour({
       sampleFlightPoint(flightData.pts, u, camera.position);
       const flyMargin = shotPlan?.isStreetSpot ? THREE.MathUtils.lerp(8.0, 1.1, THREE.MathUtils.smoothstep(u, 0.55, 0.98)) : 8.0;
       const dynRad = shotPlan?.isStreetSpot && u > 0.7 ? 1.5 : 6;
+      // 바로 아래와 조금 앞 길을 함께 보고, 필요한 높이로 부드럽게 오르내림 (딱 붙여 올리면 튕겨 보였음)
+      let need = 0;
+      for (const ahead of [0, 0.025, 0.05]) {
+        sampleFlightPoint(flightData.pts, Math.min(1, u + ahead), tmpC);
+        const sAh = cityController.getSurfaceHeightAt?.(tmpC.x, tmpC.z, dynRad) ?? -50;
+        if (sAh > -40) need = Math.max(need, sAh + flyMargin - tmpC.y);
+      }
+      flyLift += (need - flyLift) * Math.min(1, rawDt * (need > flyLift ? 3.0 : 0.8));
+      camera.position.y += Math.max(0, flyLift);
       const dynSurf = cityController.getSurfaceHeightAt?.(camera.position.x, camera.position.z, dynRad) ?? -50;
-      if (dynSurf > -40 && camera.position.y < dynSurf + flyMargin) camera.position.y = dynSurf + flyMargin;
+      if (dynSurf > -40 && camera.position.y < dynSurf + 1.0) camera.position.y = dynSurf + 1.0; // 뚫고 들어가는 것만 막음
 
       const fwdLook = computeForwardLookTarget(flightData.pts, u, flightData.lookAheadDist, shotPlan.tgt);
       if (u > 0.60) {
@@ -935,6 +1048,15 @@ export function createLandmarkTour({
         spotStage = 'angle1';
         stageT = 0;
         if (!cardShownForCurSpot) revealSpotCard();
+      }
+    } else if (spotStage === 'fadeHop') {
+      if (stageT >= HOP_FADE_SEC) {
+        camera.position.copy(shotPlan.a1Start);
+        controls.target.copy(shotPlan.tgt);
+        fadeEl.classList.remove('on');
+        spotStage = 'angle1';
+        stageT = 0;
+        revealSpotCard();
       }
     } else if (spotStage === 'longAscend' && flightData) {
       const k = ease(Math.min(1, stageT / LONG_ASCEND_SEC));
@@ -974,14 +1096,37 @@ export function createLandmarkTour({
       }
     } else if (spotStage === 'angle1') {
       if (!cardShownForCurSpot) revealSpotCard();
-      const k = ease(Math.min(1, stageT / ANGLE1_SEC));
+      const a1Sec = shotPlan.orbit ? ARRIVE_SEC : ANGLE1_SEC;
+      const k = ease(Math.min(1, stageT / a1Sec));
       camera.position.lerpVectors(shotPlan.a1Start, shotPlan.a1End, k);
       controls.target.copy(shotPlan.tgt);
-      if (stageT >= ANGLE1_SEC) {
+      if (stageT >= a1Sec && shotPlan.orbit) {
+        spotStage = 'orbit';
+        stageT = 0;
+      } else if (stageT >= a1Sec) {
         spotStage = 'cutOut';
         stageT = 0;
         fadeEl.classList.remove('cut'); // 두 번째 장면으로도 부드럽게 페이드
         fadeEl.classList.add('on');
+      }
+    } else if (spotStage === 'orbit') {
+      // 천천히 한 바퀴: 처음·끝은 살살, 도착 장면 높이에서 막힌 쪽 높이로 부드럽게 넘어감
+      const p = Math.min(1, stageT / ORBIT_SEC);
+      const t = p * p * (3 - 2 * p);
+      sampleOrbit(shotPlan.orbit, shotPlan.tgt, t, tmpC);
+      const blendIn = THREE.MathUtils.smoothstep(stageT, 0, 3.0);
+      camera.position.lerpVectors(shotPlan.a1End, tmpC, blendIn);
+      controls.target.copy(shotPlan.tgt);
+      if (stageT >= ORBIT_SEC) {
+        if (shotPlan.a2Eye) {
+          // 광화문 등 정밀 모델은 한 바퀴 뒤 사람 눈높이 장면도 보여 줌
+          spotStage = 'cutOut';
+          stageT = 0;
+          fadeEl.classList.remove('cut');
+          fadeEl.classList.add('on');
+        } else {
+          advanceToNextSpotOrCity();
+        }
       }
     } else if (spotStage === 'cutOut') {
       if (stageT >= CUT_HALF_SEC) {

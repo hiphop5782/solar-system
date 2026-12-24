@@ -3,26 +3,26 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { createPerfGovernor } from './perf-governor.js?v=285';
+import { createPerfGovernor } from './perf-governor.js?v=286';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=285';
-import { CONSTELLATIONS } from './data/constellations.js?v=285';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=285';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=285';
-import { createSpaceEventsController } from './events.js?v=285';
-import { createCityDioramaController } from './city.js?v=285';
-import { createOceanController } from './ocean.js?v=285';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=285';
-import { DIVE_SITES } from './data/ocean.js?v=285';
-import { getSpotCaption } from './data/tour-i18n.js?v=285';
-import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn, startOrbit, stopOrbit } from './city-spot-fade.js?v=285';
-import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=285';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=285';
-import { createSpaceTour } from './space-tour.js?v=285';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=285';
+import { CELESTIAL_BODIES } from './data/planets.js?v=286';
+import { CONSTELLATIONS } from './data/constellations.js?v=286';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=286';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=286';
+import { createSpaceEventsController } from './events.js?v=286';
+import { createCityDioramaController } from './city.js?v=286';
+import { createOceanController } from './ocean.js?v=286';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=286';
+import { DIVE_SITES } from './data/ocean.js?v=286';
+import { getSpotCaption } from './data/tour-i18n.js?v=286';
+import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn, startOrbit, stopOrbit, createDayNightCycle } from './city-spot-fade.js?v=286';
+import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=286';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=286';
+import { createSpaceTour } from './space-tour.js?v=286';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=286';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -4749,6 +4749,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 // 명소 순회 모드 (TV·전시용 세계·한국 3D 명소 자동 투어)
+const cityDayNightCycle = createDayNightCycle({ cityController, isEnabled: () => state.cityMode && !landmarkTour.isActive() });
 const landmarkTour = createLandmarkTour({
   camera,
   controls,
@@ -5702,6 +5703,7 @@ function animate() {
   } else if (state.cityMode) {
     syncPrevButtons();
     cityController.update(dt);
+    cityDayNightCycle.update(dt); // 클로드: 1분마다 낮↔밤 저절로
   } else if (state.earthGlobeMode) {
     syncPrevButtons();
     if (state.globeAutoSpin && globeSphere) {

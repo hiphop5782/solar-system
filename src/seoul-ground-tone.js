@@ -10,9 +10,10 @@ export const GROUND_TONE = {
   lot: [0.47, 0.46, 0.43], // 보도·대지
   lotWarm: [0.52, 0.49, 0.44], // 따뜻한 쪽 (흙·보도블록)
   lotCool: [0.40, 0.41, 0.42], // 차가운 쪽 (콘크리트)
-  road: '#3f4249',
+  road: '#3b3d41',
   parking: '#4d5058',
-  bridge: '#5a5d63'
+  bridge: '#5a5d63',
+  trail: '#8e897d'
 };
 
 const toLin = (v) => Math.pow(v, 2.2);
@@ -77,6 +78,8 @@ export function retoneCityGround(model) {
       if (n === 'RoadAsphalt') m.color.set(GROUND_TONE.road);
       else if (n === 'ParkingAsphalt') m.color.set(GROUND_TONE.parking);
       else if (n === 'BridgeDeck') m.color.set(GROUND_TONE.bridge);
+      // 공원 산책로: 원본은 거의 흰색이라 잔디 위에 굵은 분필 선처럼 보였음 → 차분한 보도블록 색
+      else if (n === 'TrailPath') m.color.set(GROUND_TONE.trail);
       else continue;
       done.add(m);
     }

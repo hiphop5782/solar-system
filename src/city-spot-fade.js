@@ -185,3 +185,43 @@ export function startOrbit(camera, controls, { seconds = ORBIT_SEC, delayMs = 90
   for (const ev of stopEvents) window.addEventListener(ev, onUser, true);
   raf = requestAnimationFrame(step);
 }
+
+// ── 낮·밤 저절로 바뀌기 (클로드) ──
+// 도시를 보고 있으면 1분마다 낮↔밤이 천천히(8초) 바뀜. 직접 낮/밤을 누르면 그때부터 다시 1분을 셈.
+// 도시 여행(순회) 중에는 여행이 시간대를 따로 맡으므로 쉼.
+const DAYNIGHT_PERIOD_SEC = 60;
+const DAYNIGHT_FADE_SEC = 8;
+export function createDayNightCycle({ cityController, isEnabled }) {
+  let t = 0;
+  let expected = null;
+  function syncButtons(mode) {
+    document.querySelectorAll('.city-bar-row .globe-city-btn').forEach((b) => {
+      const txt = b.textContent || '';
+      if (txt.includes('낮') && !txt.includes('밤')) b.classList.toggle('active', mode === 'day');
+      else if (txt.includes('밤')) b.classList.toggle('active', mode === 'night');
+    });
+  }
+  return {
+    update(dt) {
+      if (!isEnabled() || !cityController.isActive?.()) {
+        t = 0;
+        expected = null;
+        return;
+      }
+      const cur = cityController.getTimeOfDay();
+      if (cur !== expected) {
+        // 처음이거나 누군가(사용자) 바꿨음 → 그때부터 다시 셈
+        expected = cur;
+        t = 0;
+      }
+      t += Math.min(dt, 0.25);
+      if (t >= DAYNIGHT_PERIOD_SEC) {
+        const next = cur === 'night' ? 'day' : 'night';
+        cityController.setTimeOfDay(next, DAYNIGHT_FADE_SEC);
+        expected = next;
+        t = 0;
+        syncButtons(next);
+      }
+    }
+  };
+}
