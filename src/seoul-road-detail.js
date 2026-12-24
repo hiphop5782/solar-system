@@ -161,7 +161,8 @@ function detailForMesh(o) {
     }
     // 흰 실선: 안쪽 0.45~0.61m (길이 좁은 곳에서는 생략)
     const cxIn = (P[c * 3] - ax) * nx + (P[c * 3 + 2] - az) * nz;
-    if (cxIn > 2.2 * unit) {
+    const noLane = o.userData.noLaneZone && o.userData.noLaneZone(mx, mz);
+    if (cxIn > 2.2 * unit && !noLane) {
       const i0 = LINE_IN * unit, i1 = (LINE_IN + LINE_W) * unit, y = 0.02 * unit;
       quad(line, ax + nx * i0, ay + y, az + nz * i0, bx + nx * i0, by + y, bz + nz * i0, bx + nx * i1, by + y, bz + nz * i1, ax + nx * i1, ay + y, az + nz * i1);
     }
@@ -171,6 +172,8 @@ function detailForMesh(o) {
     while (w < 60 * unit && onRoad(mx + nx * (w + stepW), mz + nz * (w + stepW))) w += stepW;
     w += stepW * 0.5;
     if (w < 7.5 * unit || w > 55 * unit || len < 1.2 * unit) continue;
+    // 다른 모듈이 차선을 직접 긋는 구역(남대문 둘레 등)은 중앙선·점선 생략
+    if (noLane) continue;
     // 길 끝을 가로막는 테두리면(안쪽으로 재면 길 '길이'가 나옴) 차선을 긋지 않음:
     // 길 한가운데서 테두리 방향으로 재 보면, 옆 테두리는 길 따라 길게, 끝 테두리는 길 폭만큼만 나옴
     {
