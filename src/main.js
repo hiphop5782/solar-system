@@ -3,25 +3,25 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { createPerfGovernor } from './perf-governor.js?v=282';
+import { createPerfGovernor } from './perf-governor.js?v=283';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=282';
-import { CONSTELLATIONS } from './data/constellations.js?v=282';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=282';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=282';
-import { createSpaceEventsController } from './events.js?v=282';
-import { createCityDioramaController } from './city.js?v=282';
-import { createOceanController } from './ocean.js?v=282';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=282';
-import { DIVE_SITES } from './data/ocean.js?v=282';
-import { getSpotCaption } from './data/tour-i18n.js?v=282';
-import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=282';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=282';
-import { createSpaceTour } from './space-tour.js?v=282';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=282';
+import { CELESTIAL_BODIES } from './data/planets.js?v=283';
+import { CONSTELLATIONS } from './data/constellations.js?v=283';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=283';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=283';
+import { createSpaceEventsController } from './events.js?v=283';
+import { createCityDioramaController } from './city.js?v=283';
+import { createOceanController } from './ocean.js?v=283';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=283';
+import { DIVE_SITES } from './data/ocean.js?v=283';
+import { getSpotCaption } from './data/tour-i18n.js?v=283';
+import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=283';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=283';
+import { createSpaceTour } from './space-tour.js?v=283';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=283';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -3613,6 +3613,14 @@ function renderCityTimeButtons(landmark) {
     globeDescEl.textContent = cap?.desc ? `${(curSpot.label.match(/^\S+/) || [''])[0]} ${cap.name} — ${cap.desc}` : landmark.desc;
   }
 
+  // 도시 화면: 아래 막대는 낮/밤·속도·도시여행만. 지역 탭·명소·전국 도시는 왼쪽 사이드바로 (클로드)
+  const side = ensureCitySidebar();
+  const sideBody = side.querySelector('.city-sidebar-body');
+  sideBody.innerHTML = '';
+  side.querySelector('.city-sidebar-title').textContent = `📍 ${landmarkCityName(landmark)} 둘러보기`;
+  const tabsRow = document.createElement('div');
+  tabsRow.className = 'city-side-tabs';
+
   if (landmark.id === 'seoul-tower' && fastSpots.length > 0) {
     if (curSpotId && curSpotId !== seoulTabSyncedSpotId) {
       seoulSpotTab = resolveSeoulSpotTab(curSpotId);
@@ -3630,11 +3638,13 @@ function renderCityTimeButtons(landmark) {
         seoulTabSyncedSpotId = curSpotId || null;
         renderCityTimeButtons(landmark);
       });
-      controlsRow.appendChild(tBtn);
+      tabsRow.appendChild(tBtn);
     }
   }
+  if (tabsRow.children.length) sideBody.appendChild(tabsRow);
 
   let regionalCities = [];
+  let krToggleBtn = null;
   const isRegionalMultiCity = landmark.countryId === 'kr' || landmark.countryId === 'jp';
   if (isRegionalMultiCity) {
     regionalCities = TOURIST_LANDMARKS.filter((item) => item.countryId === landmark.countryId);
@@ -3650,7 +3660,7 @@ function renderCityTimeButtons(landmark) {
       krCitiesExpanded = !krCitiesExpanded;
       renderCityTimeButtons(landmark);
     });
-    controlsRow.appendChild(toggleBtn);
+    krToggleBtn = toggleBtn;
   }
   globeLandmarksBarEl.appendChild(controlsRow);
 
@@ -3666,7 +3676,7 @@ function renderCityTimeButtons(landmark) {
 
   if (visibleSpots.length > 0) {
     const spotsRow = document.createElement('div');
-    spotsRow.className = 'city-bar-row spots';
+    spotsRow.className = 'city-side-list';
     // 맨 앞은 도시 전체, 그 뒤는 랜드마크 하나씩
     const allBtn = document.createElement('button');
     allBtn.type = 'button';
@@ -3675,6 +3685,7 @@ function renderCityTimeButtons(landmark) {
     allBtn.title = '도시 전체 모습으로 돌아가기';
     allBtn.addEventListener('click', () => {
       allBtn.blur();
+      if (window.innerWidth <= 900) citySidebarOpen = false;
       cityController.glideToOverview?.();
       renderCityTimeButtons(landmark);
       syncShareUrlNow();
@@ -3687,18 +3698,20 @@ function renderCityTimeButtons(landmark) {
       sBtn.textContent = spot.label;
       sBtn.addEventListener('click', () => {
         sBtn.blur();
+        if (window.innerWidth <= 900) citySidebarOpen = false; // 좁은 화면은 고르면 접어서 풍경이 보이게
         (cityController.glideToSpot || cityController.teleportToSpot)(spot);
         renderCityTimeButtons(landmark);
         syncShareUrlNow();
       });
       spotsRow.appendChild(sBtn);
     }
-    globeLandmarksBarEl.appendChild(spotsRow);
+    sideBody.appendChild(spotsRow);
   }
+  if (krToggleBtn) sideBody.appendChild(krToggleBtn);
 
   if (isRegionalMultiCity && krCitiesExpanded && regionalCities.length > 0) {
     const krRow = document.createElement('div');
-    krRow.className = 'city-bar-row kr-shelf';
+    krRow.className = 'city-side-list kr-shelf';
     for (const regLm of regionalCities) {
       const kBtn = document.createElement('button');
       kBtn.type = 'button';
@@ -3716,11 +3729,60 @@ function renderCityTimeButtons(landmark) {
       });
       krRow.appendChild(kBtn);
     }
-    globeLandmarksBarEl.appendChild(krRow);
+    sideBody.appendChild(krRow);
   }
+  const earthBtn = document.createElement('button');
+  earthBtn.type = 'button';
+  earthBtn.className = 'globe-city-btn city-side-earth';
+  earthBtn.textContent = '🌍 지구로 돌아가기';
+  earthBtn.addEventListener('click', () => btnCityBackGlobe?.click());
+  sideBody.appendChild(earthBtn);
+  side.classList.remove('hidden');
+  syncCitySidebarOpen();
 
   globeLandmarksBarEl.classList.remove('hidden');
 }
+
+// 도시 사이드바: 넓은 화면(900px 초과)은 처음부터 펼침, 좁은 화면은 '📍 지역' 버튼만 두고 누르면 펼침 (클로드)
+let citySidebarEl = null;
+let citySidebarOpen = null; // null = 화면 폭으로 정함
+function ensureCitySidebar() {
+  if (citySidebarEl) return citySidebarEl;
+  const el = document.createElement('nav');
+  el.id = 'city-sidebar';
+  el.className = 'city-sidebar hidden';
+  el.setAttribute('aria-label', '도시 지역·명소');
+  el.innerHTML = '<div class="city-sidebar-head"><span class="city-sidebar-title"></span><button type="button" class="globe-city-btn city-sidebar-close" aria-label="사이드바 접기">◀</button></div><div class="city-sidebar-body"></div>';
+  const openBtn = document.createElement('button');
+  openBtn.type = 'button';
+  openBtn.id = 'city-sidebar-open';
+  openBtn.className = 'globe-city-btn city-sidebar-open hidden';
+  openBtn.textContent = '📍 지역';
+  openBtn.setAttribute('aria-label', '지역·명소 목록 열기');
+  el.querySelector('.city-sidebar-close').addEventListener('click', (e) => {
+    e.currentTarget.blur();
+    citySidebarOpen = false;
+    syncCitySidebarOpen();
+  });
+  openBtn.addEventListener('click', () => {
+    openBtn.blur();
+    citySidebarOpen = true;
+    syncCitySidebarOpen();
+  });
+  document.body.append(el, openBtn);
+  citySidebarEl = el;
+  return el;
+}
+function syncCitySidebarOpen() {
+  if (!citySidebarEl) return;
+  const inCity = !!state.cityMode;
+  const open = inCity && (citySidebarOpen ?? window.innerWidth > 900);
+  citySidebarEl.classList.toggle('hidden', !open);
+  document.getElementById('city-sidebar-open')?.classList.toggle('hidden', !inCity || open);
+}
+window.addEventListener('resize', () => {
+  if (citySidebarOpen === null) syncCitySidebarOpen();
+});
 
 // --- 바닷속 탐험 (ocean.js) ---
 // 바닷속 탐험 메뉴: 다른 지구본 도구는 숨기고 바다 고르기와 "지구로 돌아가기"만 남김
@@ -3907,6 +3969,8 @@ function exitOceanDive(restoreGlobe = true) {
 document.getElementById('btn-ocean-exit')?.addEventListener('click', goBackOneStep);
 
 function syncCityModeMenuUI(inCity) {
+  document.body.classList.toggle('city-mode', inCity);
+  if (!inCity) syncCitySidebarOpen();
   globeFeatureButtonsEl?.classList.toggle('hidden', inCity);
   btnCityBackGlobe?.classList.toggle('hidden', !inCity);
   btnExitGlobe?.classList.toggle('active', !inCity);
