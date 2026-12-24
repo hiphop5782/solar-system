@@ -7,7 +7,7 @@
 // 청크가 올라온 자리의 건물은 CPU에서 한 번 빼고 다시 채움 (꼭짓점 셰이더 반복 없음).
 // 창문·층 띠·밤 불빛은 조각 셰이더에서 건물 크기(m)에 맞춰 그림.
 import * as THREE from 'three';
-import { getPerfLevel } from './perf-governor.js?v=286';
+import { getPerfLevel } from './perf-governor.js?v=287';
 
 const NEAR_BY_LEVEL = [3200, 3200, 2600, 1900, 1400];
 
