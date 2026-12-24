@@ -1,12 +1,13 @@
 import * as THREE from 'three';
+import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=277';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=276';
-import { createSeoulBackdrop } from './seoul-terrain.js?v=276';
-import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=276';
-import { createLandmarkHighlight } from './landmark-highlight.js?v=276';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=276';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=277';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=277';
+import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=277';
+import { createLandmarkHighlight } from './landmark-highlight.js?v=277';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=277';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -4264,7 +4265,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=276`,
+      `./src/assets/models/${id}.glb?v=277`,
       (gltf) => {
         if (!active || seq !== loadSeq) {
           disposeObjTree(gltf.scene);
@@ -4319,10 +4320,11 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           seoulTraffic = buildSeoulStreetlightsAndTraffic(model);
           setTimeout(() => {
             if (!active || seq !== loadSeq) return;
+            batchStaticMeshes(model); // 건물 조각 합치기 (케이블카 연결이 끝난 뒤, perf-governor.js)
             updateSeoulChunkStreaming(true);
             populateMountainForest(model, 2800);
           }, 120);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=276', (bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=277', (bGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(bGltf.scene);
               return;
@@ -4342,7 +4344,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           });
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=276', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=277', (wGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(wGltf.scene);
               return;
@@ -4385,7 +4387,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=276`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=277`, (cGltf) => {
               if (!active || seq !== loadSeq) {
                 disposeObjTree(cGltf.scene);
                 return;
@@ -4428,6 +4430,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         }
         if (cars.length > 0 && wps.length >= 2) {
           cableCars = cars;
+          cars.forEach((car) => mergeRigidGroup(car)); // 케이블카 한 대 = 재질별 한 덩어리 (그리기 횟수 줄임, perf-governor.js)
           cableWaypoints = wps;
           const dir = new THREE.Vector3().subVectors(wps[wps.length - 1].pos, wps[0].pos);
           dir.y = 0;
@@ -4542,7 +4545,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=276`,
+        `./src/assets/models/${chunk.id}.glb?v=277`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) {
@@ -4584,6 +4587,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           landmarkGroup.add(cModel);
           invalidateObstacleCache();
           seoulBackdrop.addChunk(chunk.id, cModel);
+          batchStaticMeshes(cModel); // 건물 조각 합치기 (그리기 횟수 줄임, perf-governor.js)
           setTimeout(() => {
             if (!active || seq !== loadSeq) return;
             populateMountainForest(cModel, 1200);
