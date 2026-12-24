@@ -2392,7 +2392,7 @@ body.space-show .space-tour {
 .landmark-tour {
   display: none;
 }
-body.landmark-show > :not(#canvas-container):not(#landmark-tour):not(.tv-menu) {
+body.landmark-show > :not(#canvas-container):not(#landmark-tour):not(.tv-menu):not(#city-minimap) {
   display: none !important;
 }
 body.landmark-show #canvas-container > div {
@@ -2819,4 +2819,131 @@ body.city-mode .hud-top {
     top: 58px;
     left: 10px;
   }
+}
+
+/* ── 명소 바로가기 페이드 전환·서울 위치 안내 (클로드) ── */
+.city-fade-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: #05080f;
+  opacity: 0;
+  pointer-events: none;
+  transition-property: opacity;
+  transition-timing-function: ease;
+}
+.city-fade-veil.on {
+  opacity: 1;
+}
+
+/* 서울 미니맵: 넓은 화면은 오른쪽 위에 늘, 폰은 도착할 때만 잠깐 (클로드) */
+.city-minimap {
+  position: fixed;
+  top: 66px;
+  right: 16px;
+  z-index: 29;
+  width: 252px;
+  padding: 7px;
+  border-radius: 16px;
+  background: rgba(10, 17, 38, 0.32);
+  border: 1px solid rgba(147, 197, 253, 0.3);
+  display: none;
+  opacity: 0;
+  transform: translateY(-8px);
+  transition: opacity 0.4s ease, transform 0.4s ease;
+  pointer-events: none;
+}
+.city-minimap.live {
+  display: block;
+}
+.city-minimap.show {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+/* 순회 모드: 오른쪽 위엔 순회 버튼이 있어서 오른쪽 아래로 */
+body.landmark-show .city-minimap.live {
+  display: block !important;
+  z-index: 61;
+  top: auto;
+  bottom: 3vh;
+  right: 2.2vw;
+  width: min(300px, 22vw);
+}
+.city-minimap-map {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  line-height: 0;
+}
+.city-minimap-map img {
+  width: 100%;
+  height: auto;
+  display: block;
+  opacity: 0.6; /* 반투명: 뒤 풍경이 어느 정도 비침 */
+}
+.city-minimap-dot {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: #fbbf24;
+  border: 2px solid #fff;
+  animation: city-locator-pulse 1.4s ease-out infinite;
+  transition: left 0.25s linear, top 0.25s linear;
+}
+.city-minimap-view {
+  position: absolute;
+  width: 34px;
+  height: 30px;
+  transform-origin: 50% 100%;
+  background: radial-gradient(ellipse at 50% 100%, rgba(254, 243, 199, 0.55), rgba(254, 243, 199, 0) 70%);
+  clip-path: polygon(50% 100%, 0 0, 100% 0);
+  transition: left 0.25s linear, top 0.25s linear;
+  pointer-events: none;
+}
+.city-minimap-name {
+  margin-top: 5px;
+  padding-right: 22px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fef3c7;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.city-minimap-close {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.8);
+  color: #cbd5e1;
+  font-size: 11px;
+  cursor: pointer;
+}
+.globe-city-btn.city-side-map.active {
+  border-color: rgba(56, 189, 248, 0.7);
+}
+@media (max-width: 900px) {
+  .city-minimap {
+    top: 58px;
+    right: 10px;
+    width: 172px;
+    padding: 6px;
+  }
+  .city-minimap-name {
+    font-size: 12px;
+  }
+}
+@keyframes city-locator-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.75); }
+  100% { box-shadow: 0 0 0 14px rgba(251, 191, 36, 0); }
 }
