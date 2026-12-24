@@ -3,24 +3,24 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { createPerfGovernor } from './perf-governor.js?v=277';
+import { createPerfGovernor } from './perf-governor.js?v=278';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=277';
-import { CONSTELLATIONS } from './data/constellations.js?v=277';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=277';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=277';
-import { createSpaceEventsController } from './events.js?v=277';
-import { createCityDioramaController } from './city.js?v=277';
-import { createOceanController } from './ocean.js?v=277';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=277';
-import { DIVE_SITES } from './data/ocean.js?v=277';
-import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=277';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=277';
-import { createSpaceTour } from './space-tour.js?v=277';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=277';
+import { CELESTIAL_BODIES } from './data/planets.js?v=278';
+import { CONSTELLATIONS } from './data/constellations.js?v=278';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=278';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=278';
+import { createSpaceEventsController } from './events.js?v=278';
+import { createCityDioramaController } from './city.js?v=278';
+import { createOceanController } from './ocean.js?v=278';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=278';
+import { DIVE_SITES } from './data/ocean.js?v=278';
+import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=278';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=278';
+import { createSpaceTour } from './space-tour.js?v=278';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=278';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -3475,7 +3475,7 @@ function applyGlobeLandmarksState(focusCamera = true) {
     if (globeTitleEl) globeTitleEl.textContent = '🏙️ 지구본 위 3D 도시';
     if (globeDescEl) {
       globeDescEl.textContent =
-        '✨ 지구본 위 랜드마크 모형이나 아래 도시 버튼을 눌러보세요! 도시 전체를 3D로 둘러보다가 랜드마크 하나만 골라 가까이 볼 수도 있어요.';
+        '✨ 지구본 위 건물 모형이나 아래 도시 버튼을 눌러보세요! 들어간 도시에서는 아래 바로가기 버튼으로 원하는 곳까지 바로 날아갈 수 있어요.';
     }
     setGlobePanelCollapsed(false);
     if (focusCamera) focusGlobeLatLon(37.55, 126.98);
@@ -3596,7 +3596,7 @@ function renderCityTimeButtons(landmark) {
   lTourBtn.type = 'button';
   lTourBtn.className = `globe-city-btn${landmarkTour?.isActive() ? ' active' : ''}`;
   lTourBtn.textContent = '📺 도시 여행';
-  lTourBtn.title = '한국·세계 3D 도시와 랜드마크를 저절로 둘러보는 여행 모드 (TV용)';
+  lTourBtn.title = '한국·세계 3D 도시를 저절로 둘러보는 여행 모드 (TV용)';
   lTourBtn.addEventListener('click', () => {
     lTourBtn.blur();
     landmarkTour.start('all', landmark.id);
@@ -4730,7 +4730,7 @@ function tvMainMenu() {
     } else {
       items.push({
         label: '📺 도시 여행 모드',
-        sub: '한국·세계 3D 도시와 랜드마크를 자동으로 돌아봐요',
+        sub: '한국·세계 3D 도시를 자동으로 돌아봐요',
         run: () => ({
           title: '📺 도시 여행 테마 고르기',
           items: LANDMARK_TOUR_COLLECTIONS.map((col) => ({
@@ -4765,9 +4765,9 @@ function tvMainMenu() {
     const spots = cityController.getFastSpots();
     if (spots.length > 0) {
       items.push({
-        label: `📍 ${activeLm.city} 랜드마크 하나씩 보기 (${spots.length})`,
+        label: `📍 ${activeLm.city} 바로가기 (${spots.length})`,
         run: () => ({
-          title: `📍 ${activeLm.city} 랜드마크 바로가기`,
+          title: `📍 ${activeLm.city} 바로가기`,
           items: [{
             label: `🏙️ ${landmarkCityName(activeLm)} 전체 보기`,
             run: () => {
