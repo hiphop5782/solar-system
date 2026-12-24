@@ -7,7 +7,7 @@
 // 청크가 올라온 자리의 건물은 CPU에서 한 번 빼고 다시 채움 (꼭짓점 셰이더 반복 없음).
 // 창문·층 띠·밤 불빛은 조각 셰이더에서 건물 크기(m)에 맞춰 그림.
 import * as THREE from 'three';
-import { getPerfLevel } from './perf-governor.js?v=279';
+import { getPerfLevel } from './perf-governor.js?v=280';
 
 const NEAR_BY_LEVEL = [3200, 3200, 2600, 1900, 1400];
 
@@ -82,7 +82,7 @@ const FRAG_COLOR = /* glsl */ `
       vec3 roof = wall * 0.62;
       if (type < 0.5 && seed > 0.45) roof = mix(vec3(0.10, 0.26, 0.16), vec3(0.16, 0.33, 0.24), fract(seed * 7.3));
       if (type > 0.5) roof = vec3(0.30, 0.30, 0.31);
-      diffuseColor.rgb = roof;
+      diffuseColor.rgb = roof * mix(1.0, 0.32, smoothstep(0.30, 0.88, uNight));
     } else {
       float u = vFac.x;
       float v = vFac.y;
@@ -115,11 +115,13 @@ const FRAG_COLOR = /* glsl */ `
       col *= 0.78 + 0.22 * smoothstep(0.0, 6.0, v);
       // 꼭대기 테두리(파라펫)
       col = mix(col, wall * 1.1, step(vH - 0.9, v));
-      diffuseColor.rgb = col;
+      // 밤: 청크 건물(city.js 밤 셰이더)처럼 벽면을 어둡게 — 멀리 시가지가 베이지 덩어리로 뜨지 않게
+      diffuseColor.rgb = col * mix(1.0, 0.32, smoothstep(0.30, 0.88, uNight));
       // 밤: 창마다 따로 켜짐 (층·칸·건물 씨앗 해시)
       float cell = bHash(vec3(floor(u / colW + seed * 3.0), floor(v / floorH), seed * 91.0));
       float lit = step(type > 0.5 && type < 1.5 ? 0.42 : 0.55, cell);
-      bLit = mix(0.45, lit * win, aa) * (0.6 + 0.4 * fract(cell * 13.1));
+      // 멀리서(창 격자가 뭉개질 때)는 가까이서 본 평균 밝기와 같게: 창 비율 × 켜진 비율
+      bLit = mix(avgWin * 0.12 * (0.3 + 1.4 * fract(seed * 7.31)), lit * win * (0.6 + 0.4 * fract(cell * 13.1)), aa);
       if (type > 1.5 && type < 2.5 && v < 4.2) bLit = win;
     }
   }
@@ -299,7 +301,7 @@ export function createBackdropCity({ meta, cPx, cw, ch, demAt, parent, nightUnif
       .replace('#include <roughnessmap_fragment>', FRAG_ROUGH)
       .replace('#include <emissivemap_fragment>', FRAG_EMIT);
   };
-  material.customProgramCacheKey = () => 'seoul-backdrop-city-v1';
+  material.customProgramCacheKey = () => 'seoul-backdrop-city-v3';
 
   const cells = [];
   const dummy = new THREE.Object3D();

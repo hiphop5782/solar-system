@@ -4,9 +4,10 @@
 // 조명·안개·톤매핑은 청크와 같은 MeshStandardMaterial 을 그대로 써서 경계에서 밝기가 튀지 않게 함.
 // 청크 가장자리 450m 안쪽은 높이와 땅색을 청크 땅에 맞춰 서서히 이어 붙임(이음새 다듬기).
 import * as THREE from 'three';
-import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=279';
-import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=279';
-import { createBackdropCity } from './seoul-backdrop-city.js?v=279';
+import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=280';
+import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=280';
+import { retoneCityGround, greenFromCover } from './seoul-ground-tone.js?v=280';
+import { createBackdropCity } from './seoul-backdrop-city.js?v=280';
 
 const BASE = './src/assets/terrain/';
 const VERTEX_STEP = 3; // 높이 격자 3칸(90m)마다 꼭짓점
@@ -132,10 +133,11 @@ const FRAG_SURFACE = /* glsl */ `
     float u1 = noise(wpA / 115.0 + 11.4);
     float u2 = noise(wpB / 48.0 + 37.9);
     float u3 = noise(wp / 19.0 + 5.2);
-    vec3 urban = mix(vec3(0.18, 0.19, 0.21), vec3(0.32, 0.32, 0.33), smoothstep(0.32, 0.74, u2 * 0.62 + u3 * 0.38));
-    urban = mix(urban, vec3(0.41, 0.40, 0.38), smoothstep(0.76, 0.94, u1 * 0.5 + u3 * 0.5) * 0.45);
-    urban = mix(urban, vec3(0.15, 0.16, 0.18), smoothstep(0.80, 0.96, u2) * 0.30);
-    urban = mix(vec3(0.25, 0.25, 0.27), urban, detail);
+    // 청크 바닥(seoul-ground-tone)과 같은 밝은 보도·대지 톤
+    vec3 urban = mix(vec3(0.39, 0.40, 0.41), vec3(0.47, 0.46, 0.43), smoothstep(0.32, 0.74, u2 * 0.62 + u3 * 0.38));
+    urban = mix(urban, vec3(0.52, 0.49, 0.44), smoothstep(0.76, 0.94, u1 * 0.5 + u3 * 0.5) * 0.45);
+    urban = mix(urban, vec3(0.33, 0.34, 0.36), smoothstep(0.80, 0.96, u2) * 0.30);
+    urban = mix(vec3(0.44, 0.43, 0.41), urban, detail);
 
     // 산림: 다층 수관(소나무·활엽수 혼합) 범프 + 햇빛 방향 은은한 수관 음영
     float fc1 = noise(vec2(bx, by) / 13.0);
@@ -168,7 +170,7 @@ const FRAG_SURFACE = /* glsl */ `
     rockCol = mix(rockCol, vec3(0.76, 0.74, 0.70), ridgeAmt * 0.42);
     float cliffShade = smoothstep(0.38, 0.60, slope) * smoothstep(170.0, 310.0, asl);
     rockCol *= (1.0 - cliffShade * 0.36);
-    vec3 roadCol = vec3(0.16, 0.17, 0.19);
+    vec3 roadCol = vec3(0.25, 0.26, 0.29);
 
     vec3 col = urban;
     col = mix(col, parkCol, park);
@@ -275,6 +277,7 @@ export function createSeoulBackdrop() {
   let loading = null;
   let loadGen = 0;
   let dem = null; // Float32Array 해발(m), nx*ny
+  let coverPx = null; // 땅덮개 RGBA (청크 땅을 숲·공원 초록으로 맞출 때)
   let grid = null; // { gx, gy, step, baseY, seamData, seamTex }
   let seamTimer = 0;
 
@@ -304,6 +307,7 @@ export function createSeoulBackdrop() {
     const px = bitmapPixels(hBmp);
     const [cw, ch] = meta.coverSize;
     const cPx = bitmapPixels(cBmp);
+    coverPx = cPx;
     hBmp.close?.();
 
     // 높이 텍스처(반정밀 부동소수, 선형 보간) — 해발 그대로
@@ -407,9 +411,33 @@ export function createSeoulBackdrop() {
   // 이음새 위치·높이는 backdrop 그룹 로컬(=Seoul 좌표계)로 변환해
   // demAt 조회와 버킷 공간 인덱스를 backdrop 꼭짓점과 같은 좌표계에서 맞춤.
   // (이전 버전: model-local 좌표를 그대로 써서 cx≠0 청크에서 이음새 미스매치 발생)
+  // 땅덮개 숲·공원 정도 + 높고 가파른 산 (바탕 지형 셰이더와 같은 규칙)
+  function coverSample(x, zS) {
+    const yn = -zS;
+    const [cw, ch] = meta.coverSize;
+    const ci = Math.min(cw - 1, Math.max(0, Math.round((x - meta.xMin) / meta.coverCell)));
+    const cj = Math.min(ch - 1, Math.max(0, Math.round((meta.yMax - yn) / meta.coverCell)));
+    const k = (cj * cw + ci) * 4;
+    const R = coverPx[k] / 255, G = coverPx[k + 1] / 255;
+    if (G > 0.35) return { forest: 0, park: 0 };
+    const forestMap = smooth(0.75, 0.95, R);
+    const park = smooth(0.35, 0.6, R) * (1 - forestMap);
+    const asl = demAt(x, yn);
+    const d = 30;
+    const sx = (demAt(x + d, yn) - demAt(x - d, yn)) / (2 * d);
+    const sy = (demAt(x, yn + d) - demAt(x, yn - d)) / (2 * d);
+    const slope = 1 - 1 / Math.sqrt(1 + sx * sx + sy * sy);
+    const autoForest = smooth(70, 130, asl) * smooth(0.03, 0.12, slope);
+    return { forest: Math.max(forestMap, autoForest), park };
+  }
+
   function collectSeam(id, model) {
     const r = rects.get(id);
     if (!r) return;
+    if (coverPx) {
+      group.updateMatrixWorld(true);
+      greenFromCover(model, group.matrixWorld.clone().invert(), coverSample);
+    }
     const out = [];
     model.updateMatrixWorld(true);
     group.updateMatrixWorld(true);
@@ -604,6 +632,8 @@ export function createSeoulBackdrop() {
     },
     // 청크의 지형(이름에 Terrain) 직사각형을 받아 그 자리는 숨기고, 가장자리는 이어 붙임
     addChunk(id, model) {
+      // 시가지 바닥은 밝은 보도·대지 톤, 차도는 진한 아스팔트로 (덧씌우기·이음새 색 뽑기보다 먼저)
+      retoneCityGround(model);
       // N서울타워(본 모델)·광화문 동상 덧씌우기
       applyLandmarkOverlay(id, model);
       // 잠실 청크: 옛 롯데타워만 감추고 실제 모습의 새 탑을 덧씌움 (GLB 파일은 그대로)
