@@ -2720,3 +2720,103 @@ p, dd, li,
   color: #fff;
   text-shadow: 0 2px 12px rgba(0, 20, 40, 0.8);
 }
+
+/* ── 도시 화면: 로고·중복 버튼 숨김, 지역·명소는 왼쪽 사이드바 (클로드) ── */
+body.city-mode .hud-top .brand,
+body.city-mode #btn-globe-prev,
+body.city-mode #btn-exit-globe,
+body.city-mode #btn-city-back-globe {
+  display: none !important;
+}
+body.city-mode .hud-top {
+  justify-content: flex-end;
+}
+.city-sidebar {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  z-index: 30;
+  width: 232px;
+  max-height: calc(100vh - 230px);
+  display: flex;
+  flex-direction: column;
+  background: rgba(10, 17, 38, 0.86);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(147, 197, 253, 0.35);
+  border-radius: 18px;
+  box-shadow: var(--shadow-glow);
+  padding: 10px 10px 8px;
+}
+.city-sidebar.hidden,
+.city-sidebar-open.hidden {
+  display: none;
+}
+.city-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.city-sidebar-title {
+  font-weight: 700;
+  font-size: 14px;
+  color: #e0f2fe;
+}
+.globe-city-btn.city-sidebar-close {
+  padding: 3px 9px;
+  font-size: 12px;
+}
+.city-sidebar-body {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 3px;
+}
+.city-side-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.city-side-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.city-side-list .globe-city-btn,
+.city-sidebar-body > .globe-city-btn {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+}
+.city-side-list.kr-shelf {
+  padding-top: 6px;
+  border-top: 1px solid rgba(56, 189, 248, 0.22);
+}
+.globe-city-btn.city-side-earth {
+  margin-top: 4px;
+  border-color: rgba(255, 209, 102, 0.55);
+}
+.city-sidebar-open {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  z-index: 30;
+  box-shadow: var(--shadow-glow);
+  background: rgba(10, 17, 38, 0.9);
+}
+@media (max-width: 900px) {
+  /* 좁은 화면: 위쪽 버튼 줄 아래에 둠, 아래 설명 상자와 겹치지 않게 */
+  .city-sidebar {
+    top: 58px;
+    left: 10px;
+    width: min(250px, calc(100vw - 20px));
+    max-height: calc(100vh - 280px);
+  }
+  .city-sidebar-open {
+    top: 58px;
+    left: 10px;
+  }
+}

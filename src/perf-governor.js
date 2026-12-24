@@ -47,12 +47,13 @@ export function createPerfGovernor({ renderer, onResolutionChange, lite = false 
     const c = cfg();
     return c.pr < 1 ? c.pr : Math.min(dpr, c.pr);
   }
-  function apply() {
+  // initial: 만드는 중엔 알림을 안 보냄 (부르는 쪽 변수가 아직 준비 전일 수 있음 — 고배율 폰에서 시작이 멈추던 문제)
+  function apply(initial = false) {
     const want = pixelRatio();
     if (Math.abs(renderer.getPixelRatio() - want) > 0.01) {
       renderer.setPixelRatio(want);
       renderer.setSize(window.innerWidth, window.innerHeight);
-      onResolutionChange?.(want);
+      if (!initial) onResolutionChange?.(want);
     }
     renderer.shadowMap.needsUpdate = true;
   }
@@ -110,7 +111,7 @@ export function createPerfGovernor({ renderer, onResolutionChange, lite = false 
     return true;
   }
 
-  apply();
+  apply(true);
   return {
     beginFrame,
     get level() {
