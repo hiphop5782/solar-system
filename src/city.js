@@ -1,16 +1,16 @@
 import * as THREE from 'three';
-import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=292';
+import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=293';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 // 서울 가로등·차량 경로(3.5MB)는 도시에 들어갈 때만 받음 (첫 화면 로딩 단축, 클로드)
 let seoulTrafficDataP = null;
-const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=292'));
-import { createSeoulBackdrop } from './seoul-terrain.js?v=292';
-import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=292';
-import { createLandmarkHighlight } from './landmark-highlight.js?v=292';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=292';
-import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=292';
+const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=293'));
+import { createSeoulBackdrop } from './seoul-terrain.js?v=293';
+import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=293';
+import { createLandmarkHighlight } from './landmark-highlight.js?v=293';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=293';
+import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=293';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -289,7 +289,7 @@ const CITY_FAST_SPOTS = {
     { id: 'busan-tower', label: '🗼 용두산 부산타워', ox: -1390, oy: 230, oz: 780, tx: -1116, ty: 115, tz: 525 },
     { id: 'busan-ktx', label: '🚄 부산역(KTX)·북항', ox: -110, oy: 135, oz: -790, tx: -400, ty: 24, tz: -1101 },
     { id: 'busan-opera', label: '🎭 북항 오페라하우스·워터프론트', ox: 360, oy: 135, oz: -110, tx: 83, ty: 23, tz: -428 },
-    { id: 'bukhang-bridge', label: '🌉 북항대교·북항 주탑', ox: 780, oy: 215, oz: 960, tx: 1378, ty: 65, tz: 523 }
+    { id: 'bukhang-bridge', label: '🌉 부산항대교·다이아몬드 주탑', ox: 900, oy: 150, oz: -30, tx: 1857, ty: 70, tz: 35 }
   ],
   'kr-yeosu-expo': [
     { id: 'yeosu-dolsan', label: '🐢 이순신광장·돌산대교', ox: -1520, oy: 155, oz: 140, tx: -1220, ty: 22, tz: 540 },
@@ -327,9 +327,14 @@ const CITY_FAST_SPOTS = {
   ],
   'jp-tokyo-asakusa': [
     { id: 'asakusa-skytree', label: '🗼 도쿄 스카이트리(634m)', ox: 140, oy: 310, oz: 520, tx: 651, ty: 240, tz: 216 },
-    { id: 'asakusa-kaminarimon', label: '🏮 센소지 가미나리몬·나카미세도리', ox: -685, oy: 48, oz: 205, tx: -632, ty: 12, tz: -20 },
-    { id: 'asakusa-hondo', label: '⛩️ 센소지 본당·오층탑(53.3m)', ox: -475, oy: 72, oz: -115, tx: -640, ty: 24, tz: -255 },
-    { id: 'asakusa-sumida', label: '🍺 스미다강·아즈마바시·아사히 홀', ox: -365, oy: 92, oz: 465, tx: 140, ty: 78, tz: 65 }
+    // glow: 가미나리몬·호조몬 외곽선 + 나카미세도리 빛 띠 / 본당·오층탑 외곽선 (클로드)
+    { id: 'asakusa-kaminarimon', label: '🏮 센소지 가미나리몬·나카미세도리', ox: -685, oy: 48, oz: 205, tx: -632, ty: 12, tz: -20,
+      glow: { pick: [[-643, 97], [-620, -215]], paths: [{ p: [[-643, 92], [-621, -207]], w: 9, cap: 30 }] } },
+    { id: 'asakusa-hondo', label: '⛩️ 센소지 본당·오층탑(53.3m)', ox: -475, oy: 72, oz: -115, tx: -640, ty: 24, tz: -255,
+      glow: { pick: [[-620, -274], [-676, -236], [-620, -215]] } },
+    // 목표를 실제 아즈마바시 동쪽 끝·아사히 맥주 타워/플람 도르 쪽으로 (예전엔 동쪽 430m 주택가를 비춤). glow: 다리 빛 띠 + 아사히 건물 두 채 외곽선 (클로드)
+    { id: 'asakusa-sumida', label: '🍺 스미다강·아즈마바시·아사히 홀', ox: -650, oy: 78, oz: 345, tx: -360, ty: 22, tz: 205,
+      glow: { pick: [[-274, 221], [-225, 246]], paths: [{ p: [[-475, 146], [-360, 216]], w: 24, cap: 22 }] } }
   ],
   'jp-tokyo-shibuya': [
     { id: 'shibuya-scramble', label: '🚦 시부야 스크램블 교차로·109', ox: 78, oy: 78, oz: 140, tx: -35, ty: 14, tz: -10 },
@@ -371,7 +376,9 @@ const CITY_FAST_SPOTS = {
     { id: 'liberty-statue', label: '🗽 자유의 여신상(리버티섬)', ox: 145, oy: 92, oz: 165, tx: 0, ty: 44, tz: 0 },
     { id: 'liberty-torch', label: '🔥 자유의 횃불·칠선 왕관 상공', ox: -135, oy: 115, oz: 115, tx: 0, ty: 58, tz: 0 },
     { id: 'liberty-fort', label: '⭐ 성형 요새(포트 우드) 기단', ox: -175, oy: 95, oz: -155, tx: 0, ty: 24, tz: 0 },
-    { id: 'liberty-harbor', label: '⛵ 뉴욕항·엘리스섬 해상 조망', ox: 340, oy: 140, oz: -220, tx: -110, ty: 24, tz: -290 }
+    { id: 'liberty-harbor', label: '⛵ 뉴욕항·엘리스섬 해상 조망', ox: 170, oy: 110, oz: -260, tx: 420, ty: 12, tz: -1170 },
+    { id: 'liberty-manhattan', label: '🏙️ 여신상 너머 로어 맨해튼', ox: -160, oy: 70, oz: 190, tx: 0, ty: 50, tz: 0 },
+    { id: 'manhattan-skyline', label: '🌆 로어 맨해튼·원 월드 트레이드 센터', ox: 1750, oy: 150, oz: -650, tx: 2700, ty: 150, tz: -2350 }
   ],
   'rome-colosseum': [
     { id: 'colosseum-arena', label: '🏛️ 콜로세움 원형경기장', ox: 230, oy: 125, oz: 220, tx: 0, ty: 24, tz: 0 },
@@ -3310,12 +3317,25 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     };
   }
 
+  // 도시 여행(landmark-tour)이 매 프레임 부름. 바로가기 버튼으로 갔을 때는 update() 가 직접 부름 (클로드)
+  let tourHlAt = -10;
+  let fastSpotGlow = null;
+  function spotGlowFor(id) {
+    if (!id) return null;
+    const sp = (CITY_FAST_SPOTS[currentLandmarkId] || []).find((s) => s.id === id.replace(/-encore$/, ''));
+    return sp?.glow || null;
+  }
   function updateTourHighlight(targetVec, alpha, dt = 0) {
+    tourHlAt = animTime;
+    fastSpotGlow = null;
+    drawTourHighlight(targetVec, alpha, dt, spotGlowFor(activeSpotId));
+  }
+  function drawTourHighlight(targetVec, alpha, dt = 0, glow = null) {
     ensureSpotHighlight();
     if (!spotHighlight) return;
     const a = THREE.MathUtils.clamp(alpha || 0, 0, 1);
     // 명소 외형에 외곽선을 두를 수 있으면 그걸로 강조하고 동그라미·화살표는 숨김 (못 찾는 곳만 동그라미·화살표)
-    if (landmarkHighlight?.update(active ? targetVec : null, a, dt, nightBlend)) {
+    if (landmarkHighlight?.update(active ? targetVec : null, a, dt, nightBlend, glow)) {
       spotHighlight.group.visible = false;
       return;
     }
@@ -4216,10 +4236,13 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       }
     });
     if (worldBox.isEmpty()) return;
-    const cx = (worldBox.min.x + worldBox.max.x) * 0.5;
-    const cz = (worldBox.min.z + worldBox.max.z) * 0.5;
-    const hx = Math.max(80, (worldBox.max.x - worldBox.min.x) * 0.5);
-    const hz = Math.max(80, (worldBox.max.z - worldBox.min.z) * 0.5);
+    let cx = (worldBox.min.x + worldBox.max.x) * 0.5;
+    let cz = (worldBox.min.z + worldBox.max.z) * 0.5;
+    let hx = Math.max(80, (worldBox.max.x - worldBox.min.x) * 0.5);
+    let hz = Math.max(80, (worldBox.max.z - worldBox.min.z) * 0.5);
+    // 덧씌우기가 정한 마스크(월드 중심·반폭)가 있으면 그걸 씀 (클로드: 부산 원도심)
+    const maskOv = landmarkGroup.children.find((c) => c.userData?.dioramaMask)?.userData.dioramaMask;
+    if (maskOv) [cx, cz, hx, hz] = maskOv;
     landmarkGroup.traverse((o) => {
       if (!o.isMesh || !o.geometry || !/Terrain/i.test(o.name || '')) return;
       const pa = o.geometry.getAttribute('position');
@@ -4269,7 +4292,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function tryLoadGlbLandmark(id, seq) {
     if (id === 'seoul-tower') loadSeoulTrafficData(); // 타워 GLB와 나란히 받기
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=292`,
+      `./src/assets/models/${id}.glb?v=293`,
       (gltf) => {
         if (!active || seq !== loadSeq) {
           disposeObjTree(gltf.scene);
@@ -4312,7 +4335,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         });
         enhanceCityBuildingMaterials(model, id);
         landmarkGroup.add(model);
-        if (id === 'tokyo-tower' || id === 'ny-liberty') applyLandmarkOverlay(id, model); // 클로드 덧씌우기
+        if (id === 'tokyo-tower' || id === 'ny-liberty' || id === 'kr-busan-nampodong') applyLandmarkOverlay(id, model); // 클로드 덧씌우기
         invalidateObstacleCache();
         updateDioramaPerimeterAndHorizon(id);
         glbLoadedSeq = seq;
@@ -4332,7 +4355,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             updateSeoulChunkStreaming(true);
             populateMountainForest(model, 2800);
           }, 120);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=292', (bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=293', (bGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(bGltf.scene);
               return;
@@ -4353,7 +4376,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           });
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=292', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=293', (wGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(wGltf.scene);
               return;
@@ -4396,7 +4419,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=292`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=293`, (cGltf) => {
               if (!active || seq !== loadSeq) {
                 disposeObjTree(cGltf.scene);
                 return;
@@ -4554,7 +4577,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=292`,
+        `./src/assets/models/${chunk.id}.glb?v=293`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) {
@@ -4725,6 +4748,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     activeSpotId = spot.id || null;
     prefetchSpot(spot);
     const p = resolveSpotPose(spot);
+    startFastSpotGlow(p);
     const prevDamp = controls.enableDamping;
     controls.enableDamping = false;
     controls.target.set(p.tx, p.ty, p.tz);
@@ -4735,11 +4759,17 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     window.dispatchEvent(new Event('solar:state-flush'));
   }
 
+  function startFastSpotGlow(p) {
+    if (animTime - tourHlAt < 0.5) return; // 도시 여행 중이면 여행이 알아서 강조
+    fastSpotGlow = { t: 0, tgt: new THREE.Vector3(p.tx, p.ty, p.tz), glow: p.glow || null };
+  }
+
   function glideToSpot(spot, customDurationSec = null) {
     if (!active || !spot) return;
     activeSpotId = spot.id || null;
     prefetchSpot(spot);
     const p = resolveSpotPose(spot);
+    startFastSpotGlow(p);
     const fromPos = camera.position.clone();
     const toPos = new THREE.Vector3(p.ox, p.oy, p.oz);
     const fromTarget = controls.target.clone();
@@ -4776,6 +4806,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     activeGlide = null;
     invalidateObstacleCache();
     activeSpotId = null;
+    fastSpotGlow = null;
     root.visible = true;
     currentLandmarkId = landmark.id;
     seoulTraffic = null;
@@ -4934,6 +4965,17 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulTraffic.updateVehicles(animTime);
     }
     gangnamStreetShowcase?.update(dt, animTime, camera, nightBlend);
+    // 바로가기로 간 명소: 도착하면 건물 외곽선·길 빛 띠를 세 번 깜빡여 어디인지 보여 줌 (클로드)
+    if (fastSpotGlow && animTime - tourHlAt > 0.5) {
+      const g = fastSpotGlow;
+      if (!activeGlide) g.t += dt;
+      const a = activeGlide ? 0 : Math.min(1, g.t * 2.5);
+      drawTourHighlight(g.t > 0 ? g.tgt : null, a, dt, g.glow);
+      if (g.t > 6.5) {
+        drawTourHighlight(null, 0, 0);
+        fastSpotGlow = null;
+      }
+    }
     if (currentLandmarkId === 'seoul-tower' || currentLandmarkId.startsWith('kr-') || currentLandmarkId.startsWith('jp-') || OVERSEAS_DIORAMA_IDS.has(currentLandmarkId)) {
       if (currentLandmarkId === 'seoul-tower') {
         seoulBackdrop.tick(dt);

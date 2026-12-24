@@ -3,8 +3,8 @@
 // 좌표 = 청크 좌표(m, N서울타워 원점, z 남쪽+). 윤곽은 OpenStreetMap 기여자 © ODbL.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { makeGroundSampler } from './gyeongbokgung.js?v=292';
-import { attachLocalReflection } from './local-reflection.js?v=292';
+import { makeGroundSampler } from './gyeongbokgung.js?v=293';
+import { attachLocalReflection } from './local-reflection.js?v=293';
 
 const LITE = /(?:\?|&)lite=1/.test(location.search);
 
