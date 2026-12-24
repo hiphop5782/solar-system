@@ -1,7 +1,7 @@
 // 📖 바다 친구 전체 도감 + ⭐ 오늘의 미션 + 도장판
 // 서버 없이 브라우저(localStorage)에만 기록. 미션은 날짜로 골라서 같은 날엔 늘 같은 3개.
 // 🔄 도감 초기화는 만난 친구 기록만 지우고, 도장·칭호(도장 수)·연속 기록은 남김.
-import { remote, TV_BROWSER, focusRemote, setRemoteModal } from './tv-remote.js?v=289';
+import { remote, TV_BROWSER, focusRemote, setRemoteModal } from './tv-remote.js?v=290';
 
 const DAY_KEY = 'solar.ocean.daily';
 const STAMP_KEY = 'solar.ocean.stamps';

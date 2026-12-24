@@ -161,6 +161,31 @@ function buildInfill(model, lite) {
     const grid = isRoad ? road : isHard ? hard : block;
     eachTri(o, () => tri(A.x, A.z, B.x, B.z, C.x, C.z, (k) => (grid[k] = 1)));
   }
+  // 다른 청크에 있는 서울 물(한강·석촌호수 등 하나로 된 물 메시)도 물로 침: 청크 땅은 호수 밑이 회색이라 빈터로 보였음
+  {
+    const waters = [];
+    (model.parent || model).traverse((o) => {
+      if (o.isMesh && /Water/.test(o.name || '') && !model.getObjectById(o.id)) waters.push(o);
+    });
+    for (const o of waters) {
+      rel.multiplyMatrices(inv, o.matrixWorld);
+      const g = o.geometry, P = g.attributes.position, ix = g.index;
+      if (!P) continue;
+      const n = ix ? ix.count : P.count;
+      for (let t = 0; t + 2 < n; t += 3) {
+        const a = ix ? ix.getX(t) : t, b = ix ? ix.getX(t + 1) : t + 1, c = ix ? ix.getX(t + 2) : t + 2;
+        A.fromBufferAttribute(P, a).applyMatrix4(rel);
+        if (A.x < x0 - 200 || A.x > x1 + 200 || A.z < z0 - 200 || A.z > z1 + 200) continue;
+        B.fromBufferAttribute(P, b).applyMatrix4(rel);
+        C.fromBufferAttribute(P, c).applyMatrix4(rel);
+        const wy = (A.y + B.y + C.y) / 3;
+        // 땅보다 물이 위에 보이는 칸만 (땅 밑에 깔린 물판은 무시)
+        tri(A.x, A.z, B.x, B.z, C.x, C.z, (k) => {
+          if (!(ground[k] > wy + 0.3)) hard[k] = 1;
+        });
+      }
+    }
+  }
   // 덧씌운 명소 둘레는 넉넉히 비움
   model.traverse((o) => {
     if (!o.userData?.highlightRoot || o === model) return;

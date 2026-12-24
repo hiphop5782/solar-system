@@ -3,7 +3,8 @@
 // 북서(옛 서울)쪽 면과 반대쪽 면에 위아래로 길게 파인 '솔기'가 있고, 그 솔기가 꼭대기 철골 왕관을 두 쪽으로 가름.
 // 외벽은 은빛 유리 + 가는 흰 세로 멀리언 + 층마다 흰 띠. 밤엔 왕관이 하얗게, 솔기에 빛줄기, 꼭대기에 빨간 항공등.
 import * as THREE from 'three';
-import { envCube, setEnvNight } from './landmark-models.js?v=289';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { envCube, setEnvNight } from './landmark-models.js?v=290';
 
 // 서울 좌표(N서울타워 원점, m): Gemini 청크와 같은 자리·방향
 export const LOTTE = { x: 10085, z: 4305, baseY: -16.9, rotY: 0.32, height: 555 };
@@ -217,6 +218,18 @@ function buildBody(uniforms) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
+  // 몸통 윗면 뚜껑: 왕관 틈으로 몸통 속이 까맣게 뚫려 보이던 고리 막기
+  const capPos = [0, CROWN_Z - 0.2, 0];
+  const top = (levels.length - 1) * row;
+  for (let i = 0; i <= SEG; i++) capPos.push(pos[(top + i) * 3], CROWN_Z - 0.2, pos[(top + i) * 3 + 2]);
+  const capIdx = [];
+  for (let i = 1; i <= SEG; i++) capIdx.push(0, i, i + 1);
+  const capGeo = new THREE.BufferGeometry();
+  capGeo.setAttribute('position', new THREE.Float32BufferAttribute(capPos, 3));
+  capGeo.setIndex(capIdx);
+  capGeo.computeVertexNormals();
+  const cap = new THREE.Mesh(capGeo, new THREE.MeshStandardMaterial({ color: 0x8e9ba6, roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide }));
+  mesh.add(cap);
   return { mesh, mat };
 }
 
@@ -224,6 +237,7 @@ function buildBody(uniforms) {
 function buildSeamLines() {
   const group = new THREE.Group();
   const mat = new THREE.MeshBasicMaterial({ color: 0xc7d3dc, toneMapped: false });
+  const tubes = [];
   for (const side of [0, Math.PI]) {
     const pts = [];
     for (let z = 0; z <= CROWN_Z + 0.1; z += FLOOR_H * 2) {
@@ -231,10 +245,10 @@ function buildSeamLines() {
       const r = halfW(t) - SEAM_DEPTH + 0.05;
       pts.push(new THREE.Vector3(Math.cos(side) * r, z, -Math.sin(side) * r));
     }
-    const curve = new THREE.CatmullRomCurve3(pts);
-    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 80, 0.45, 5, false), mat);
-    group.add(tube);
+    tubes.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.45, 5, false));
   }
+  // 두 줄을 한 메시로 (그리기 호출 줄이기)
+  group.add(new THREE.Mesh(mergeGeometries(tubes), mat));
   return { group, mat };
 }
 
@@ -333,13 +347,13 @@ function buildCrown(uniforms) {
   }
   // 왕관 안쪽 전망대 층 (서울스카이 117~123층) — 밤에 따뜻하게 빛나는 판
   const deckMat = new THREE.MeshStandardMaterial({ color: 0x6f7f8c, roughness: 0.6, emissive: new THREE.Color(0xffd9a8), emissiveIntensity: 0 });
+  const decks = [];
   for (let f = 0; f < 4; f++) {
     const z = CROWN_Z + 4 + f * 7;
     const w = halfW(z / H) * 0.86;
-    const deck = new THREE.Mesh(new THREE.CylinderGeometry(w, w, 0.8, 32), deckMat);
-    deck.position.y = z;
-    group.add(deck);
+    decks.push(new THREE.CylinderGeometry(w, w, 0.8, 32).translate(0, z, 0));
   }
+  group.add(new THREE.Mesh(mergeGeometries(decks), deckMat));
   // 왕관 속 중심 기둥 (안테나 받침)
   const core = new THREE.Mesh(new THREE.CylinderGeometry(4, 6, BODY_TOP - CROWN_Z, 12), new THREE.MeshStandardMaterial({ color: 0xd9dee2, roughness: 0.5, metalness: 0.3 }));
   core.position.y = (CROWN_Z + BODY_TOP) / 2;
@@ -356,16 +370,14 @@ function buildPodium() {
   base.receiveShadow = true;
   group.add(base);
   const lobbyMat = new THREE.MeshStandardMaterial({ color: 0x6d8496, roughness: 0.2, metalness: 0.4, emissive: new THREE.Color(0xffe2b8), emissiveIntensity: 0 });
+  const canopies = [];
+  const lobbies = [];
   for (const a of [Math.PI / 2, -Math.PI / 2]) {
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(26, 1.2, 14), stone);
-    canopy.position.set(Math.cos(a) * (W0 + 9), 11, -Math.sin(a) * (W0 + 9));
-    canopy.rotation.y = a;
-    group.add(canopy);
-    const lobby = new THREE.Mesh(new THREE.BoxGeometry(22, 9, 0.6), lobbyMat);
-    lobby.position.set(Math.cos(a) * (W0 + 6.4), 5.5, -Math.sin(a) * (W0 + 6.4));
-    lobby.rotation.y = a + Math.PI / 2;
-    group.add(lobby);
+    canopies.push(new THREE.BoxGeometry(26, 1.2, 14).rotateY(a).translate(Math.cos(a) * (W0 + 9), 11, -Math.sin(a) * (W0 + 9)));
+    lobbies.push(new THREE.BoxGeometry(22, 9, 0.6).rotateY(a + Math.PI / 2).translate(Math.cos(a) * (W0 + 6.4), 5.5, -Math.sin(a) * (W0 + 6.4)));
   }
+  group.add(new THREE.Mesh(mergeGeometries(canopies), stone));
+  group.add(new THREE.Mesh(mergeGeometries(lobbies), lobbyMat));
   return { group, lobbyMat };
 }
 
@@ -388,25 +400,21 @@ export function buildLotteTower() {
 
   // 빨간 항공등: 왕관 두 끝 + 중간 높이 네 귀퉁이
   const redMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a, toneMapped: false });
-  const reds = [];
+  // 등 10개를 한 메시로 (켜고 끄기도 한 번에)
+  const redGeos = [];
   // 반쪽 가운데 꼭짓점(각 π/2) 바깥 끝
   const tipR = halfW(1) * 0.82 * 0.97;
-  for (const s of [1, -1]) {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(1.3, 10, 8), redMat);
-    m.position.set(0, H + 0.8, -s * tipR);
-    root.add(m);
-    reds.push(m);
-  }
+  for (const s of [1, -1]) redGeos.push(new THREE.SphereGeometry(1.3, 10, 8).translate(0, H + 0.8, -s * tipR));
   for (const z of [180, 340]) {
     const w = halfW(z / H) + 0.6;
     for (let k = 0; k < 4; k++) {
       const a = Math.PI / 4 + (k * Math.PI) / 2;
-      const m = new THREE.Mesh(new THREE.SphereGeometry(0.9, 8, 6), redMat);
-      m.position.set(Math.cos(a) * w * 0.9, z, -Math.sin(a) * w * 0.9);
-      root.add(m);
-      reds.push(m);
+      redGeos.push(new THREE.SphereGeometry(0.9, 8, 6).translate(Math.cos(a) * w * 0.9, z, -Math.sin(a) * w * 0.9));
     }
   }
+  const redMesh = new THREE.Mesh(mergeGeometries(redGeos), redMat);
+  root.add(redMesh);
+  const reds = [redMesh];
 
   // 왕관 유리·철골·기단에 하늘 반사 (몸통 유리는 자체 반사 셰이더가 있음)
   root.traverse((o) => {
@@ -439,7 +447,8 @@ export function buildLotteTower() {
   function tick(dt) {
     time += dt;
     const on = Math.sin(time * Math.PI * 1.0) > 0.2; // 약 1초 주기 깜빡임
-    for (const m of reds) m.visible = on || night < 0.15;
+    // 낮엔 몸통에 빨간 점처럼 보여 어색해서 밤에만 깜빡임
+    for (const m of reds) m.visible = on && night > 0.15;
   }
   setNight(0);
   return { root, setNight, tick };
@@ -452,17 +461,20 @@ export function hideOldLotteTower(model) {
   const modelInv = model.matrixWorld.clone().invert();
   const v = new THREE.Vector3();
   const R2 = 44 * 44;
+  const R2L = 95 * 95; // 옛 탑 다리·유리 조각(기단 네 귀퉁이)까지
   let removed = 0;
   model.traverse((o) => {
     if (!o.isMesh || o.userData.lotteOverlay) return;
     const nm = `${o.name} ${o.parent ? o.parent.name : ''}`;
     if (!/Landmarks|Bldgs|Roofs/.test(nm)) return;
     // 일반 건물·지붕은 옆 롯데월드몰에 구멍이 나지 않게 높은 부분(탑에 겹친 30m 위)만
-    const minY = /Landmarks/.test(nm) ? LOTTE.baseY - 1.5 : LOTTE.baseY + 30;
+    const isLm = /Landmarks/.test(nm);
+    const minY = isLm ? LOTTE.baseY - 1.5 : LOTTE.baseY + 30;
     const geo = o.geometry;
     const pos = geo.getAttribute('position');
     if (!pos) return;
     const rel = modelInv.clone().multiply(o.matrixWorld);
+    const RR = isLm ? R2L : R2;
     const index = geo.getIndex();
     const tri = index ? index.count / 3 : pos.count / 3;
     const keep = [];
@@ -478,13 +490,33 @@ export function hideOldLotteTower(model) {
       ).applyMatrix4(rel);
       const dx = v.x - LOTTE.x;
       const dz = v.z - LOTTE.z;
-      if (dx * dx + dz * dz < R2 && v.y > minY) {
+      if (dx * dx + dz * dz < RR && v.y > minY) {
         removed++;
         continue;
       }
       keep.push(a, b, c);
     }
     if (keep.length / 3 === tri) return;
+    // 지우고 남은 명소 조각이 몇 개뿐이고 탑 자리에 걸치면 통째로 감춤
+    // (옛 탑과 같은 은색 재질의 209×144m 상자 등: 삼각형 일부만 남아 탑 밑동에 커다란 쐐기처럼 보였음)
+    if (isLm && keep.length / 3 <= 40) {
+      let near = false;
+      for (let k = 0; k < keep.length && !near; k += 3) {
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (let q = 0; q < 3; q++) {
+          v.set(pos.getX(keep[k + q]), pos.getY(keep[k + q]), pos.getZ(keep[k + q])).applyMatrix4(rel);
+          x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z);
+        }
+        const nx = THREE.MathUtils.clamp(LOTTE.x, x0, x1);
+        const nz = THREE.MathUtils.clamp(LOTTE.z, z0, z1);
+        if (Math.hypot(nx - LOTTE.x, nz - LOTTE.z) < 95) near = true;
+      }
+      if (near) {
+        o.visible = false;
+        removed += keep.length / 3;
+        return;
+      }
+    }
     // 여러 재질 묶음(groups)이 있으면 묶음별로 다시 계산
     if (geo.groups && geo.groups.length > 1 && index) {
       const newIdx = [];
@@ -496,7 +528,7 @@ export function hideOldLotteTower(model) {
           v.set((pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3, (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3, (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3).applyMatrix4(rel);
           const dx = v.x - LOTTE.x;
           const dz = v.z - LOTTE.z;
-          if (dx * dx + dz * dz < R2 && v.y > minY) continue;
+          if (dx * dx + dz * dz < RR && v.y > minY) continue;
           newIdx.push(a, b, c);
         }
         newGroups.push({ start, count: newIdx.length - start, materialIndex: gr.materialIndex });
