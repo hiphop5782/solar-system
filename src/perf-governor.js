@@ -14,6 +14,12 @@ const LEVELS = [
   { pr: 0.7, bloom: false, shadowEvery: 30, fpsCap: 30 }
 ];
 
+// 지금 품질 단계 (0 최고 ~ 4 최저): 원경 시가지 등 다른 모듈이 그리는 양을 맞출 때 씀
+let sharedLevel = 0;
+export function getPerfLevel() {
+  return sharedLevel;
+}
+
 export function createPerfGovernor({ renderer, onResolutionChange, lite = false }) {
   const params = new URLSearchParams(location.search);
   const forced = params.has('q') ? Math.max(0, Math.min(LEVELS.length - 1, parseInt(params.get('q'), 10) || 0)) : null;
@@ -21,6 +27,7 @@ export function createPerfGovernor({ renderer, onResolutionChange, lite = false 
   // 코어·메모리가 적은 기기는 중간 단계에서 시작
   const weak = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
   let level = forced ?? (lite ? 2 : weak ? 2 : 0);
+  sharedLevel = level;
   const drops = new Array(LEVELS.length).fill(0);
   let gaps = [];
   let windowStart = performance.now();
@@ -53,6 +60,7 @@ export function createPerfGovernor({ renderer, onResolutionChange, lite = false 
     next = Math.max(0, Math.min(LEVELS.length - 1, next));
     if (next === level) return;
     level = next;
+    sharedLevel = level;
     apply();
     gaps = [];
     goodSince = 0;

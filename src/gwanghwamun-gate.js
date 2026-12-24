@@ -723,3 +723,6 @@ export function buildGwanghwamunProps(model) {
   }
   return { root, setNight };
 }
+
+// 경복궁 전각·다른 한옥 모델이 같은 지붕·단청·창호를 쓰도록 내보냄
+export { rng, canvasTex, stoneTex, tileTex, rafterTex, eaveTex, dancheongTex, bracketTex, latticeTex, roofGeometry, boxAt, ringBand, worldUV };
