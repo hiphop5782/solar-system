@@ -3,23 +3,24 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { createPerfGovernor } from './perf-governor.js?v=277';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=276';
-import { CONSTELLATIONS } from './data/constellations.js?v=276';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=276';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=276';
-import { createSpaceEventsController } from './events.js?v=276';
-import { createCityDioramaController } from './city.js?v=276';
-import { createOceanController } from './ocean.js?v=276';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=276';
-import { DIVE_SITES } from './data/ocean.js?v=276';
-import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=276';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=276';
-import { createSpaceTour } from './space-tour.js?v=276';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=276';
+import { CELESTIAL_BODIES } from './data/planets.js?v=277';
+import { CONSTELLATIONS } from './data/constellations.js?v=277';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=277';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=277';
+import { createSpaceEventsController } from './events.js?v=277';
+import { createCityDioramaController } from './city.js?v=277';
+import { createOceanController } from './ocean.js?v=277';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=277';
+import { DIVE_SITES } from './data/ocean.js?v=277';
+import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=277';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=277';
+import { createSpaceTour } from './space-tour.js?v=277';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=277';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -86,6 +87,16 @@ const renderer = new THREE.WebGLRenderer({ antialias: !TV_BROWSER, powerPreferen
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(TV_BROWSER ? 1 : Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = !TV_BROWSER;
+// 자동 화질 조절: 느린 PC에선 해상도·빛 번짐·그림자 갱신을 낮춤 (perf-governor.js, 클로드)
+const perf = createPerfGovernor({
+  renderer,
+  lite: TV_BROWSER,
+  onResolutionChange: (pr) => {
+    if (!cityComposer) return;
+    cityComposer.setPixelRatio(pr);
+    cityComposer.setSize(window.innerWidth, window.innerHeight);
+  }
+});
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
@@ -3917,6 +3928,7 @@ function enterCityDiorama(landmark) {
   globeCitiesEl?.classList.add('hidden');
 
   cityController.enter(landmark);
+  perf.kick();
   syncCityModeMenuUI(true);
   if (globeTitleEl) globeTitleEl.textContent = `${landmark.emoji} ${landmark.name} (${landmark.city} · 3D 시뮬레이션)`;
   if (globeDescEl) globeDescEl.textContent = landmark.desc;
@@ -5487,6 +5499,7 @@ function updateGlobePinVisibility() {
 
 function animate() {
   requestAnimationFrame(animate);
+  if (!perf.beginFrame()) return; // 30fps 고정 단계: 이번 프레임은 건너뜀
   const dt = Math.min(clock.getDelta(), 0.05);
   planetLook.update(dt);
   skyLook.update(dt, camera);
@@ -5643,7 +5656,7 @@ function animate() {
 
   // 다이버 시점은 카메라를 직접 움직이므로 OrbitControls 가 덮어쓰지 않게 함
   if (!state.oceanMode) controls.update();
-  if (state.cityMode && !TV_BROWSER) {
+  if (state.cityMode && !TV_BROWSER && perf.bloom()) {
     ensureCityComposer().render();
   } else {
     renderer.render(scene, camera);
