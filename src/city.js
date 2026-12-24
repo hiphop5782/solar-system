@@ -1,13 +1,14 @@
 import * as THREE from 'three';
-import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=285';
+import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=286';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=285';
-import { createSeoulBackdrop } from './seoul-terrain.js?v=285';
-import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=285';
-import { createLandmarkHighlight } from './landmark-highlight.js?v=285';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=285';
+import { SEOUL_STREETLIGHTS, SEOUL_TRAFFIC_ROUTES, SEOUL_TRAIN_ROUTES, SEOUL_BOAT_ROUTES } from './data/seoul-traffic.js?v=286';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=286';
+import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=286';
+import { createLandmarkHighlight } from './landmark-highlight.js?v=286';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=286';
+import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=286';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -4265,7 +4266,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function tryLoadGlbLandmark(id, seq) {
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=285`,
+      `./src/assets/models/${id}.glb?v=286`,
       (gltf) => {
         if (!active || seq !== loadSeq) {
           disposeObjTree(gltf.scene);
@@ -4324,7 +4325,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             updateSeoulChunkStreaming(true);
             populateMountainForest(model, 2800);
           }, 120);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=285', (bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=286', (bGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(bGltf.scene);
               return;
@@ -4341,10 +4342,11 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             });
             enhanceCityBuildingMaterials(bModel, 'seoul-hanriver-bridges');
             landmarkGroup.add(bModel);
+            buildHanBridgeSupports(landmarkGroup, { lite: new URLSearchParams(location.search).get('lite') === '1' }); // 클로드: 3D 모델에 없는 한강 다리에 교각·거더
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           });
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=285', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=286', (wGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(wGltf.scene);
               return;
@@ -4387,7 +4389,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=285`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=286`, (cGltf) => {
               if (!active || seq !== loadSeq) {
                 disposeObjTree(cGltf.scene);
                 return;
@@ -4545,7 +4547,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=285`,
+        `./src/assets/models/${chunk.id}.glb?v=286`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) {
