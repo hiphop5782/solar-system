@@ -7,19 +7,19 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=274';
-import { CONSTELLATIONS } from './data/constellations.js?v=274';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=274';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=274';
-import { createSpaceEventsController } from './events.js?v=274';
-import { createCityDioramaController } from './city.js?v=274';
-import { createOceanController } from './ocean.js?v=274';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=274';
-import { DIVE_SITES } from './data/ocean.js?v=274';
-import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=274';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=274';
-import { createSpaceTour } from './space-tour.js?v=274';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=274';
+import { CELESTIAL_BODIES } from './data/planets.js?v=275';
+import { CONSTELLATIONS } from './data/constellations.js?v=275';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=275';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=275';
+import { createSpaceEventsController } from './events.js?v=275';
+import { createCityDioramaController } from './city.js?v=275';
+import { createOceanController } from './ocean.js?v=275';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=275';
+import { DIVE_SITES } from './data/ocean.js?v=275';
+import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=275';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=275';
+import { createSpaceTour } from './space-tour.js?v=275';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=275';
 import {
   createSunTexture,
   createSunGlowTexture,

@@ -2,7 +2,7 @@
 // 태양 → 행성들을 천천히 돌아보며 이름·이야기를 보여 주고, 사이사이에 일식·혜성·탐사선 같은 우주 이벤트를 틀어 줌
 // 실제로 곧 일어나는 일식·월식·유성우가 있으면 그 이벤트를 먼저 보여 주고 날짜를 알려 줌
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=274';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=275';
 
 // 실제 천문 현상 (세계시 기준 날짜, 하루쯤 차이 날 수 있음)
 const REAL_EVENTS = [
@@ -29,7 +29,7 @@ const SHOWERS = [
 ];
 const SHOWER_NOTE = '별똥별은 혜성이 흘리고 간 먼지가 지구 공기에 부딪혀 타면서 빛나는 거예요';
 
-const EVENTS = ['solar-eclipse', 'comet', 'alignment', 'lunar-eclipse', 'voyager-1', 'moon-probe', 'mars-probe'];
+const EVENTS = ['solar-eclipse', 'comet', 'alignment', 'lunar-eclipse', 'voyager-1', 'moon-probe', 'mars-probe', 'solar-storm', 'dart'];
 // 이벤트 길이(초)와 지구에서 보는 시간
 const EVENT_TIME = {
   // 일식: 땅(12초) → 우주로 올라가는 동안(8.5초)은 멈춰 두고, 지구에 달 그림자가 드리운 걸 몇 초 보여 준 뒤에야 달이 움직임
@@ -40,7 +40,9 @@ const EVENT_TIME = {
   comet: { dur: 70, ground: 0, progress: true, speed: 0.18, follow: 20, focusMix: 0.8, followScale: 0.45 },
   'moon-probe': { dur: 70, ground: 0, progress: true, follow: 6, linger: 14 },
   'mars-probe': { dur: 75, ground: 0, progress: true, follow: 4, linger: 14 },
-  'voyager-1': { dur: 70, ground: 0, progress: true, follow: 4.5, linger: 8 }
+  'voyager-1': { dur: 70, ground: 0, progress: true, follow: 4.5, linger: 8 },
+  'solar-storm': { dur: 56, ground: 0, progress: true, follow: 16, linger: 8 },
+  dart: { dur: 52, ground: 0, progress: true, follow: 7, linger: 6 }
 };
 const PLANET_TIME = 30;
 const MOON_TIME = 20; // 위성은 조금 짧게
@@ -308,6 +310,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
       const cfg = EVENT_TIME[step.event];
       step.dur = cfg.dur;
       step.cfg = cfg;
+      eventsController.setTourCamera?.(true);
       eventsController.startEvent(step.event);
       step.blendT = cfg.ground ? -1 : 0; // 땅에서 보는 장면은 그대로 시작
       if (step.event.endsWith('eclipse')) clearSkyForEclipse();
@@ -333,6 +336,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
       tmp.copy(camera.position);
       tmp2.copy(controls.target);
       eventsController.exitEvent();
+      eventsController.setTourCamera?.(false);
       camera.position.copy(tmp);
       controls.target.copy(tmp2);
     }
@@ -461,6 +465,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
     active = false;
     uiToggle.stop();
     if (step && step.kind === 'event') eventsController.exitEvent();
+    eventsController.setTourCamera?.(false);
     step = null;
     clearTimeout(cardTimer);
     clearTimeout(titleEl._t);

@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { COUNTRIES, getCountrySkyHint } from './data/countries.js?v=27';
 import { createHorizonGroundTexture } from './textures.js?v=27';
-import { createCometTails } from './planet-look.js?v=274';
-import { buildVoyagerModel, buildMarsOrbiterModel } from './probe-models.js?v=274';
-import { createEclipseShadow } from './eclipse-shadow.js?v=274';
+import { createCometTails } from './planet-look.js?v=275';
+import { buildVoyagerModel, buildMarsOrbiterModel, buildDanuriModel } from './probe-models.js?v=275';
+import { createEclipseShadow } from './eclipse-shadow.js?v=275';
+import { createExtraSpaceEvents } from './space-events-extra.js?v=275';
 
 function createCometGlowTexture() {
   const canvas = document.createElement('canvas');
@@ -20,57 +21,6 @@ function createCometGlowTexture() {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
-}
-
-function buildProbeMesh() {
-  const group = new THREE.Group();
-
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: 0xf1f5f9,
-    metalness: 0.5,
-    roughness: 0.3
-  });
-  const goldMat = new THREE.MeshStandardMaterial({
-    color: 0xfbbf24,
-    metalness: 0.8,
-    roughness: 0.25
-  });
-  const panelMat = new THREE.MeshStandardMaterial({
-    color: 0x2563eb,
-    metalness: 0.4,
-    roughness: 0.3,
-    emissive: 0x1e3a8a,
-    emissiveIntensity: 0.4
-  });
-
-  // Main body
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.42, 16), bodyMat);
-  body.rotation.x = Math.PI / 2;
-  group.add(body);
-
-  // Nose cone
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.22, 16), goldMat);
-  nose.rotation.x = Math.PI / 2;
-  nose.position.z = 0.32;
-  group.add(nose);
-
-  // Solar panels
-  const panelGeo = new THREE.BoxGeometry(0.95, 0.02, 0.22);
-  const panels = new THREE.Mesh(panelGeo, panelMat);
-  group.add(panels);
-
-  // Engine flame
-  const flameMat = new THREE.MeshBasicMaterial({
-    color: 0x38bdf8,
-    transparent: true,
-    opacity: 0.88
-  });
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.42, 12), flameMat);
-  flame.rotation.x = -Math.PI / 2;
-  flame.position.z = -0.38;
-  group.add(flame);
-
-  return { group, flame };
 }
 
 export function createSpaceEventsController({
@@ -95,6 +45,8 @@ export function createSpaceEventsController({
   const playPauseBtnEl = document.getElementById('btn-play-pause');
   const eclipseShadow = createEclipseShadow(scene); // 일식 때 지구에 드리우는 달 그림자 (클로드)
   const _sunW = new THREE.Vector3();
+  // 태양 폭풍·DART 소행성 충돌 (클로드, space-events-extra.js)
+  const extra = createExtraSpaceEvents({ scene, camera, controls, state, bodyEntries, getBodyWorldPos, showBanner: (...a) => showBanner(...a), alignBodyToWorldX: (...a) => alignBodyToWorldX(...a) });
 
   function setEventBannerCollapsed(collapsed) {
     bannerEl.classList.toggle('collapsed', collapsed);
@@ -253,12 +205,13 @@ export function createSpaceEventsController({
   }
 
   // --- 3. Spacecraft Probe (달/화성 탐사선) & Voyager 1 ---
-  const { group: probeGroup, flame: probeFlame } = buildProbeMesh();
+  const probeGroup = new THREE.Group();
   probeGroup.visible = false;
   scene.add(probeGroup);
-  // 화성 탐사선은 실제 화성정찰위성 모양으로 따로 (달 탐사선은 원래 모양 그대로)
-  const moonProbeParts = new THREE.Group();
-  moonProbeParts.add(...probeGroup.children);
+  // 달 탐사선은 우리나라 다누리호, 화성 탐사선은 화성정찰위성(MRO) 모양 (probe-models.js)
+  const danuri = buildDanuriModel();
+  const moonProbeParts = danuri.group;
+  const probeFlame = danuri.flame;
   probeGroup.add(moonProbeParts);
   const marsOrbiter = buildMarsOrbiterModel();
   probeGroup.add(marsOrbiter.group);
@@ -646,6 +599,10 @@ export function createSpaceEventsController({
   }
 
   function setEarthViewpoint(enabled) {
+    const isExtra = extra.has(activeEvent);
+    if (viewEarthBtn) viewEarthBtn.style.display = isExtra ? 'none' : ''; // 새 이벤트는 우주에서만 봄
+    if (viewSpaceBtn) viewSpaceBtn.style.display = isExtra ? 'none' : '';
+    if (isExtra) enabled = false;
     earthViewpoint = enabled;
     setEarthVisibility(!enabled);
     setOrbitsVisibility(!enabled);
@@ -653,8 +610,8 @@ export function createSpaceEventsController({
     viewSpaceBtn?.classList.toggle('active', !enabled);
     if (enabled) {
       applyEarthViewCamera();
-    } else {
-      applySpaceViewCamera();
+    } else if (!isExtra) {
+      applySpaceViewCamera(); // 새 이벤트는 카메라를 이벤트가 직접 잡음
     }
   }
 
@@ -701,6 +658,7 @@ export function createSpaceEventsController({
   });
 
   function restoreSolarSystemState() {
+    extra.stop();
     earthViewpoint = false;
     setEarthVisibility(true);
     setOrbitsVisibility(true);
@@ -933,7 +891,7 @@ export function createSpaceEventsController({
         camera.position.copy(earthPos).add(new THREE.Vector3(0, 8.5, 11.5));
 
         showBanner(
-          '🚀 달 탐사선 발사 대기 중...',
+          '🚀 다누리호 발사 대기 중...',
           '⏳ 지구와 달이 공전하며 발사하기 가장 좋은 위치(발사 창)가 될 때까지 기다리고 있어요! (화면은 자유롭게 돌릴 수 있어요)',
           true
         );
@@ -996,6 +954,11 @@ export function createSpaceEventsController({
         '1977년 출발한 보이저 1호가 목성과 토성의 중력 도움(스윙바이)을 받아 태양계 평면 위로 35° 꺾여 성간 우주로 날아가는 실제 경로예요!',
         true
       );
+    } else if (extra.has(eventType)) {
+      savedSpeedMultiplier = state.speedMultiplier;
+      savedRealTimeMode = state.realTimeMode;
+      state.realTimeMode = false;
+      extra.start(eventType);
     } else if (eventType === 'day-night') {
       savedSpeedMultiplier = state.speedMultiplier;
       savedRealTimeMode = state.realTimeMode;
@@ -1018,7 +981,7 @@ export function createSpaceEventsController({
     }
 
     syncPlayPauseBtn();
-    setEarthViewpoint(true);
+    setEarthViewpoint(!extra.has(eventType));
   }
 
   function exitEvent() {
@@ -1176,7 +1139,7 @@ export function createSpaceEventsController({
           trailLine.visible = true;
           flownLine.visible = true;
           beaconGroup.visible = true;
-          titleEl.textContent = '🚀 달 탐사선 발사! (공전 중 랑데부)';
+          titleEl.textContent = '🚀 다누리호 발사! (공전 중 랑데부)';
         }
         return;
       } else {
@@ -1321,7 +1284,7 @@ export function createSpaceEventsController({
       probeFlame.visible = false;
       marsOrbiter.flame.visible = false;
       descEl.textContent = isMoon
-        ? '🎉 달 랑데부 성공! 계속 공전하는 달 주위를 탐사선이 함께 돌고 있어요!'
+        ? '🎉 달 도착 성공! 다누리호는 2022년 12월부터 달 위 100km를 돌며 사진을 찍어 보내고 있어요!'
         : '🎉 화성 랑데부 성공! 계속 공전하는 화성 주위를 탐사선이 함께 돌며 탐사하고 있어요!';
       if (earthViewpoint) {
         const dir = targetPos.clone().sub(earthPos).normalize();
@@ -1460,6 +1423,7 @@ export function createSpaceEventsController({
     eclipseShadow.update(activeEvent === 'solar-eclipse' && !earthViewpoint, bodyEntries.get('earth')?.mesh, bodyEntries.get('moon')?.mesh, _sunW, dt);
     updateComet(dt);
     updateMeteors(dt);
+    extra.update(dt);
     if (activeEvent === 'moon-probe' || activeEvent === 'mars-probe') {
       updateProbeMission(dt);
     } else if (activeEvent === 'voyager-1') {
@@ -1491,7 +1455,9 @@ export function createSpaceEventsController({
     update,
     isActive: () => Boolean(activeEvent),
     // 순회 모드 카메라가 따라갈 움직이는 것(혜성·탐사선·보이저)의 위치
+    setTourCamera: (on) => extra.setTourCamera(on),
     getFocus(out) {
+      if (extra.has(activeEvent)) return extra.getFocus(out);
       if (activeEvent === 'comet' && cometGroup.visible) return cometGroup.getWorldPosition(out);
       if ((activeEvent === 'moon-probe' || activeEvent === 'mars-probe') && probeGroup.visible) return out.copy(probeGroup.position);
       if (activeEvent === 'voyager-1' && voyagerGroup.visible) return out.copy(voyagerGroup.position);
