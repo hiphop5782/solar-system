@@ -7,7 +7,7 @@
 // 좌표 = 모형 로컬(m, x 동쪽+, z 남쪽+). 원점 = 여신상.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { NY_LAND, NY_BLDGS } from './data/ny-harbor.js?v=293';
+import { NY_LAND, NY_BLDGS } from './data/ny-harbor.js?v=294';
 
 const LITE = /(?:\?|&)lite=1/.test(location.search);
 const LAND_Y = 1.6;
