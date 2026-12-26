@@ -6,7 +6,7 @@
 //    높이: 상자 안은 GLB 지형을 그대로 베끼고, 바깥은 봉래산·천마산 산자락 + 해안 경사, 상자 경계에서 GLB 높이로 이어지게 보정.
 // 좌표 = 모형 로컬(m, x 동쪽+, z 남쪽+).
 import * as THREE from 'three';
-import { BUSAN_LAND } from './data/busan-land.js?v=297';
+import { BUSAN_LAND } from './data/busan-land.js?v=298';
 
 // 마스크(월드): 중심 (−325, 200), 반지름 2172 → 자갈치 0.59, 부산타워 0.39, 부산역 0.60, 북항대교 주탑 0.80
 export const BUSAN_MASK = [150, 150, 2650, 2650]; // 부산항대교 감만 쪽까지 들어오게 동쪽으로 넓힘
