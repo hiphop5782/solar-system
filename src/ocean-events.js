@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { urchinGeo } from './ocean-models.js?v=298';
+import { urchinGeo } from './ocean-models.js?v=299';
 
 // 바닷속 특별한 순간(한 번씩 벌어지는 사건). 바다마다 SITE_EVENTS 에 적힌 사건이 가끔 일어남.
 //  - lava: 하와이 바닥 틈에서 용암이 '베개 모양'으로 밀려 나와 식으며 굳음. 실제 분출은 물을 흐리고 생물에게 위험해서
@@ -17,6 +17,7 @@ import { urchinGeo } from './ocean-models.js?v=298';
 //  - penguinrush: 젠투펭귄 무리가 한꺼번에 뛰어들어 거품 줄기를 끌며 둘레를 빠르게 돎
 //  - hammerschool: 귀상어 여러 무리가 머리 위를 천천히 맴돌다 깊은 곳으로 흩어짐
 //  - dolphinpod: 돌고래 무리가 다이버 둘레를 한 바퀴 돌며 번갈아 물 위로 뛰어올랐다 풍덩 들어감
+//  - humpcalf: 게라마 겨울 바다에서 혹등고래 엄마와 아기가 천천히 지나가고, 아기는 자주 숨 쉬러 올라감
 //  - botopod · otterfamily · hippowalk: 같은 방식으로 아마존 분홍돌고래, 한강 수달 가족, 나일 하마 가족이 둘레를 지나감
 export const SITE_EVENTS = {
   hawaii: ['lava', 'bubblenet', 'cleaning'],
@@ -26,7 +27,7 @@ export const SITE_EVENTS = {
   reef: ['cleaning', 'spawning', 'hatchlings'],
   redsea: ['cleaning', 'dolphinpod'],
   jeju: ['haenyeo', 'jellybloom', 'dolphinpod'],
-  kerama: ['hatchlings', 'dolphinpod'],
+  kerama: ['humpcalf', 'hatchlings', 'dolphinpod'],
   hangang: ['otterfamily'],
   nile: ['hippowalk'],
   amazon: ['botopod'],
@@ -231,6 +232,18 @@ export const EVENT_INFO = {
     dist: 8,
     keep: 4,
     dy: -1.6 // 수면에 뜬 수달을 아래에서 올려다봄
+  },
+  humpcalf: {
+    emoji: '🐋',
+    button: '🐋 엄마·아기 고래',
+    auto: true,
+    title: '🐋 혹등고래 엄마와 아기가 지나가요!',
+    desc: '겨울이 되면 혹등고래가 먹이가 많은 차가운 북쪽 바다에서 따뜻한 오키나와 바다까지 내려와 아기를 낳아요. 아기는 엄마 머리 바로 위에 꼭 붙어서 헤엄쳐요.',
+    end: '🐋 엄마와 아기 고래가 먼바다로 떠났어요',
+    endDesc: '봄이 오면 아기가 충분히 자라서 엄마와 함께 수천 km 떨어진 북쪽 바다로 먼 여행을 떠나요.',
+    dist: 16,
+    keep: 11,
+    dy: 0
   },
   squidparade: {
     emoji: '🦑',
@@ -1913,6 +1926,10 @@ export function createEventStage(ctx) {
       say: ['🩷 왜 분홍색일까요?', '아기 보토는 회색으로 태어나서 자랄수록 분홍빛이 돌아요. 살갗 바로 밑 핏줄이 비쳐 보이고, 다투다 생긴 상처가 아물면서 더 분홍색이 된대요.'] },
     otterfamily: { id: 'riverotter', scales: [1, 0.62, 0.58], R: 5, v: 1.5, lane: 'surface', top: -0.28, hopK: 0.9, sound: null, splash: true, end: 34,
       say: ['🦦 수달은 물속에서 왜 안 추울까요?', '수달 털은 아주 촘촘해서 털 사이에 공기를 품어요. 이 공기층이 담요처럼 몸을 감싸서 차가운 물이 살갗까지 닿지 않아요.'] },
+    // 아기는 엄마보다 살짝 앞, 다이버 쪽으로 붙어 조금 위에서 헤엄침 (offs: [뒤처짐, 안쪽, 위])
+    humpcalf: { id: 'humpback', scales: [0.75, 0.3], R: 15, v: 1.25, lane: 'mid', top: -1.1, hopK: 0.32, sound: 'whaleSong', talk: [10, 18], splash: false, end: 48,
+      offs: [[0, 0, 0], [-0.08, -3, 2]], hopOnly: [1],
+      say: ['🍼 아기 고래는 무얼 먹을까요?', '아기 혹등고래는 엄마 젖을 먹어요. 하루에 수백 리터나 마시면서 쑥쑥 자라요. 아기는 숨을 오래 못 참아서 엄마보다 훨씬 자주 물 위로 올라가 숨을 쉬어요.'] },
     squidparade: { id: 'squid', scales: [1.1, 1], R: 4.5, v: 1.1, lane: 'mid', top: -1.5, hopK: 0, sound: null, splash: false, end: 38,
       say: ['🦑 오징어는 색이 바뀌어요', '오징어 살갗에는 작은 색 주머니가 아주 많아요. 이걸 늘였다 줄였다 해서 눈 깜짝할 사이에 몸 색을 바꾸고, 놀라거나 신나는 기분도 색으로 나타내요.'] },
     hippowalk: { id: 'hippo', scales: [1, 0.92, 0.5], R: 6.5, v: 0.75, lane: 'floor', top: -0.55, hopK: 0.45, sound: null, splash: false, end: 46,
@@ -1937,7 +1954,11 @@ export function createEventStage(ctx) {
       group.add(solid(m.group, Math.max(0.5, 1.2 * k), 0.8));
       // 줄지어 따라오되 바깥·안쪽으로 조금씩 벌어짐 (아기는 엄마 바로 옆)
       const baby = k < 0.7;
-      pod.push({ m, i, k, lift, lag: i * (cfg.lane === 'mid' ? 0.11 : 0.16) + rand(-0.03, 0.03), dr: baby ? rand(-0.8, 0.8) : rand(-1.6, 1.6), dy: rand(-0.8, 0.8), ph: rand(0, 6.28), up: false, prev: new THREE.Vector3(), vel: new THREE.Vector3() });
+      const off = cfg.offs?.[i];
+      const lag = off ? off[0] : i * (cfg.lane === 'mid' ? 0.11 : 0.16) + rand(-0.03, 0.03);
+      const dr = off ? off[1] : baby ? rand(-0.8, 0.8) : rand(-1.6, 1.6);
+      const dy = off ? off[2] : rand(-0.8, 0.8);
+      pod.push({ m, i, k, lift, lag, dr, dy, hops: !cfg.hopOnly || cfg.hopOnly.includes(i), ph: rand(0, 6.28), up: false, prev: new THREE.Vector3(), vel: new THREE.Vector3() });
     });
     return { kind, cfg, t: 0, focus: c.clone(), center: c, pod, ang: a0, said: 0, talk: 1 };
   }
@@ -1959,7 +1980,7 @@ export function createEventStage(ctx) {
       const x = c.x + Math.cos(a) * r;
       const z = c.z + Math.sin(a) * r;
       // 몇 초마다 한 마리씩: 돌고래는 뛰어오르고, 수달은 잠수하고, 하마는 숨 쉬러 올라감
-      const hop = cfg.hopK ? smooth(Math.sin(T * cfg.hopK + p.ph + p.i * 0.9), 0.55, 1) * (1 - leave) : 0;
+      const hop = cfg.hopK && p.hops ? smooth(Math.sin(T * cfg.hopK + p.ph + p.i * 0.9), 0.55, 1) * (1 - leave) : 0;
       const ground = ctx.floorY(x, z);
       let y;
       if (cfg.lane === 'mid') y = THREE.MathUtils.lerp(c.y + p.dy + Math.sin(T * 0.7 + p.i) * 0.4, cfg.top, hop) - leave * 3;
@@ -1977,7 +1998,7 @@ export function createEventStage(ctx) {
       // 하마는 고개를 크게 숙였다 들지 않게 위아래 기울기를 줄임
       orient(o, p.vel.x, cfg.lane === 'floor' ? p.vel.y * 0.25 : p.vel.y, p.vel.z, dt, 3);
       p.m.animate(t * (cfg.lane === 'floor' ? 1 : 1.4) + p.i * 1.3);
-      const up = o.position.y > (cfg.lane === 'mid' ? 0 : -0.5);
+      const up = o.position.y > (cfg.lane === 'mid' ? Math.min(0, cfg.top - 0.25) : -0.5); // 숨 쉬러 올라오면 수면에 거품
       if (up !== p.up) {
         p.up = up;
         bubbles.spawn(o.position.x, -0.1, o.position.z, { vy: rand(0.3, 0.6), s: rand(0.03, 0.06), life: 2, froth: 0.6, top: -0.06 });
@@ -1990,7 +2011,7 @@ export function createEventStage(ctx) {
     if (cfg.sound) {
       e.talk -= dt;
       if (e.talk < 0) {
-        e.talk = rand(1.5, 3.5);
+        e.talk = cfg.talk ? rand(...cfg.talk) : rand(1.5, 3.5);
         ctx.sound(cfg.sound, e.focus, {});
       }
     }
@@ -2028,7 +2049,8 @@ export function createEventStage(ctx) {
         botopod: () => startPod('botopod', center, viewer),
         otterfamily: () => startPod('otterfamily', center, viewer),
         hippowalk: () => startPod('hippowalk', center, viewer),
-        squidparade: () => startPod('squidparade', center, viewer)
+        squidparade: () => startPod('squidparade', center, viewer),
+        humpcalf: () => startPod('humpcalf', center, viewer)
       };
       ev = starts[kind]?.() || null;
       return ev;
@@ -2042,7 +2064,7 @@ export function createEventStage(ctx) {
       spawnPts.update(dt, t, 0.06);
       if (ev?.kind !== 'cleaning') updateStation(dt, t, null);
       if (!ev) return null;
-      const updates = { lava: updateLava, baitball: updateBait, bubblenet: updateNet, cleaning: updateClean, mantacyclone: updateCyclone, spawning: updateSpawning, hatchlings: updateHatch, jellybloom: updateJelly, haenyeo: updateHaenyeo, otterlunch: updateOtter, penguinrush: updatePenguins, hammerschool: updateHammers, dolphinpod: updatePod, botopod: updatePod, otterfamily: updatePod, hippowalk: updatePod, squidparade: updatePod };
+      const updates = { lava: updateLava, baitball: updateBait, bubblenet: updateNet, cleaning: updateClean, mantacyclone: updateCyclone, spawning: updateSpawning, hatchlings: updateHatch, jellybloom: updateJelly, haenyeo: updateHaenyeo, otterlunch: updateOtter, penguinrush: updatePenguins, hammerschool: updateHammers, dolphinpod: updatePod, botopod: updatePod, otterfamily: updatePod, hippowalk: updatePod, squidparade: updatePod, humpcalf: updatePod };
       const going = updates[ev.kind](ev, dt, t);
       keepAboveFloor();
       if (!going) {
