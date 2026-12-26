@@ -126,6 +126,34 @@ export function createBehavior({ pos, floorY, say, spotlight }) {
     return best ? begin(c, { kind: 'graze', spot: best, rest: rand(14, 22) }) : null;
   }
 
+  // 🍞 먹이 주기: 뿌린 먹이(food: { p, on, by }) 쪽으로 가까운 물고기들이 몰려와 하나씩 쪼아 먹음
+  let food = [];
+  const FEED_SAY = ['🍞 물고기들이 먹이를 먹으러 왔어요!', '물고기는 냄새와 옆줄(몸 옆의 물결 감지 기관)로 먹이가 떨어지는 걸 금방 알아채요. 하지만 진짜 바다에서는 먹이를 주면 물고기 건강에 안 좋아서, 여기서만 해 봐요!'];
+  function nearestFood(c, x, y, z) {
+    let best = null;
+    let bd = Infinity;
+    for (const f of food) {
+      if (!f.on || (f.by && f.by !== c)) continue;
+      const d = Math.hypot(f.p.x - x, (f.p.y - y) * 1.5, f.p.z - z);
+      if (d < bd) {
+        bd = d;
+        best = f;
+      }
+    }
+    if (best) best.by = c;
+    return best;
+  }
+  function startFeed(list, center) {
+    food = list;
+    const eaters = creatures
+      .filter((o) => free(o) && !o.model.school && (o.foot || 0.3) < 1.3 && !(SCARE[o.id] >= 2.4) && !GREET[o.id] && at(o).distanceTo(center) < 28)
+      .sort((a, b) => at(a).distanceTo(center) - at(b).distanceTo(center))
+      .slice(0, 7);
+    for (const c of eaters) begin(c, { kind: 'feed', bites: 0, food: null, wait: rand(0, 1.2) });
+    if (eaters.length) tellOnce('feed', FEED_SAY);
+    return eaters.length;
+  }
+
   // quiet: 특별한 사건이 벌어지는 중이면 새 임무를 시작하지 않음
   // 빈 물을 톡 치면 터지는 거품: 잠깐 그 자리를 무서워함
   const pokeAt = new THREE.Vector3();
@@ -251,6 +279,33 @@ export function createBehavior({ pos, floorY, say, spotlight }) {
         }
       }
       if (m.t > 45) return false;
+    } else if (m.kind === 'feed') {
+      // 먹이마다 한 마리씩 맡아서, 다 먹거나 세 입 먹으면 돌아감
+      if (m.t < m.wait) {
+        gx = m.x - Math.sin(m.heading);
+        gz = m.z - Math.cos(m.heading);
+        speed = c.place.speed || 0.4;
+      } else {
+        if (!m.food || !m.food.on) {
+          m.food = m.bites < 3 ? nearestFood(c, m.x, at(c).y, m.z) : null;
+          if (!m.food) return false;
+        }
+        const f = m.food.p;
+        const d = Math.hypot(f.x - m.x, f.z - m.z);
+        gx = f.x;
+        gz = f.z;
+        m.y = f.y;
+        speed = THREE.MathUtils.clamp(d * 1.1, 0.1, Math.max(1.1, (c.place.speed || 0.5) * 2));
+        turnRate = 2.6;
+        if (Math.hypot(d, f.y - at(c).y) < 0.22 + (c.foot || 0.3) * 0.55) {
+          m.food.on = false;
+          m.food.eaten = true;
+          m.food = null;
+          m.bites += 1;
+          m.pitch = -0.1;
+        }
+      }
+      if (m.t > 28) return false;
     } else {
       const G = GRAZERS[c.id];
       const d = Math.hypot(m.spot.x - m.x, m.spot.z - m.z);
@@ -334,5 +389,5 @@ export function createBehavior({ pos, floorY, say, spotlight }) {
     if (tellOnce(`breath-${c.id}`, ['🐢 거북이 숨 쉬러 올라왔어요!', '거북은 물고기와 달리 허파로 숨을 쉬어요. 물 위로 코를 내밀고 숨을 들이쉰 다음, 거품을 뽀글뽀글 뿜으며 다시 내려가요.'])) spotlight(c, 9, true);
   }
 
-  return { breath, reset, update, step, settle, sense, poke, startGreet, startHunt, startGraze };
+  return { breath, reset, update, step, settle, sense, poke, startFeed, startGreet, startHunt, startGraze };
 }
