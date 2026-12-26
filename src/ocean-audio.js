@@ -181,6 +181,16 @@ export function createOceanAudio() {
     o.stop(t + dur + 0.02);
   }
 
+  // 화면을 톡 쳤을 때: 짧고 또랑또랑한 보글보글
+  function burst(pan = 0) {
+    if (!live()) return;
+    const t = ctx.currentTime;
+    for (let i = 0; i < 16; i++) {
+      bubble(t + Math.pow(Math.random(), 1.8) * 0.6, rand(420, 1300), rand(0.03, 0.08), clampPan(pan + rand(-0.25, 0.25)), nodes.breath);
+    }
+  }
+  const clampPan = (v) => Math.max(-1, Math.min(1, v));
+
   function exhale() {
     if (!live()) return;
     const t = ctx.currentTime;
@@ -648,6 +658,7 @@ export function createOceanAudio() {
     update,
     inhale,
     exhale,
+    burst,
     setEnabled,
     isEnabled: () => enabled,
     onChange: (fn) => listeners.add(fn)

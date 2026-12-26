@@ -127,7 +127,16 @@ export function createBehavior({ pos, floorY, say, spotlight }) {
   }
 
   // quiet: 특별한 사건이 벌어지는 중이면 새 임무를 시작하지 않음
+  // 빈 물을 톡 치면 터지는 거품: 잠깐 그 자리를 무서워함
+  const pokeAt = new THREE.Vector3();
+  let pokeT = 0;
+  function poke(p) {
+    pokeAt.copy(p);
+    pokeT = 1.4;
+  }
+
   function update(dt, quiet) {
+    pokeT = Math.max(0, pokeT - dt);
     if (quiet) return;
     greetT -= dt;
     huntT -= dt;
@@ -300,6 +309,7 @@ export function createBehavior({ pos, floorY, say, spotlight }) {
           list.push(v.x, v.y, v.z, r);
         };
         add(pos, DIVER_SCARE);
+        if (pokeT > 0) add(pokeAt, 4.5 * Math.min(1, pokeT * 2));
         if (PREY.has(c.id)) for (const o of creatures) if (o !== c && SCARE[o.id]) add(at(o), SCARE[o.id]);
         school.minY = floorY(g.position.x, g.position.z) + 0.25 - g.position.y;
         school.maxY = -0.25 - g.position.y;
@@ -324,5 +334,5 @@ export function createBehavior({ pos, floorY, say, spotlight }) {
     if (tellOnce(`breath-${c.id}`, ['🐢 거북이 숨 쉬러 올라왔어요!', '거북은 물고기와 달리 허파로 숨을 쉬어요. 물 위로 코를 내밀고 숨을 들이쉰 다음, 거품을 뽀글뽀글 뿜으며 다시 내려가요.'])) spotlight(c, 9, true);
   }
 
-  return { breath, reset, update, step, settle, sense, startGreet, startHunt, startGraze };
+  return { breath, reset, update, step, settle, sense, poke, startGreet, startHunt, startGraze };
 }

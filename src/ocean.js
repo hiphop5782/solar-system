@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=294';
-import { buildLocator, preloadLocator } from './ocean-locator.js?v=294';
-import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=294';
-import * as DECOR from './ocean-decor.js?v=294';
-import { createOceanAudio } from './ocean-audio.js?v=294';
-import { LITE } from './ocean-textures.js?v=294';
-import { createBehavior } from './ocean-behavior.js?v=294';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=294';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=294';
-import { fitOneLine } from './tour-ui.js?v=294';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=294';
-import { createOceanDex } from './ocean-dex.js?v=294';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=295';
+import { buildLocator, preloadLocator } from './ocean-locator.js?v=295';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=295';
+import * as DECOR from './ocean-decor.js?v=295';
+import { createOceanAudio } from './ocean-audio.js?v=295';
+import { LITE } from './ocean-textures.js?v=295';
+import { createBehavior } from './ocean-behavior.js?v=295';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=295';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=295';
+import { fitOneLine } from './tour-ui.js?v=295';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=295';
+import { createOceanDex } from './ocean-dex.js?v=295';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -277,7 +277,7 @@ function createMotes(count) {
 }
 
 // 날숨 거품: 입 아래에서 나와 마스크 옆을 스쳐 수면으로 올라감
-const BUBBLE_MAX = 130;
+const BUBBLE_MAX = 220;
 function createBubbles() {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(BUBBLE_MAX * 3), 3));
@@ -2918,7 +2918,10 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         best = c;
       }
     }
-    if (!best) return;
+    if (!best) {
+      burstBubbles(x, y);
+      return;
+    }
     const isNew = !found.has(best.id);
     if (isNew) {
       found.add(best.id);
@@ -2927,6 +2930,29 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       renderBook();
     } else dex.meet(best.id);
     showCreature(best.id, isNew);
+  }
+
+  // 빈 물을 톡 치면 그 자리에서 거품이 보글보글 터지고, 근처 물고기 떼가 화들짝 흩어짐
+  const burstRay = new THREE.Raycaster();
+  function burstBubbles(x, y) {
+    if (!bubbles || camera.position.y > 0) return;
+    burstRay.setFromCamera(new THREE.Vector2((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2), camera);
+    const at = burstRay.ray.at(3.2, new THREE.Vector3());
+    at.y = THREE.MathUtils.clamp(at.y, floorY(at.x, at.z) + 0.3, SURFACE_Y - 0.4);
+    let n = 26;
+    for (const b of bubbles.pool) {
+      if (!n) break;
+      if (b.on) continue;
+      n--;
+      b.on = true;
+      b.p.set(at.x + (Math.random() - 0.5) * 0.5, at.y + (Math.random() - 0.5) * 0.35, at.z + (Math.random() - 0.5) * 0.5);
+      b.v = 0.25 + Math.random() * 0.6;
+      b.s = 0.015 + Math.random() * 0.05;
+      b.ph = Math.random() * 6.28;
+      b.side = 0;
+    }
+    behavior.poke(at);
+    audio.burst?.(THREE.MathUtils.clamp((x / window.innerWidth) * 2 - 1, -0.8, 0.8));
   }
 
   const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyC', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight'];
