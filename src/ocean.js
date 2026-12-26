@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=297';
-import { buildLocator, preloadLocator } from './ocean-locator.js?v=297';
-import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=297';
-import * as DECOR from './ocean-decor.js?v=297';
-import { createOceanAudio } from './ocean-audio.js?v=297';
-import { LITE } from './ocean-textures.js?v=297';
-import { createBehavior } from './ocean-behavior.js?v=297';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=297';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=297';
-import { fitOneLine } from './tour-ui.js?v=297';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=297';
-import { createOceanDex } from './ocean-dex.js?v=297';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=298';
+import { buildLocator, preloadLocator } from './ocean-locator.js?v=298';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=298';
+import * as DECOR from './ocean-decor.js?v=298';
+import { createOceanAudio } from './ocean-audio.js?v=298';
+import { LITE } from './ocean-textures.js?v=298';
+import { createBehavior } from './ocean-behavior.js?v=298';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=298';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=298';
+import { fitOneLine } from './tour-ui.js?v=298';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=298';
+import { createOceanDex } from './ocean-dex.js?v=298';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -419,6 +419,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   let scanTimer = 0;
   const watchedAt = new Map();
   let turnGoal = null;
+  let handsOff = 0; // 손을 뗀 지 몇 초 (사건 중이면 카메라가 사건을 천천히 따라봄)
   let hudTimer = 0;
   let pointer = null;
   let found = loadFound();
@@ -1374,7 +1375,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
 
   // 특별한 순간을 다이버 앞쪽(잘 보이는 곳)에서 시작. kind 가 없으면 저절로 일어나는(auto) 것 중에서 차례로
   // 사건이 펼쳐지는 둘레(m): 고래는 17m 밖에서 다가오며 돌고, 물고기 떼 사냥꾼은 18m 밖에서 들어옴
-  const EVENT_REACH = { bubblenet: 17, baitball: 14, mantacyclone: 10, jellybloom: 12, hatchlings: 6, hammerschool: 14, penguinrush: 10, dolphinpod: 12, botopod: 10, otterfamily: 8, hippowalk: 10 };
+  const EVENT_REACH = { bubblenet: 17, baitball: 14, mantacyclone: 10, jellybloom: 12, hatchlings: 6, hammerschool: 14, penguinrush: 10, dolphinpod: 12, botopod: 10, otterfamily: 8, hippowalk: 10, squidparade: 10 };
   function highestFloor(x, z, R) {
     let f = floorY(x, z);
     for (const k of [0.5, 1])
@@ -2906,6 +2907,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     const manual = fwd || turn || vert;
     if (manual && autoSwim) setAutoSwim(false);
     if (manual || pointer) turnGoal = null;
+    handsOff = manual || pointer ? 0 : handsOff + dt;
     // A·D(←·→)는 제자리에서 왼쪽·오른쪽으로 몸을 돌림
     if (turn) yaw = wrapAngle(yaw - turn * TURN_SPEED * (fast > 1 ? 1.5 : 1) * dt);
 
@@ -2916,6 +2918,11 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     if (autoSwim) {
       updateAutoSwim(dt);
     } else {
+      // 둘레를 도는 사건(돌고래·수달 등)이 화면 밖으로 나가지 않게, 손을 뗀 지 2.5초 지나면 천천히 따라봄
+      if (!turnGoal && stage?.current && handsOff > 2.5) {
+        const aim = aimAt(stage.current.focus);
+        steer(aim.yaw, aim.pitch, 1.1, dt, true);
+      }
       if (turnGoal) {
         steer(turnGoal.yaw, turnGoal.pitch, 3, dt);
         turnGoal.left -= dt;
