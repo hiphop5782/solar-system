@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { urchinGeo } from './ocean-models.js?v=296';
+import { urchinGeo } from './ocean-models.js?v=297';
 
 // 바닷속 특별한 순간(한 번씩 벌어지는 사건). 바다마다 SITE_EVENTS 에 적힌 사건이 가끔 일어남.
 //  - lava: 하와이 바닥 틈에서 용암이 '베개 모양'으로 밀려 나와 식으며 굳음. 실제 분출은 물을 흐리고 생물에게 위험해서
@@ -17,6 +17,7 @@ import { urchinGeo } from './ocean-models.js?v=296';
 //  - penguinrush: 젠투펭귄 무리가 한꺼번에 뛰어들어 거품 줄기를 끌며 둘레를 빠르게 돎
 //  - hammerschool: 귀상어 여러 무리가 머리 위를 천천히 맴돌다 깊은 곳으로 흩어짐
 //  - dolphinpod: 돌고래 무리가 다이버 둘레를 한 바퀴 돌며 번갈아 물 위로 뛰어올랐다 풍덩 들어감
+//  - botopod · otterfamily · hippowalk: 같은 방식으로 아마존 분홍돌고래, 한강 수달 가족, 나일 하마 가족이 둘레를 지나감
 export const SITE_EVENTS = {
   hawaii: ['lava', 'bubblenet', 'cleaning'],
   dokdo: ['baitball'],
@@ -26,6 +27,9 @@ export const SITE_EVENTS = {
   redsea: ['cleaning', 'dolphinpod'],
   jeju: ['haenyeo', 'jellybloom', 'dolphinpod'],
   kerama: ['hatchlings', 'dolphinpod'],
+  hangang: ['otterfamily'],
+  nile: ['hippowalk'],
+  amazon: ['botopod'],
   galapagos: ['hammerschool', 'baitball', 'cleaning'],
   antarctica: ['penguinrush', 'bubblenet']
 };
@@ -203,6 +207,42 @@ export const EVENT_INFO = {
     dist: 12,
     keep: 6,
     dy: 0
+  },
+  botopod: {
+    emoji: '🩷',
+    button: '🩷 분홍돌고래 무리',
+    auto: true,
+    title: '🩷 아마존강돌고래 무리가 왔어요!',
+    desc: '엄마와 아기 분홍돌고래들이 함께 다녀요. 흙탕물이라 앞이 잘 안 보여도 딸깍딸깍 소리를 내서 돌아오는 메아리로 길과 먹이를 찾아요.',
+    end: '🩷 분홍돌고래들이 물에 잠긴 숲으로 들어갔어요',
+    endDesc: '비가 많이 오는 철이 되면 아마존강이 숲까지 넘쳐흘러요. 보토는 그때 나무 사이를 헤엄치며 물고기를 잡아요.',
+    dist: 10,
+    keep: 5,
+    dy: 0
+  },
+  otterfamily: {
+    emoji: '🦦',
+    button: '🦦 수달 가족',
+    auto: true,
+    title: '🦦 수달 가족이 헤엄쳐 와요!',
+    desc: '엄마 수달 뒤로 아기 수달 두 마리가 졸졸 따라와요. 물 위에 둥둥 떠서 가다가 가끔 쏙 잠수해서 물고기를 찾아요.',
+    end: '🦦 수달 가족이 강가 굴로 돌아갔어요',
+    endDesc: '수달은 천연기념물이자 멸종위기 야생생물이에요. 한강 물이 깨끗해지면서 수달 가족이 사는 모습이 다시 보이기 시작했어요.',
+    dist: 8,
+    keep: 4,
+    dy: -1.6 // 수면에 뜬 수달을 아래에서 올려다봄
+  },
+  hippowalk: {
+    emoji: '🦛',
+    button: '🦛 하마 가족',
+    auto: true,
+    title: '🦛 하마 가족이 강바닥을 걸어가요!',
+    desc: '하마는 몸이 무거워서 물에 뜨지 않아요. 그래서 강바닥을 통통 튀듯 걸어 다녀요. 아기 하마는 엄마 곁에 꼭 붙어 있어요.',
+    end: '🦛 하마 가족이 물가로 올라갔어요',
+    endDesc: '하마는 낮에는 물속에서 쉬고, 밤이 되면 물 밖으로 나가 풀을 뜯어요. 하룻밤에 풀을 40kg 가까이 먹는대요.',
+    dist: 10,
+    keep: 5,
+    dy: 1.2
   }
 };
 
@@ -1852,42 +1892,66 @@ export function createEventStage(ctx) {
     return true;
   }
 
-  // ---------- 🐬 돌고래 무리 ----------
-  function startDolphins(center, viewer) {
+  // ---------- 🐬 무리 지어 둘레를 도는 친구들 (돌고래·보토·수달 가족·하마 가족) ----------
+  // lane: 'mid' 물 가운데(숨 쉴 때 수면 위로 hop), 'surface' 수면에 떠서 가끔 잠수, 'floor' 강바닥을 걷다가 가끔 숨 쉬러 올라감
+  const POD = {
+    dolphinpod: { id: 'dolphin', scales: [1, 1, 1, 1, 1, 1, 1], R: 8, v: 3.2, lane: 'mid', top: 0.3, hopK: 1.1, sound: 'dolphin', splash: true, end: 36,
+      say: ['🐬 왜 물 위로 뛰어오를까요?', '돌고래는 물고기가 아니라 우리처럼 허파로 숨 쉬는 동물이에요. 머리 꼭대기 숨구멍을 물 밖으로 내밀어 숨을 쉬고, 뛰어오르면 물의 저항이 줄어서 힘을 아끼며 빨리 갈 수 있어요.'] },
+    botopod: { id: 'boto', scales: [1, 1], R: 7, v: 1.9, lane: 'mid', top: -0.15, hopK: 0.8, sound: 'dolphin', splash: false, end: 40,
+      say: ['🩷 왜 분홍색일까요?', '아기 보토는 회색으로 태어나서 자랄수록 분홍빛이 돌아요. 살갗 바로 밑 핏줄이 비쳐 보이고, 다투다 생긴 상처가 아물면서 더 분홍색이 된대요.'] },
+    otterfamily: { id: 'riverotter', scales: [1, 0.62, 0.58], R: 5, v: 1.5, lane: 'surface', top: -0.28, hopK: 0.9, sound: null, splash: true, end: 34,
+      say: ['🦦 수달은 물속에서 왜 안 추울까요?', '수달 털은 아주 촘촘해서 털 사이에 공기를 품어요. 이 공기층이 담요처럼 몸을 감싸서 차가운 물이 살갗까지 닿지 않아요.'] },
+    hippowalk: { id: 'hippo', scales: [1, 0.92, 0.5], R: 6.5, v: 0.75, lane: 'floor', top: -0.55, hopK: 0.45, sound: null, splash: false, end: 46,
+      say: ['🫧 하마가 숨 쉬러 올라가요', '하마는 몇 분마다 바닥을 박차고 올라가 콧구멍만 물 밖으로 내밀고 숨을 쉬어요. 잠든 채로도 저절로 올라갔다 내려온대요.'] }
+  };
+  const _box = new THREE.Box3();
+  function startPod(kind, center, viewer) {
+    const cfg = POD[kind];
     const c = center.clone();
     const floor = ctx.floorY(c.x, c.z);
     c.y = THREE.MathUtils.clamp(floor + 3.5, -9, -2.4);
     const a0 = viewer ? Math.atan2(viewer.z - c.z, viewer.x - c.x) + Math.PI * 0.75 : 0;
     const pod = [];
-    for (let i = 0; i < 7; i++) {
-      const m = ctx.makeCreature('dolphin');
+    cfg.scales.forEach((k, i) => {
+      const m = ctx.makeCreature(cfg.id);
       m.group.rotation.order = 'YXZ';
+      m.group.scale.multiplyScalar(k);
+      // 발바닥(모델 맨 아래)이 바닥에 닿게 얼마나 띄울지
+      _box.setFromObject(m.group);
+      const lift = Number.isFinite(_box.min.y) ? m.group.position.y - _box.min.y : 0.5;
       m.group.visible = false;
-      group.add(solid(m.group, 1.2, 0.8));
-      // 줄지어 따라오되 바깥·안쪽으로 조금씩 벌어짐
-      pod.push({ m, i, lag: i * 0.11 + rand(-0.03, 0.03), dr: rand(-1.6, 1.6), dy: rand(-0.8, 0.8), ph: rand(0, 6.28), up: false, prev: new THREE.Vector3(), vel: new THREE.Vector3() });
-    }
-    return { kind: 'dolphinpod', t: 0, focus: c.clone(), center: c, pod, ang: a0, said: 0, talk: 1 };
+      group.add(solid(m.group, Math.max(0.5, 1.2 * k), 0.8));
+      // 줄지어 따라오되 바깥·안쪽으로 조금씩 벌어짐 (아기는 엄마 바로 옆)
+      const baby = k < 0.7;
+      pod.push({ m, i, k, lift, lag: i * (cfg.lane === 'mid' ? 0.11 : 0.16) + rand(-0.03, 0.03), dr: baby ? rand(-0.8, 0.8) : rand(-1.6, 1.6), dy: rand(-0.8, 0.8), ph: rand(0, 6.28), up: false, prev: new THREE.Vector3(), vel: new THREE.Vector3() });
+    });
+    return { kind, cfg, t: 0, focus: c.clone(), center: c, pod, ang: a0, said: 0, talk: 1 };
   }
-  function updateDolphins(e, dt, t) {
+  function updatePod(e, dt, t) {
+    const cfg = e.cfg;
     e.t += dt;
     const T = e.t;
     const c = e.center;
     const come = smooth(T, 0, 7);
-    const leave = smooth(T, 26, 34);
-    const R = THREE.MathUtils.lerp(26, 8, come) + leave * 30;
-    e.ang += (dt * 3.2) / R; // 가까이서는 초속 3m 남짓
-    const top = 0.3; // 수면(y=0) 위로 살짝 튀어 오름
+    const leave = smooth(T, cfg.end - 10, cfg.end - 2);
+    const R = THREE.MathUtils.lerp(cfg.lane === 'floor' ? 16 : 26, cfg.R, come) + leave * (cfg.lane === 'floor' ? 18 : 30);
+    e.ang += (dt * cfg.v) / R;
     let n = 0;
     _hp.set(0, 0, 0);
     for (const p of e.pod) {
       const o = p.m.group;
       const a = e.ang - p.lag;
       const r = R + p.dr;
-      // 몇 초마다 한 마리씩 물 위로 뛰어오름 (숨쉬기)
-      const hop = smooth(Math.sin(T * 1.1 + p.ph + p.i * 0.9), 0.55, 1);
-      const y = THREE.MathUtils.lerp(c.y + p.dy + Math.sin(T * 0.7 + p.i) * 0.4, top, hop * (1 - leave));
-      v.set(c.x + Math.cos(a) * r, y - leave * 3, c.z + Math.sin(a) * r);
+      const x = c.x + Math.cos(a) * r;
+      const z = c.z + Math.sin(a) * r;
+      // 몇 초마다 한 마리씩: 돌고래는 뛰어오르고, 수달은 잠수하고, 하마는 숨 쉬러 올라감
+      const hop = smooth(Math.sin(T * cfg.hopK + p.ph + p.i * 0.9), 0.55, 1) * (1 - leave);
+      const ground = ctx.floorY(x, z);
+      let y;
+      if (cfg.lane === 'mid') y = THREE.MathUtils.lerp(c.y + p.dy + Math.sin(T * 0.7 + p.i) * 0.4, cfg.top, hop) - leave * 3;
+      else if (cfg.lane === 'surface') y = THREE.MathUtils.lerp(cfg.top + Math.sin(T * 2 + p.i) * 0.03, Math.max(ground + 0.8, -2.6), hop);
+      else y = THREE.MathUtils.lerp(ground + p.lift + Math.abs(Math.sin(T * 2.2 + p.i)) * 0.12, cfg.top - 0.6 * p.k, hop);
+      v.set(x, y, z);
       if (!o.visible) {
         o.visible = true;
         o.position.copy(v);
@@ -1896,28 +1960,31 @@ export function createEventStage(ctx) {
       o.position.copy(v);
       p.vel.subVectors(v, p.prev).divideScalar(Math.max(dt, 1e-4));
       p.prev.copy(v);
-      orient(o, p.vel.x, p.vel.y, p.vel.z, dt, 3);
-      p.m.animate(t * 1.4 + p.i * 1.3);
-      const up = o.position.y > 0;
+      // 하마는 고개를 크게 숙였다 들지 않게 위아래 기울기를 줄임
+      orient(o, p.vel.x, cfg.lane === 'floor' ? p.vel.y * 0.25 : p.vel.y, p.vel.z, dt, 3);
+      p.m.animate(t * (cfg.lane === 'floor' ? 1 : 1.4) + p.i * 1.3);
+      const up = o.position.y > (cfg.lane === 'mid' ? 0 : -0.5);
       if (up !== p.up) {
         p.up = up;
         bubbles.spawn(o.position.x, -0.1, o.position.z, { vy: rand(0.3, 0.6), s: rand(0.03, 0.06), life: 2, froth: 0.6, top: -0.06 });
-        if (!up && come > 0.9) ctx.sound('splash', o.position, {});
+        if (cfg.splash && come > 0.9 && (cfg.lane === 'mid' ? !up : up)) ctx.sound('splash', o.position, {});
       }
       _hp.add(o.position);
       n++;
     }
     if (n) e.focus.lerp(_hp.divideScalar(n), 1 - Math.exp(-1.5 * dt));
-    e.talk -= dt;
-    if (e.talk < 0) {
-      e.talk = rand(1.5, 3.5);
-      ctx.sound('dolphin', e.focus, {});
+    if (cfg.sound) {
+      e.talk -= dt;
+      if (e.talk < 0) {
+        e.talk = rand(1.5, 3.5);
+        ctx.sound(cfg.sound, e.focus, {});
+      }
     }
     if (T > 11 && !e.said) {
       e.said = 1;
-      ctx.say('🐬 왜 물 위로 뛰어오를까요?', '돌고래는 물고기가 아니라 우리처럼 허파로 숨 쉬는 동물이에요. 머리 꼭대기 숨구멍을 물 밖으로 내밀어 숨을 쉬고, 뛰어오르면 물의 저항이 줄어서 힘을 아끼며 빨리 갈 수 있어요.');
+      ctx.say(...cfg.say);
     }
-    if (T > 36) {
+    if (T > cfg.end) {
       for (const p of e.pod) drop(p.m.group);
       return false;
     }
@@ -1943,7 +2010,10 @@ export function createEventStage(ctx) {
         otterlunch: () => startOtter(center, viewer),
         penguinrush: () => startPenguins(center, viewer),
         hammerschool: () => startHammers(center, viewer),
-        dolphinpod: () => startDolphins(center, viewer)
+        dolphinpod: () => startPod('dolphinpod', center, viewer),
+        botopod: () => startPod('botopod', center, viewer),
+        otterfamily: () => startPod('otterfamily', center, viewer),
+        hippowalk: () => startPod('hippowalk', center, viewer)
       };
       ev = starts[kind]?.() || null;
       return ev;
@@ -1957,7 +2027,7 @@ export function createEventStage(ctx) {
       spawnPts.update(dt, t, 0.06);
       if (ev?.kind !== 'cleaning') updateStation(dt, t, null);
       if (!ev) return null;
-      const updates = { lava: updateLava, baitball: updateBait, bubblenet: updateNet, cleaning: updateClean, mantacyclone: updateCyclone, spawning: updateSpawning, hatchlings: updateHatch, jellybloom: updateJelly, haenyeo: updateHaenyeo, otterlunch: updateOtter, penguinrush: updatePenguins, hammerschool: updateHammers, dolphinpod: updateDolphins };
+      const updates = { lava: updateLava, baitball: updateBait, bubblenet: updateNet, cleaning: updateClean, mantacyclone: updateCyclone, spawning: updateSpawning, hatchlings: updateHatch, jellybloom: updateJelly, haenyeo: updateHaenyeo, otterlunch: updateOtter, penguinrush: updatePenguins, hammerschool: updateHammers, dolphinpod: updatePod, botopod: updatePod, otterfamily: updatePod, hippowalk: updatePod };
       const going = updates[ev.kind](ev, dt, t);
       keepAboveFloor();
       if (!going) {

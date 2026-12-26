@@ -46,7 +46,7 @@ export const SEA_FACTS = {
   kobudai: { sci: 'Semicossyphus reticulatus', len: 1.0, size: '최대 1m', depth: '5–30m', food: '소라, 성게, 게, 조개', fact: '단단한 이빨로 소라 껍데기도 와작 깨 먹어요. 밤에는 바위 틈에서 자요.' },
   octopus: { sci: 'Octopus vulgaris', len: 1.0, size: '팔까지 약 1m', depth: '1–50m', food: '게, 조개, 새우', life: '1–2년', fact: '심장이 3개, 피는 파란색이에요. 다리마다 신경이 많아 다리가 따로 생각하듯 움직여요.' },
   moonjelly: { sci: 'Aurelia 속', len: 0.3, size: '지름 20–30cm', depth: '수면–20m', food: '아주 작은 플랑크톤', life: '보통 1년 안팎', fact: '네잎클로버 무늬는 알과 정자를 만드는 곳이에요. 어릴 땐 바닥에 붙은 작은 폴립으로 살아요.' },
-  dolphin: { sci: 'Tursiops aduncus', len: 2.6, size: '2–2.6m', depth: '수면–30m', food: '물고기, 오징어', life: '약 40년', status: 'NT', fact: '제주 바다에는 약 120마리만 살고 있어서 해양보호생물로 지정해 지켜요.' },
+  dolphin: { sci: 'Tursiops aduncus', len: 2.6, size: '2–2.6m', depth: '수면–30m', food: '물고기, 오징어', life: '약 40년', status: 'NT', fact: '따뜻한 바다의 바닷가 가까이에 살아요. 우리나라에서는 제주 바다에만 약 120마리가 살아서 해양보호생물로 지정해 지켜요.' },
   seahorse: { sci: 'Hippocampus 속', len: 0.15, size: '10–15cm', depth: '1–20m', food: '아주 작은 새우', life: '1–5년', fact: '두 눈을 따로따로 굴려서 앞과 뒤를 한꺼번에 볼 수 있어요.' },
   garibaldi: { sci: 'Hypsypops rubicundus', len: 0.3, size: '약 30cm', depth: '수면–30m', food: '해면, 갯지렁이, 작은 새우', life: '15년 넘게', fact: '캘리포니아주를 대표하는 바닷물고기라서 함부로 잡으면 안 돼요.' },
   sardine: { sci: 'Sardinops sagax', len: 0.25, size: '20–25cm', depth: '수면–50m', food: '플랑크톤', fact: '수천 마리가 함께 움직이면 사냥꾼이 한 마리를 골라 쫓기가 무척 어려워요.' },
