@@ -1232,7 +1232,7 @@ function loadStatueGlb() {
   draco.setDecoderPath('./src/assets/draco/');
   loader.setDRACOLoader(draco);
   statueJob = loader
-    .loadAsync('./src/assets/models/liberty-statue.glb?v=294')
+    .loadAsync('./src/assets/models/liberty-statue.glb?v=295')
     .then((g) => g.scene)
     .catch((e) => {
       console.warn('[liberty] glb', e);
