@@ -8,6 +8,7 @@ const MAP_URL = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textu
 const PLACE = {
   reef: ['호주', '퀸즐랜드 북동쪽 바다'],
   jeju: ['대한민국', '제주도 서귀포 앞바다'],
+  kerama: ['일본', '오키나와 나하 서쪽 게라마 제도'],
   kelp: ['미국', '캘리포니아 몬터레이만'],
   maldives: ['몰디브', '인도양 한가운데 산호섬'],
   redsea: ['이집트', '시나이반도 남쪽 끝 홍해'],

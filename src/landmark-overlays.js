@@ -1,21 +1,21 @@
 // 명소 덧씌우기: Gemini GLB 파일은 그대로 두고, 불러온 사본에서 옛 명소만 감춘 뒤 실제 모습을 본뜬 새 모델을 붙임.
 // 대상: N서울타워(서울 본 모델), 이순신·세종대왕 동상(광화문 청크), 도쿄타워, 자유의 여신상.
 import * as THREE from 'three';
-import { buildGwanghwamunGate, buildGwanghwamunProps } from './gwanghwamun-gate.js?v=295';
-import { applyPaving } from './world-pave.js?v=295';
-import { applyCurtainWalls, setCurtainWallNight } from './gangnam-detail.js?v=295';
-import { buildGyeongbokgung, clearOldGyeongbokgung, cutPondTerrain } from './gyeongbokgung.js?v=295';
-import { build63, clearOld63, buildDDP, clearOldDDP, buildSevit, clearOldSevit } from './seoul-icons.js?v=295';
-import { buildMuseum, clearOldMuseum } from './museum-kr.js?v=295';
-import { buildSeoulStation, clearOldSeoulStation } from './seoul-station.js?v=295';
-import { buildSeoulCityHall, clearOldCityHall } from './seoul-cityhall.js?v=295';
-import { buildMyeongdongCathedral, clearOldCathedral } from './myeongdong-cathedral.js?v=295';
-import { buildBusanSurround } from './busan-surround.js?v=295';
-import { buildBusanCore } from './busan-core.js?v=295';
-import { buildHarborBridge } from './busan-harbor-bridge.js?v=295';
-import { buildNYHarbor } from './ny-harbor.js?v=295';
-import { buildSungnyemunSite } from './sungnyemun-site.js?v=295';
-import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=295';
+import { buildGwanghwamunGate, buildGwanghwamunProps } from './gwanghwamun-gate.js?v=296';
+import { applyPaving } from './world-pave.js?v=296';
+import { applyCurtainWalls, setCurtainWallNight } from './gangnam-detail.js?v=296';
+import { buildGyeongbokgung, clearOldGyeongbokgung, cutPondTerrain } from './gyeongbokgung.js?v=296';
+import { build63, clearOld63, buildDDP, clearOldDDP, buildSevit, clearOldSevit } from './seoul-icons.js?v=296';
+import { buildMuseum, clearOldMuseum } from './museum-kr.js?v=296';
+import { buildSeoulStation, clearOldSeoulStation } from './seoul-station.js?v=296';
+import { buildSeoulCityHall, clearOldCityHall } from './seoul-cityhall.js?v=296';
+import { buildMyeongdongCathedral, clearOldCathedral } from './myeongdong-cathedral.js?v=296';
+import { buildBusanSurround } from './busan-surround.js?v=296';
+import { buildBusanCore } from './busan-core.js?v=296';
+import { buildHarborBridge } from './busan-harbor-bridge.js?v=296';
+import { buildNYHarbor } from './ny-harbor.js?v=296';
+import { buildSungnyemunSite } from './sungnyemun-site.js?v=296';
+import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=296';
 
 const active = new Set(); // 밤낮·깜빡임을 받을 덧씌운 모델들
 let nightNow = 0;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { urchinGeo } from './ocean-models.js?v=295';
+import { urchinGeo } from './ocean-models.js?v=296';
 
 // 바닷속 특별한 순간(한 번씩 벌어지는 사건). 바다마다 SITE_EVENTS 에 적힌 사건이 가끔 일어남.
 //  - lava: 하와이 바닥 틈에서 용암이 '베개 모양'으로 밀려 나와 식으며 굳음. 실제 분출은 물을 흐리고 생물에게 위험해서
@@ -16,14 +16,16 @@ import { urchinGeo } from './ocean-models.js?v=295';
 //  - otterlunch: 해달이 바닥에서 성게와 돌을 주워 와 물 위에 누워 배 위 돌에 콩콩 깨 먹음
 //  - penguinrush: 젠투펭귄 무리가 한꺼번에 뛰어들어 거품 줄기를 끌며 둘레를 빠르게 돎
 //  - hammerschool: 귀상어 여러 무리가 머리 위를 천천히 맴돌다 깊은 곳으로 흩어짐
+//  - dolphinpod: 돌고래 무리가 다이버 둘레를 한 바퀴 돌며 번갈아 물 위로 뛰어올랐다 풍덩 들어감
 export const SITE_EVENTS = {
   hawaii: ['lava', 'bubblenet', 'cleaning'],
   dokdo: ['baitball'],
   kelp: ['baitball', 'otterlunch'],
   maldives: ['baitball', 'cleaning', 'mantacyclone'],
   reef: ['cleaning', 'spawning', 'hatchlings'],
-  redsea: ['cleaning'],
-  jeju: ['haenyeo', 'jellybloom'],
+  redsea: ['cleaning', 'dolphinpod'],
+  jeju: ['haenyeo', 'jellybloom', 'dolphinpod'],
+  kerama: ['hatchlings', 'dolphinpod'],
   galapagos: ['hammerschool', 'baitball', 'cleaning'],
   antarctica: ['penguinrush', 'bubblenet']
 };
@@ -186,6 +188,18 @@ export const EVENT_INFO = {
     desc: '갈라파고스 다윈섬·울프섬 바다에서는 낮이면 귀상어 수십~수백 마리가 떼 지어 천천히 맴돌아요. 무서워 보여도 사람을 먼저 공격하는 일은 거의 없어요.',
     end: '🦈 귀상어 떼가 깊은 곳으로 사라졌어요',
     endDesc: '귀상어는 낮에는 떼로 모여 지내다가, 밤이 되면 흩어져 혼자 사냥하러 가요.',
+    dist: 12,
+    keep: 6,
+    dy: 0
+  },
+  dolphinpod: {
+    emoji: '🐬',
+    button: '🐬 돌고래 무리',
+    auto: true,
+    title: '🐬 돌고래 무리가 놀러 왔어요!',
+    desc: '돌고래 여러 마리가 줄지어 다이버 둘레를 빙 돌아요. 서로 휘파람 소리와 딸깍딸깍 소리로 이야기하며 함께 다녀요.',
+    end: '🐬 돌고래들이 먼바다로 떠났어요',
+    endDesc: '돌고래는 가족과 친구끼리 무리를 지어 살아요. 저마다 이름처럼 쓰는 자기만의 휘파람 소리가 있어서 서로 부를 수 있대요.',
     dist: 12,
     keep: 6,
     dy: 0
@@ -1838,6 +1852,78 @@ export function createEventStage(ctx) {
     return true;
   }
 
+  // ---------- 🐬 돌고래 무리 ----------
+  function startDolphins(center, viewer) {
+    const c = center.clone();
+    const floor = ctx.floorY(c.x, c.z);
+    c.y = THREE.MathUtils.clamp(floor + 3.5, -9, -2.4);
+    const a0 = viewer ? Math.atan2(viewer.z - c.z, viewer.x - c.x) + Math.PI * 0.75 : 0;
+    const pod = [];
+    for (let i = 0; i < 7; i++) {
+      const m = ctx.makeCreature('dolphin');
+      m.group.rotation.order = 'YXZ';
+      m.group.visible = false;
+      group.add(solid(m.group, 1.2, 0.8));
+      // 줄지어 따라오되 바깥·안쪽으로 조금씩 벌어짐
+      pod.push({ m, i, lag: i * 0.11 + rand(-0.03, 0.03), dr: rand(-1.6, 1.6), dy: rand(-0.8, 0.8), ph: rand(0, 6.28), up: false, prev: new THREE.Vector3(), vel: new THREE.Vector3() });
+    }
+    return { kind: 'dolphinpod', t: 0, focus: c.clone(), center: c, pod, ang: a0, said: 0, talk: 1 };
+  }
+  function updateDolphins(e, dt, t) {
+    e.t += dt;
+    const T = e.t;
+    const c = e.center;
+    const come = smooth(T, 0, 7);
+    const leave = smooth(T, 26, 34);
+    const R = THREE.MathUtils.lerp(26, 8, come) + leave * 30;
+    e.ang += (dt * 3.2) / R; // 가까이서는 초속 3m 남짓
+    const top = 0.3; // 수면(y=0) 위로 살짝 튀어 오름
+    let n = 0;
+    _hp.set(0, 0, 0);
+    for (const p of e.pod) {
+      const o = p.m.group;
+      const a = e.ang - p.lag;
+      const r = R + p.dr;
+      // 몇 초마다 한 마리씩 물 위로 뛰어오름 (숨쉬기)
+      const hop = smooth(Math.sin(T * 1.1 + p.ph + p.i * 0.9), 0.55, 1);
+      const y = THREE.MathUtils.lerp(c.y + p.dy + Math.sin(T * 0.7 + p.i) * 0.4, top, hop * (1 - leave));
+      v.set(c.x + Math.cos(a) * r, y - leave * 3, c.z + Math.sin(a) * r);
+      if (!o.visible) {
+        o.visible = true;
+        o.position.copy(v);
+        p.prev.copy(v);
+      }
+      o.position.copy(v);
+      p.vel.subVectors(v, p.prev).divideScalar(Math.max(dt, 1e-4));
+      p.prev.copy(v);
+      orient(o, p.vel.x, p.vel.y, p.vel.z, dt, 3);
+      p.m.animate(t * 1.4 + p.i * 1.3);
+      const up = o.position.y > 0;
+      if (up !== p.up) {
+        p.up = up;
+        bubbles.spawn(o.position.x, -0.1, o.position.z, { vy: rand(0.3, 0.6), s: rand(0.03, 0.06), life: 2, froth: 0.6, top: -0.06 });
+        if (!up && come > 0.9) ctx.sound('splash', o.position, {});
+      }
+      _hp.add(o.position);
+      n++;
+    }
+    if (n) e.focus.lerp(_hp.divideScalar(n), 1 - Math.exp(-1.5 * dt));
+    e.talk -= dt;
+    if (e.talk < 0) {
+      e.talk = rand(1.5, 3.5);
+      ctx.sound('dolphin', e.focus, {});
+    }
+    if (T > 11 && !e.said) {
+      e.said = 1;
+      ctx.say('🐬 왜 물 위로 뛰어오를까요?', '돌고래는 물고기가 아니라 우리처럼 허파로 숨 쉬는 동물이에요. 머리 꼭대기 숨구멍을 물 밖으로 내밀어 숨을 쉬고, 뛰어오르면 물의 저항이 줄어서 힘을 아끼며 빨리 갈 수 있어요.');
+    }
+    if (T > 36) {
+      for (const p of e.pod) drop(p.m.group);
+      return false;
+    }
+    return true;
+  }
+
   return {
     get current() {
       return ev;
@@ -1856,7 +1942,8 @@ export function createEventStage(ctx) {
         haenyeo: () => startHaenyeo(center, viewer),
         otterlunch: () => startOtter(center, viewer),
         penguinrush: () => startPenguins(center, viewer),
-        hammerschool: () => startHammers(center, viewer)
+        hammerschool: () => startHammers(center, viewer),
+        dolphinpod: () => startDolphins(center, viewer)
       };
       ev = starts[kind]?.() || null;
       return ev;
@@ -1870,7 +1957,7 @@ export function createEventStage(ctx) {
       spawnPts.update(dt, t, 0.06);
       if (ev?.kind !== 'cleaning') updateStation(dt, t, null);
       if (!ev) return null;
-      const updates = { lava: updateLava, baitball: updateBait, bubblenet: updateNet, cleaning: updateClean, mantacyclone: updateCyclone, spawning: updateSpawning, hatchlings: updateHatch, jellybloom: updateJelly, haenyeo: updateHaenyeo, otterlunch: updateOtter, penguinrush: updatePenguins, hammerschool: updateHammers };
+      const updates = { lava: updateLava, baitball: updateBait, bubblenet: updateNet, cleaning: updateClean, mantacyclone: updateCyclone, spawning: updateSpawning, hatchlings: updateHatch, jellybloom: updateJelly, haenyeo: updateHaenyeo, otterlunch: updateOtter, penguinrush: updatePenguins, hammerschool: updateHammers, dolphinpod: updateDolphins };
       const going = updates[ev.kind](ev, dt, t);
       keepAboveFloor();
       if (!going) {
