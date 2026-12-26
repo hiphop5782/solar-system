@@ -73,7 +73,7 @@ function rasterRoads(P, tris, cell) {
   };
 }
 
-function detailForMesh(o) {
+function detailForMesh(o, excludeRect = null) {
   const geo = o.geometry;
   const pos = geo.getAttribute('position');
   if (!pos || pos.count < 3) return null;
@@ -145,6 +145,7 @@ function detailForMesh(o) {
     if ((P[c * 3] - ax) * nx + (P[c * 3 + 2] - az) * nz < 0) { nx = -nx; nz = -nz; }
     // 바깥 바로 옆이 또 차도면(겹친 길·교차로) 테두리가 아님
     const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    if (excludeRect && mx >= excludeRect[0] && mx <= excludeRect[1] && mz >= excludeRect[2] && mz <= excludeRect[3]) continue;
     if (onRoad(mx - nx * 1.4 * unit, mz - nz * 1.4 * unit)) continue;
     if (onSeam(ax, az, bx, bz)) continue;
     // 연석: 바깥으로 0.35m, 0.18m 높이 (옆면 + 윗면)
@@ -235,8 +236,8 @@ function detailForMesh(o) {
   return g;
 }
 
-/** 서울 청크를 불러올 때 부름 */
-export function addRoadDetail(model, { lite = false } = {}) {
+/** 서울 청크 및 도시 디오라마를 불러올 때 부름 */
+export function addRoadDetail(model, { lite = false, excludeRect = null, delayMs = 300, onAdded = null } = {}) {
   if (lite || !model || model.userData.roadDetail) return;
   model.userData.roadDetail = true;
   model.updateMatrixWorld(true);
@@ -249,13 +250,16 @@ export function addRoadDetail(model, { lite = false } = {}) {
   // 큰 청크에서 한 번에 다 하면 프레임이 끊기니 메시마다 나눠서
   let i = 0;
   const step = () => {
-    if (i >= targets.length) return;
+    if (!model.parent || i >= targets.length) return;
     const o = targets[i++];
     if (o.parent) {
-      const d = detailForMesh(o);
-      if (d) o.add(d);
+      const d = detailForMesh(o, excludeRect);
+      if (d) {
+        o.add(d);
+        onAdded?.(d);
+      }
     }
     setTimeout(step, 40);
   };
-  setTimeout(step, 300);
+  setTimeout(step, delayMs);
 }

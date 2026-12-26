@@ -15,14 +15,99 @@ import { buildBusanCore } from './busan-core.js?v=300';
 import { buildHarborBridge } from './busan-harbor-bridge.js?v=300';
 import { buildNYHarbor } from './ny-harbor.js?v=300';
 import { buildSungnyemunSite } from './sungnyemun-site.js?v=300';
+import { attachLocalReflection } from './local-reflection.js?v=300';
 import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=300';
+import { buildParisEiffelHero, buildLondonBigBenHero, buildRomeColosseumHero, buildSydneyOperaHero, buildAgraTajHero, buildRioChristHero } from './overseas-heroes.js?v=300';
+import { buildParisSurround } from './paris-city.js?v=301';
+import { buildLondonSurround } from './london-city.js?v=301';
+
+const LITE_MODE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
+
+const CURTAIN_WALL_IDS = new Set([
+  'city-gangnam-yeoksam', 'city-coex-samsung', 'city-yeouido-63-mapo', 'city-yeouido-west-assembly',
+  'city-jamsil-lotte', 'city-sinsa-apgujeong', 'city-seocho-arts', 'city-euljiro-jongno',
+  'city-seoul-cityhall', 'city-sungnyemun-seosomun', 'city-chungmuro-myeongdong', 'city-gangseo-magok',
+  'city-sangam-dmc', 'city-guro-gasan', 'city-seongsu-forest', 'city-cheongnyangni-koreauniv',
+  'city-dongdaemun', 'namsan-seoul-station',
+  'kr-busan-haeundae', 'kr-busan-gwangalli', 'kr-busan-nampodong', 'kr-incheon-songdo',
+  'kr-daejeon-expo', 'kr-daegu-83tower', 'kr-sejong-lake', 'kr-ulsan-taehwagang', 'kr-gwangju-acc',
+  'tokyo-tower', 'jp-tokyo-asakusa', 'jp-tokyo-shibuya', 'jp-yokohama-minato',
+  'jp-tokyo-shinjuku', 'jp-osaka-castle', 'jp-hiroshima-peace', 'jp-sapporo-odori',
+  'dubai-burj', 'sg-marina-bay', 'hk-victoria-harbour', 'tw-taipei-101',
+  'london-bigben', 'sydney-opera', 'ny-liberty'
+]);
+
+const ROAD_PAVE_IDS = new Set([
+  'city-gangnam-yeoksam', 'city-seoul-cityhall', 'namsan-seoul-station',
+  'city-sungnyemun-seosomun', 'city-yeouido-63-mapo', 'city-coex-samsung',
+  'jp-tokyo-shibuya', 'jp-tokyo-asakusa', 'jp-tokyo-shinjuku',
+  'paris-eiffel', 'london-bigben', 'kr-busan-haeundae',
+  'dubai-burj', 'sg-marina-bay', 'hk-victoria-harbour', 'tw-taipei-101', 'es-sagrada-familia'
+]);
+
+const LOCAL_REFL_TARGETS = {
+  'jp-yokohama-minato': new THREE.Vector3(-551, 145, -9),
+  'jp-tokyo-shibuya': new THREE.Vector3(165, 115, 90),
+  'jp-tokyo-shinjuku': new THREE.Vector3(-389, 130, 0),
+  'dubai-burj': new THREE.Vector3(0, 260, 0),
+  'sg-marina-bay': new THREE.Vector3(0, 125, 45),
+  'hk-victoria-harbour': new THREE.Vector3(-590, 210, 312),
+  'tw-taipei-101': new THREE.Vector3(0, 215, 0),
+  'sydney-opera': new THREE.Vector3(0, 35, 0),
+  'kr-incheon-songdo': new THREE.Vector3(-409, 135, -82),
+  'kr-busan-haeundae': new THREE.Vector3(-680, 120, -170)
+};
+
+function attachRoadPaving(model) {
+  if (LITE_MODE) return null;
+  if (!applyPaving(model, [[/Roads|Parking/, /^RoadAsphalt/, 'asphalt']])) return null;
+  const env = envCube();
+  const paved = [];
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (m?.userData.paveUniforms && !paved.includes(m)) {
+        m.envMap = env;
+        m.envMapIntensity = 0.7;
+        paved.push(m);
+      }
+    }
+  });
+  return (b) => {
+    for (const m of paved) m.envMapIntensity = 0.7 * (1 - 0.75 * b);
+  };
+}
+
+function attachHeroMeshReflection(model, centerPos) {
+  if (LITE_MODE || !centerPos) return null;
+  model.updateMatrixWorld(true);
+  let heroMesh = null;
+  model.traverse((o) => {
+    if (!heroMesh && o.isMesh && !o.userData.overlay && /Landmarks/i.test(o.name || '')) heroMesh = o;
+  });
+  if (!heroMesh) return null;
+  const mats = Array.isArray(heroMesh.material) ? heroMesh.material : [heroMesh.material];
+  const cloned = mats.map((m) => (m && /Glass|Copper|Silver|Metal|Sail|Roof|Opera/i.test(m.name || '') ? m.clone() : m));
+  heroMesh.material = Array.isArray(heroMesh.material) ? cloned : cloned[0];
+  const refl = attachLocalReflection(heroMesh, {
+    center: heroMesh.worldToLocal(centerPos.clone()),
+    match: (m) => /Glass|Copper|Silver|Metal|Sail|Opera/i.test(m.name || ''),
+    intensity: (m) => (/Glass|Mirror|Sky/i.test(m.name || '') ? 1.1 : 0.72),
+    size: 128,
+    maxDist: 2300
+  });
+  return refl;
+}
 
 const active = new Set(); // 밤낮·깜빡임을 받을 덧씌운 모델들
 let nightNow = 0;
 
 export function pruneLandmarkOverlays() {
   for (const o of active) {
-    if (!o.root.parent) active.delete(o);
+    if (!o.root.parent) {
+      o.dispose?.();
+      active.delete(o);
+    }
   }
 }
 
@@ -140,12 +225,14 @@ function register(model, overlay) {
 // 자리·방향: 각 GLB의 옛 명소 좌표를 재서 맞춤 (모델 로컬, m)
 export function applyLandmarkOverlay(id, model) {
   if (!model || model.userData.landmarkOverlayDone) return;
+  let touched = false;
   if (id === 'seoul-tower') {
     // 본 모델의 N서울타워 몸체·전망대·안테나만 감춤 (아래 로비 건물과 옆 송신탑은 그대로)
     hideNodes(model, /^(Shaft|Deck|Mast|Truss|Antenna|TopBeacon|SideWhip|Mullion)/);
     const t = buildNamsanTower();
     t.root.position.set(0, 225.5, 0);
     register(model, t);
+    touched = true;
   } else if (id === 'city-gwanghwamun') {
     // 이순신: 축 (-995.5, -2204), 아래 넓은 단(높이 7.5 아래)과 거북선은 남김
     const yx = -995.5;
@@ -171,7 +258,7 @@ export function applyLandmarkOverlay(id, model) {
     const gate = buildGwanghwamunGate();
     gate.root.position.set(-1011.5, 1.0, -2759);
     // 광장·월대 화강암 판석과 도로 아스팔트에 실제 크기 무늬 + 물기 (이 청크 사본만)
-    if (!/(?:\?|&)lite=1/.test(location.search)) {
+    if (!LITE_MODE) {
       applyPaving(model, [
         [/Plaza_Hero/, /^Granite(Light|Warm|Dark)/, 'granite'],
         [/Gwanghwamun_Roads/, /RoadAsphalt/, 'asphalt']
@@ -196,46 +283,53 @@ export function applyLandmarkOverlay(id, model) {
     }
     register(model, gate);
     register(model, buildGwanghwamunProps(model)).root.userData.highlightRoot = false; // 소품은 외곽선 대상 아님
-  } else if (id === 'city-gangnam-yeoksam') {
-    // 강남역·테헤란로 유리 빌딩: 커튼월 무늬 (Gemini 스트리트 장면은 그대로)
-    applyCurtainWalls(model);
+    touched = true;
   } else if (id === 'city-gyeongbokgung-bukchon') {
     // 경복궁: 옛 흰 판·작은 전각을 지우고 OSM 실제 배치대로 전각·회랑·경회루·향원정·궁장을 다시 지음
     clearOldGyeongbokgung(model, cutTriangles);
     register(model, buildGyeongbokgung(model)).root.userData.highlightRoot = false;
     cutPondTerrain(model, cutTriangles); // 높이 표본을 뜬 뒤에 파냄
+    touched = true;
   } else if (id === 'city-yeouido-63-mapo') {
     // 63빌딩: 옛 금빛 막대를 지우고 계단식 사다리꼴 금빛 유리 탑 + 저층부
     clearOld63(model, cutTriangles);
     register(model, build63(model));
+    touched = true;
   } else if (id === 'city-dongdaemun') {
     // DDP: 옛 타원 덩어리 셋을 지우고 OSM 윤곽대로 흐르는 은빛 외피
     clearOldDDP(model, cutTriangles);
     register(model, buildDDP(model));
+    touched = true;
   } else if (id === 'city-museum-ichon') {
     // 국립중앙박물관: 흰 상자 둘을 지우고 화강석 두 동 + 열린마당 + 처마 지붕 + 청자정
     clearOldMuseum(model, cutTriangles);
     register(model, buildMuseum());
+    touched = true;
   } else if (id === 'city-sungnyemun-seosomun') {
     // 숭례문: 문을 실제 자리·방향으로 돌리고, 흰 원판·뜬 잔디·일자 성벽 대신 OSM 광장·복원 성곽
     const site = buildSungnyemunSite(model, cutTriangles);
     if (site) register(model, site).root.userData.highlightRoot = false; // 바닥·성벽은 외곽선 대상 아님
+    touched = true;
   } else if (id === 'namsan-seoul-station') {
     // 서울역: 서울로7017 고가 위에 잘못 얹힌 옛 역 모형을 감추고 OSM 자리에 문화역서울284 + 새 유리 역사 + 서울로 화분
     clearOldSeoulStation(model, cutTriangles);
     register(model, buildSeoulStation(model));
+    touched = true;
   } else if (id === 'city-chungmuro-myeongdong') {
     // 명동대성당: 분홍 상자 + 뾰족탑 모형 대신 붉은 벽돌 고딕 성당 (OSM 본당·종탑 자리)
     clearOldCathedral(model, cutTriangles);
     register(model, buildMyeongdongCathedral(model));
+    touched = true;
   } else if (id === 'city-seoul-cityhall') {
     // 서울시청: 계단식 파란 판 모형 대신 광장 쪽으로 쏟아지는 파도 유리 새 청사 + 시계탑·청동 돔 옛 청사(서울도서관)
     clearOldCityHall(model, cutTriangles);
     register(model, buildSeoulCityHall(model));
+    touched = true;
   } else if (id === 'city-banpo-sevit') {
     // 세빛섬: 옛 접시 모양을 지우고 OSM 자리에 꽃봉오리 유리 섬 셋
     clearOldSevit(model, cutTriangles);
     register(model, buildSevit(model, -25.4));
+    touched = true;
   } else if (id === 'kr-busan-nampodong') {
     // 부산 원도심: 디오라마 마스크를 자갈치·영도대교 쪽으로 옮기고, 모형 바깥 영도·서쪽 해안 땅을 OSM 해안선으로 이어 붙임
     buildBusanSurround(model);
@@ -243,11 +337,13 @@ export function applyLandmarkOverlay(id, model) {
     register(model, buildBusanCore(model, cutTriangles));
     // 부산항대교: 상자 밖으로 끊긴 GLB 다리 대신 영도~감만 사장교 통째로
     register(model, buildHarborBridge(model, cutTriangles));
+    touched = true;
   } else if (id === 'tokyo-tower') {
     hideNodes(model, /^(Leg|MainDeck|MidRed|MidWhite|TopDeck|AntRed|AntWhite)/);
     const t = buildTokyoTower();
     t.root.position.set(0, 23, 0);
     register(model, t);
+    touched = true;
   } else if (id === 'ny-liberty') {
     hideNodes(model, /^(PedBase|PedMid|PedTop|RobeBase|Torso|Head|CrownRay|Tablet|RaisedArm|TorchHandle|TorchFlame)/);
     const t = buildLibertyStatue();
@@ -258,8 +354,50 @@ export function applyLandmarkOverlay(id, model) {
     const hb = buildNYHarbor(model, cutTriangles);
     hb.setNight(nightNow);
     active.add(hb);
-  } else {
-    return;
+    touched = true;
+  } else if (id === 'paris-eiffel') {
+    register(model, buildParisEiffelHero(model, hideNodes));
+    const ps = buildParisSurround(model);
+    ps.setNight(nightNow);
+    active.add(ps);
+    touched = true;
+  } else if (id === 'london-bigben') {
+    register(model, buildLondonBigBenHero(model, hideNodes));
+    const ls = buildLondonSurround(model);
+    ls.setNight(nightNow);
+    active.add(ls);
+    touched = true;
+  } else if (id === 'rome-colosseum') {
+    register(model, buildRomeColosseumHero(model, hideNodes));
+    touched = true;
+  } else if (id === 'sydney-opera') {
+    register(model, buildSydneyOperaHero(model, hideNodes));
+    touched = true;
+  } else if (id === 'agra-tajmahal') {
+    register(model, buildAgraTajHero(model, hideNodes));
+    touched = true;
+  } else if (id === 'rio-christ') {
+    register(model, buildRioChristHero(model, hideNodes));
+    touched = true;
   }
+  if (CURTAIN_WALL_IDS.has(id)) {
+    applyCurtainWalls(model);
+    touched = true;
+  }
+  const paveNight = ROAD_PAVE_IDS.has(id) ? attachRoadPaving(model) : null;
+  const heroRefl = LOCAL_REFL_TARGETS[id] ? attachHeroMeshReflection(model, LOCAL_REFL_TARGETS[id]) : null;
+  if (paveNight || heroRefl) {
+    const o = {
+      root: model,
+      setNight(b) {
+        paveNight?.(b);
+        heroRefl?.invalidate(b);
+      }
+    };
+    o.setNight(nightNow);
+    active.add(o);
+    touched = true;
+  }
+  if (!touched) return;
   model.userData.landmarkOverlayDone = true;
 }

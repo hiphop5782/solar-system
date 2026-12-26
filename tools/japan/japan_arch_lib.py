@@ -559,8 +559,10 @@ def add_japanese_castle_keep(bm, uv, cx, cy, moat_z, ishi_top_z, total_above_ish
     _add_local_box(bm, uv, cx, cy, moat_z - 3.0, yaw, 0.0, 0.0, ishi_h - 0.5, footprint * 0.96, footprint * 0.96, 0.6, 0)
 
     is_osaka = style == "osaka"
-    mat_wall_low = 2 if is_osaka else 16  # Hiroshima famously dark shitami-ita clapboard; Osaka crisp white shikkui!
-    mat_roof = 7 if is_osaka else 5      # Osaka weathered green copper tiles; Hiroshima dark kawara!
+    is_himeji = style == "himeji"
+    mat_wall_low = 2 if (is_osaka or is_himeji) else 16  # Himeji & Osaka crisp white shikkui; Hiroshima dark clapboard!
+    mat_roof = 7 if is_osaka else 5      # Osaka weathered green copper tiles; Himeji & Hiroshima dark kawara!
+    mat_top_wall = 2 if is_himeji else 16  # Himeji stays luminous white plaster all the way to the top watchtower!
     gz = ishi_top_z
     # 5 exterior receding castle tiers (8 interior floors)
     tier_defs = [
@@ -568,7 +570,7 @@ def add_japanese_castle_keep(bm, uv, cx, cy, moat_z, ishi_top_z, total_above_ish
         (0.24, 0.45, 0.74, mat_wall_low),
         (0.44, 0.62, 0.60, mat_wall_low),
         (0.61, 0.77, 0.47, mat_wall_low),
-        (0.76, 1.00, 0.35, 16 if is_osaka else 16),  # Top watchtower dark lacquer (with Toyotomi gold leaf relief for Osaka!)
+        (0.76, 1.00, 0.35, mat_top_wall),
     ]
     for f0, f1, wf, wmat in tier_defs:
         z0 = f0 * total_above_ishi * 0.84
@@ -580,16 +582,21 @@ def add_japanese_castle_keep(bm, uv, cx, cy, moat_z, ishi_top_z, total_above_ish
             # Toyotomi golden belt balustrade & crane/tiger gold leaf trim around top lookout!
             _add_local_box(bm, uv, cx, cy, gz, yaw, 0.0, 0.0, z0 + th * 0.10, tw * 1.16, tw * 1.16, 0.85, 8)
             _add_local_box(bm, uv, cx, cy, gz, yaw, 0.0, 0.0, z0 + th * 0.56, tw * 1.04, tw * 1.04, 1.05, 8)
+        elif is_himeji and wf < 0.40:
+            # Himeji dark lacquered timber veranda & lattice window balustrade around top floor
+            _add_local_box(bm, uv, cx, cy, gz, yaw, 0.0, 0.0, z0 + th * 0.08, tw * 1.12, tw * 1.12, 0.75, 4)
         is_top = wf < 0.40
         eave_w = tw * 1.44
         rh = th * (0.95 if is_top else 0.52)
         if is_top:
-            add_japanese_irimoya_roof(bm, uv, cx, cy, gz, yaw, 0.0, 0.0, z0 + th * 0.72, tw * 1.24, tw * 1.12, rh, mat_roof, mat_trim=4, mat_gold=8, corner_curl=0.85, overhang=1.8)
-            # Twin sculptural golden Shachihoko dolphins on Osaka/Hiroshima ridge ends
+            ridge_trim = 11 if is_himeji else (8 if is_osaka else 4)
+            add_japanese_irimoya_roof(bm, uv, cx, cy, gz, yaw, 0.0, 0.0, z0 + th * 0.72, tw * 1.24, tw * 1.12, rh, mat_roof, mat_trim=4, mat_gold=ridge_trim, corner_curl=0.85, overhang=1.8)
+            # Twin rooftop Shachihoko (grey ceramic dolphins on Himeji; gold leaf on Osaka/Hiroshima)
             r_top = z0 + th * 0.72 + rh
+            shachi_mat = 5 if is_himeji else 8
             for sx in (-1.0, 1.0):
-                _add_local_box(bm, uv, cx, cy, gz, yaw, sx * (tw * 0.46), 0.0, r_top + 0.6, 0.75, 0.75, 2.2, 8)
-                _add_local_box(bm, uv, cx, cy, gz, yaw, sx * (tw * 0.52), 0.0, r_top + 2.2, 1.1, 0.65, 0.9, 8)
+                _add_local_box(bm, uv, cx, cy, gz, yaw, sx * (tw * 0.46), 0.0, r_top + 0.6, 0.75, 0.75, 2.2, shachi_mat)
+                _add_local_box(bm, uv, cx, cy, gz, yaw, sx * (tw * 0.52), 0.0, r_top + 2.2, 1.1, 0.65, 0.9, shachi_mat)
         else:
             _add_local_frustum(bm, uv, cx, cy, gz, yaw, 0.0, 0.0, z0 + th * 0.68, eave_w, eave_w, tw * 0.76, tw * 0.76, th * 0.36, mat_roof)
             # Decorative gold roof chidori-hafu gables on front/back faces of tiers 2 & 3

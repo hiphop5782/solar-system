@@ -71,6 +71,7 @@ function curtainWallMaterial(base) {
   m.userData.cwEnvDay = Math.max(base.envMapIntensity ?? 1, 1.2);
   m.envMapIntensity = m.userData.cwEnvDay * (1 - 0.85 * night);
   made.add(m);
+  m.addEventListener('dispose', () => made.delete(m));
   m.needsUpdate = true;
   return m;
 }

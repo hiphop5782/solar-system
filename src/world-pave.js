@@ -102,9 +102,12 @@ export function paveMaterial(base, kind) {
   const map = kind === 'asphalt' ? t.asphalt : t.granite;
   const scale = kind === 'asphalt' ? 8 : 6;
   const uniforms = { uPaveMap: { value: map }, uWetMap: { value: t.wet }, uPaveScale: { value: scale }, uWet: { value: kind === 'asphalt' ? 0.55 : 0.75 } };
-  m.userData.paveUniforms = uniforms;
+  m.userData = { ...base.userData, paveUniforms: uniforms, sharedMat: true };
   m.roughness = kind === 'asphalt' ? 0.78 : 0.5;
-  m.onBeforeCompile = (sh) => {
+  const prev = base.onBeforeCompile;
+  const prevKey = base.customProgramCacheKey?.bind(base);
+  m.onBeforeCompile = (sh, r) => {
+    if (prev && prev !== THREE.Material.prototype.onBeforeCompile) prev.call(m, sh, r);
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vPavW;\nvarying vec3 vPavN;')
@@ -123,8 +126,7 @@ export function paveMaterial(base, kind) {
       )
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.1, pavWet);');
   };
-  m.customProgramCacheKey = () => `pave-${kind}`;
-  m.userData.sharedMat = true;
+  m.customProgramCacheKey = () => `${prevKey ? prevKey() : base.name}-pave-${kind}`;
   return m;
 }
 
@@ -134,7 +136,7 @@ export function applyPaving(model, rules) {
   model.traverse((o) => {
     if (!o.isMesh || o.userData.overlay) return;
     const swap = (mat) => {
-      if (!mat) return mat;
+      if (!mat || mat.userData?.paveUniforms) return mat;
       for (const [nameRe, matRe, kind] of rules) {
         if (nameRe.test(o.name) && matRe.test(mat.name || '')) {
           if (!made.has(mat)) made.set(mat, paveMaterial(mat, kind));

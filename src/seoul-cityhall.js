@@ -7,6 +7,7 @@
 // 좌표 = 청크 좌표(m, N서울타워 원점, x 동쪽+, z 남쪽+). OSM 좌표를 그대로 씀.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { attachLocalReflection } from './local-reflection.js?v=300';
 
 const LITE = /(?:\?|&)lite=1/.test(location.search);
 
@@ -327,7 +328,16 @@ export function buildSeoulCityHall(model) {
   mk(S.dark, darkMetal, 'CityHall_LibDark');
   mk(S.door, doorMat, 'CityHall_LibDoor');
 
+  const refl = attachLocalReflection(root, {
+    center: new THREE.Vector3((NX0 + NX1) / 2, G + 26, (NZ_B + NZ_F) / 2),
+    match: (m) => m.name === 'CH_WaveGlass',
+    intensity: () => 1.05,
+    size: 128,
+    maxDist: 1600
+  });
+
   function setNight(b) {
+    refl.invalidate(b);
     const lit = THREE.MathUtils.smoothstep(b, 0.3, 0.85);
     glass.emissiveIntensity = 0.32 * lit;
     stone.emissiveIntensity = 0.9 * lit;
@@ -335,5 +345,5 @@ export function buildSeoulCityHall(model) {
     doorMat.emissiveIntensity = 1.0 * lit;
   }
   setNight(0);
-  return { root, setNight };
+  return { root, setNight, dispose: () => refl.dispose() };
 }

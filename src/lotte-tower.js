@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { envCube, setEnvNight } from './landmark-models.js?v=300';
+import { attachLocalReflection } from './local-reflection.js?v=300';
 
 // 서울 좌표(N서울타워 원점, m): Gemini 청크와 같은 자리·방향
 export const LOTTE = { x: 10085, z: 4305, baseY: -16.9, rotY: 0.32, height: 555 };
@@ -268,6 +269,7 @@ function buildCrown(uniforms) {
     emissiveIntensity: 0
   });
   const glassMat = new THREE.MeshStandardMaterial({
+    name: 'LotteCrownGlass',
     color: 0x9fb3c2,
     roughness: 0.2,
     metalness: 0.3,
@@ -428,12 +430,21 @@ export function buildLotteTower() {
     m.needsUpdate = true;
   });
 
+  const crownRefl = attachLocalReflection(root, {
+    center: new THREE.Vector3(0, 480, 0),
+    match: (m) => m.name === 'LotteCrownGlass',
+    intensity: () => 1.15,
+    size: 128,
+    maxDist: 2800
+  });
+
   let night = 0;
   let time = 0;
   const seamDay = new THREE.Color(0xc7d3dc);
   const seamNight = new THREE.Color(0xf4f8ff);
   function setNight(b) {
     night = THREE.MathUtils.clamp(b, 0, 1);
+    crownRefl.invalidate(night);
     const lit = THREE.MathUtils.smoothstep(night, 0.3, 0.85);
     uniforms.uLtNight.value = night;
     body.mat.emissiveIntensity = 0.75 * lit;

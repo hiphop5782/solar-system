@@ -3,12 +3,33 @@
 
 export const DEFAULT_TOUR_LOCALE = 'ko';
 
+export const SUPPORTED_TOUR_LOCALES = [
+  { id: 'ko', short: 'KO', label: '한국어' },
+  { id: 'en', short: 'EN', label: 'English' },
+  { id: 'ja', short: 'JA', label: '日本語' }
+];
+
+const LOCALE_STORAGE_KEY = 'solar-tour-locale';
+
 export function detectTourLocale() {
   try {
     const q = new URLSearchParams(location.search).get('lang');
     if (q && TOUR_I18N[q]) return q;
+    const saved = localStorage.getItem(LOCALE_STORAGE_KEY);
+    if (saved && TOUR_I18N[saved]) return saved;
   } catch (_) {}
   return DEFAULT_TOUR_LOCALE;
+}
+
+export function setTourLocale(next) {
+  const valid = TOUR_I18N[next] ? next : DEFAULT_TOUR_LOCALE;
+  try {
+    localStorage.setItem(LOCALE_STORAGE_KEY, valid);
+  } catch (_) {}
+  try {
+    window.dispatchEvent(new CustomEvent('solar:locale-change', { detail: { locale: valid } }));
+  } catch (_) {}
+  return valid;
 }
 
 export const TOUR_I18N = {
@@ -30,6 +51,32 @@ export const TOUR_I18N = {
       exitTitle: '여행 끝내기 (Esc)',
       pausedTag: '⏸ 일시정지',
       nightPrefix: '야경 · ',
+      dayBtn: '☀️ 낮',
+      nightBtn: '🌙 밤(야경)',
+      speedBtn: '🚀 속도',
+      speedBtnTitle: '클릭하여 이동 속도 배율 전환 (1x → 3x → 8x)',
+      tourBtn: '📺 도시 여행',
+      tourBtnTitle: '한국·세계 3D 도시를 저절로 둘러보는 여행 모드 (TV용)',
+      allBtn: '전체',
+      allBtnTitle: '도시 전체 모습으로 돌아가기',
+      exploreSuffix: '둘러보기',
+      directoryToggle: '🌐 전체 도시',
+      directoryTitle: '한국·일본·세계 3D 도시 빠르게 이동',
+      searchPlaceholder: '🔍 도시·명소 검색 (예: 두바이, 파리, 교토...)',
+      noResults: '일치하는 도시가 없어요',
+      minimapLabel: '🗺️ 미니맵',
+      minimapOn: '켜짐',
+      minimapOff: '꺼짐',
+      minimapTitle: '오른쪽 위 서울 미니맵 켜기/끄기',
+      backEarth: '🌍 지구로 돌아가기',
+      regionTabs: { all: '전체', kr: '🇰🇷 한국', jp: '🇯🇵 일본', world: '🌍 세계' },
+      langTitle: '언어 바꾸기 (한국어 / English / 日本語)',
+      hudPrev: '← 이전으로',
+      hudSolar: '← 태양계로',
+      hudShare: '🔗 공유',
+      hudCopied: '✅ 복사됨!',
+      hudMenu: '☰ 메뉴',
+      hudCollapse: '▾ 접기',
       tod: {
         day: '☀️ 낮',
         dusk: '🌇 해질녘',
@@ -62,14 +109,23 @@ export const TOUR_I18N = {
       'kr-pohang-yeongildae': { title: '포항(Pohang)', subtitle: '영일만의 해양과 철강 도시' },
       'kr-yeosu-expo': { title: '여수(Yeosu)', subtitle: '다도해의 아름다운 항구도시' },
       'kr-chuncheon-lake': { title: '춘천(Chuncheon)', subtitle: '소양강과 의암호의 호반 도시' },
-      'paris-eiffel': { title: '파리(Paris)', subtitle: '프랑스의 수도' },
-      'london-bigben': { title: '런던(London)', subtitle: '영국의 수도' },
+      'paris-eiffel': { title: '파리(Paris)', subtitle: '프랑스의 수도 · 에펠탑 & 루브르' },
+      'london-bigben': { title: '런던(London)', subtitle: '영국의 수도 · 웨스트민스터 & 타워브리지' },
+      'dubai-burj': { title: '두바이(Dubai)', subtitle: '828m 부르즈 칼리파 · 아랍에미리트' },
+      'sg-marina-bay': { title: '싱가포르(Singapore)', subtitle: '마리나 베이 샌즈 · 정원 속 미래도시' },
+      'hk-victoria-harbour': { title: '홍콩(Hong Kong)', subtitle: '빅토리아 하버 · 백만 불 야경' },
+      'tw-taipei-101': { title: '타이베이(Taipei)', subtitle: '508.2m 타이베이 101 · 대만 신이구' },
+      'es-sagrada-familia': { title: '바르셀로나(Barcelona)', subtitle: '사그라다 파밀리아 · 가우디 건축' },
+      'us-golden-gate': { title: '샌프란시스코(San Francisco)', subtitle: '금문교(Golden Gate) · 미국 캘리포니아' },
       'tokyo-tower': { title: '도쿄 미나토(Tokyo Shiba)', subtitle: '일본의 수도 · 도쿄타워 & 1622 조조지' },
       'jp-tokyo-asakusa': { title: '도쿄 아사쿠사(Asakusa)', subtitle: '센소지 사찰과 634m 도쿄 스카이트리' },
       'jp-tokyo-shibuya': { title: '도쿄 시부야(Shibuya)', subtitle: '스크램블 교차로와 현대 대중문화의 중심' },
+      'jp-tokyo-shinjuku': { title: '도쿄 신주쿠(Shinjuku)', subtitle: '도쿄도청사(243m)와 니시신주쿠 마천루' },
       'jp-yokohama-minato': { title: '요코하마(Yokohama)', subtitle: '메이지 개항과 미나토미라이 항만 도시' },
       'jp-kyoto-kiyomizu': { title: '교토(Kyoto)', subtitle: '천년 고도 · 히가시야마 산록 세계유산' },
       'jp-osaka-castle': { title: '오사카(Osaka)', subtitle: '5층 8단 천수각과 이중 해자의 상업 중심지' },
+      'jp-himeji-castle': { title: '히메지(Himeji)', subtitle: '1609 백로성 순백 연립식 천수각 · 세계유산' },
+      'jp-nara-todaiji': { title: '나라(Nara)', subtitle: '도다이지 대불전·난다이몬·천년 고도' },
       'jp-hiroshima-peace': { title: '히로시마(Hiroshima)', subtitle: '원폭돔(1915)과 평화기념축선 · 삼각주 도시' },
       'jp-sapporo-odori': { title: '삿포로(Sapporo)', subtitle: '메이지 개척 바둑판 도심과 오도리공원' },
       'sydney-opera': { title: '시드니(Sydney)', subtitle: '호주의 대표 항구도시' },
@@ -204,11 +260,48 @@ export const TOUR_I18N = {
       'eiffel-main': { name: '에펠탑 · 샹드마르스 정원', desc: '높이 330m로 파리의 하늘을 상징하는 철제 격자 타워입니다.' },
       'eiffel-top': { name: '에펠탑 정상 전망대', desc: '파리 전역을 사방으로 내려다보는 에펠탑 최상부 전망대입니다.' },
       'trocadero-seine': { name: '트로카데로 · 센강', desc: '센강 너머 에펠탑을 정면으로 조망하는 대표 광장입니다.' },
+      'paris-arc': { name: '에투알 개선문 · 샹젤리제', desc: '샤를 드골 광장에서 12갈래 방사형 대로를 품은 높이 50m의 나폴레옹 기념 개선문입니다.' },
+      'paris-invalides': { name: '앵발리드 황금 돔 · 그랑팔레', desc: '나폴레옹의 묘소가 안치된 107m 금빛 돔과 샹젤리제 유리 지붕 전시관입니다.' },
+      'paris-louvre': { name: '루브르 박물관 유리 피라미드 · 콩코르드', desc: '1989년 I.M. 페이의 21.6m 유리 피라미드와 룩소르 오벨리스크가 마주하는 문화의 전당입니다.' },
       'paris-seine-bridges': { name: '센강 다리 · 파리 도심', desc: '유서 깊은 교량과 오스만 양식 건물이 늘어선 강변 풍경입니다.' },
       'bigben-westminster': { name: '빅벤 · 웨스트민스터 궁전', desc: '영국 의회 의사당과 96m 고딕 양식의 상징적 시계탑입니다.' },
       'westminster-bridge': { name: '웨스트민스터 다리 · 템스강', desc: '국회의사당 앞에서 템스강을 건너는 유서 깊은 녹색 다리입니다.' },
       'london-eye': { name: '런던아이 대관람차', desc: '템스강 남안에 세워진 높이 135m의 세계적 대관람차입니다.' },
+      'london-shard': { name: '더 샤드(309.6m) · 세인트폴 대성당', desc: '서유럽 최고층 유리 피라미드 타워와 1710년 크리스토퍼 렌의 바로크 대성당입니다.' },
+      'london-towerbridge': { name: '타워 브리지(65m) · 런던탑', desc: '푸른 현수 빔과 쌍둥이 고딕 주탑의 도개교 그리고 1078년 노르만 화이트 타워입니다.' },
+      'london-buckingham': { name: '버킹엄 궁전 · 로열 파크', desc: '영국 왕실의 상징적 궁전과 더 몰·그린파크 녹지축입니다.' },
       'southbank-skyline': { name: '사우스뱅크 · 런던 스카이라인', desc: '템스강 남쪽 산책로와 현대적 런던 도심 전경입니다.' },
+      'burj-khalifa': { name: '부르즈 칼리파(828m)', desc: 'Y자형 날개 26개 단이 나선형으로 솟아오르는 현존 인류 최고층 빌딩입니다.' },
+      'burj-spire': { name: '부르즈 칼리파 첨탑 전망대', desc: '해발 555m 전망 데크를 넘어 구름을 찌르는 110m 텔레스코픽 철골 첨탑입니다.' },
+      'dubai-downtown': { name: '두바이 다운타운 · 분수 호수', desc: '부르즈 호수 수변과 첨단 유리 마천루들이 둘러싼 사막 위의 미래 도시입니다.' },
+      'marina-bay-sands': { name: '마리나 베이 샌즈 스카이파크', desc: '기울어진 세 타워 위 200m 높이에 340m 길이 거대 선상 데크를 얹은 싱가포르 랜드마크입니다.' },
+      'sg-artscience': { name: '아트사이언스 뮤지엄 연꽃 지붕', desc: '마리나 베이 수변에 활짝 핀 열 개의 백색 연꽃잎 조형 미술관입니다.' },
+      'sg-gardens': { name: '가든스 바이 더 베이 슈퍼트리', desc: '최대 50m 수직 정원 철골 나무들이 빛나는 친환경 도심 식물원입니다.' },
+      'sg-bay-skyline': { name: '마리나 베이 금융지구 전경', desc: '에메랄드빛 만을 감싸 안은 싱가포르 금융 마천루 스카이라인입니다.' },
+      'hk-ifc': { name: '투 IFC(415.8m) · 센트럴 부두', desc: '홍콩섬 중앙 해안을 굽어보는 계단식 유리 타워와 스타페리 항만입니다.' },
+      'hk-boc': { name: '중국은행 타워(367.4m) · 애드미럴티', desc: '1990년 I.M. 페이가 대나무 마디에서 영감을 받아 설계한 3각 입체 유리 마천루입니다.' },
+      'hk-tst-waterfront': { name: '침사추이 시계탑(1915) · 스타의 거리', desc: '옛 구광철도 종착역의 붉은 벽돌 시계탑과 구룡반도 해변 산책로입니다.' },
+      'hk-victoria-view': { name: '빅토리아 하버 파노라마', desc: '홍콩섬과 구룡반도를 가르는 세계 3대 야경 해협의 전경입니다.' },
+      'taipei-101-main': { name: '타이베이 101(508.2m)', desc: '황금빛과 비취색 8단 마디가 대나무처럼 솟아오르는 대만의 대표 초고층 타워입니다.' },
+      'taipei-101-spire': { name: '타이베이 101 상부 전망탑', desc: '660톤 동조질량감쇠기를 품은 상층 전망대와 여의보탑 첨탑입니다.' },
+      'xinyi-skyline': { name: '신이 금융지구 스카이라인', desc: '현대적인 업무 빌딩과 도심 녹지가 조화를 이룬 타이베이 동부 핵심 구역입니다.' },
+      'sagrada-spires': { name: '사그라다 파밀리아(172.5m)', desc: '1882년 착공해 하늘로 치솟는 가우디의 미완성 대성당과 172.5m 중앙 예수 탑입니다.' },
+      'sagrada-facades': { name: '탄생·수난 파사드 · 포물선 종탑', desc: '자연의 뼈대와 숲을 닮은 쌍곡포물면 석조 첨탑과 황금빛 피나클입니다.' },
+      'eixample-grid': { name: '바르셀로나 에이샴플라 팔각 격자', desc: '일데폰스 세르다가 설계한 모따기 8각형 중정 블록이 끝없이 이어지는 도시 구조입니다.' },
+      'golden-gate-span': { name: '금문교 중앙 경간(Golden Gate)', desc: '태평양과 샌프란시스코 만이 만나는 해협을 건너는 인터내셔널 오렌지빛 현수교입니다.' },
+      'golden-gate-south': { name: '금문교 남쪽 주탑(227.4m)', desc: '포트 포인트 절벽 위로 솟은 아르데코 계단형 강철 주탑과 주케이블입니다.' },
+      'marin-headlands': { name: '마린 헤드랜드 · 태평양 해협', desc: '가파른 북쪽 해안 산등성이와 골든 게이트 해협의 웅장한 지형입니다.' },
+      'shinjuku-tmg': { name: '도쿄도청사(243.4m)', desc: '1991년 단게 겐조가 고딕 대성당 비례로 설계한 쌍둥이 화강암 행정 마천루입니다.' },
+      'shinjuku-cocoon': { name: '모드학원 코쿤 타워(204m)', desc: '누에고치 모양의 흰 사선 외골격(다이아그리드)이 인상적인 교육용 초고층 빌딩입니다.' },
+      'shinjuku-parktower': { name: '신주쿠 파크 타워(235m)', desc: '높이가 다른 세 기둥이 계단처럼 어우러지는 단게 겐조의 후기 대표작입니다.' },
+      'shinjuku-skyline': { name: '니시신주쿠 마천루 스카이라인', desc: '관동 대지진 내진 공법을 집대성한 일본 최초의 초고층 오피스 군집입니다.' },
+      'himeji-tenshu': { name: '히메지성 백로성 천수각(1609)', desc: '흰 회벽 시쿠이로 방화·방수 마감을 한 대전수와 3개의 소천수가 회랑으로 연결된 국보 성곽입니다.' },
+      'himeji-otemon': { name: '오테몬(大手門) · 나선 해자', desc: '성주 거처로 오르는 굽이진 방어 성벽길과 3중 해자 물길입니다.' },
+      'himeji-moat': { name: '히메야마 성곽 전체 전경', desc: '해발 45.6m 히메야마 구릉 지형을 그대로 방어선에 녹여낸 백로성 전경입니다.' },
+      'nara-daibutsuden': { name: '도다이지 대불전(57m)', desc: '폭 57m·높이 48.7m 규모로 세계 최대급 전통 목조건축 위용을 지닌 나라의 본당입니다.' },
+      'nara-nandaimon': { name: '난다이몬(1199 대불양)', desc: '중창 당시의 장엄한 2층 다포 목조 구조와 높이 25.4m 기둥이 버티는 정문입니다.' },
+      'nara-kofukuji': { name: '고후쿠지 오층탑(50.1m)', desc: '나라 공원 사루사와 연못 위로 우뚝 솟아 고도 나라를 상징하는 5층 목조탑입니다.' },
+      'nara-park': { name: '나라 공원 · 와카쿠사야마 능선', desc: '1,300년 고찰들이 이어지는 초지 능선과 완만한 동쪽 산록입니다.' },
       'tokyo-tower-main': { name: '도쿄 타워 · 시바공원', desc: '주황빛과 흰빛 격자가 인상적인 333m 높이의 전파 탑입니다.' },
       'tokyo-deck': { name: '도쿄 타워 특별전망대', desc: '도쿄 도심과 도쿄만을 한눈에 담는 상층부 전망대입니다.' },
       'zojoji-minato': { name: '조조지 산게다쓰몬(1622) · 대웅전', desc: '1622년 에도 막부 시기 지어진 도쿄 최고(最古) 목조 이층문과 사찰 경내입니다.' },
@@ -284,6 +377,32 @@ export const TOUR_I18N = {
       exitTitle: 'Exit Tour (Esc)',
       pausedTag: '⏸ Paused',
       nightPrefix: 'Night · ',
+      dayBtn: '☀️ Day',
+      nightBtn: '🌙 Night',
+      speedBtn: '🚀 Speed',
+      speedBtnTitle: 'Click to cycle fly speed (1x → 3x → 8x)',
+      tourBtn: '📺 City Tour',
+      tourBtnTitle: 'Auto-guided 3D tour across World & Korea cities (TV mode)',
+      allBtn: 'All',
+      allBtnTitle: 'Reset camera to city overview',
+      exploreSuffix: 'Explore',
+      directoryToggle: '🌐 All Cities',
+      directoryTitle: 'Browse & filter Korea, Japan & World 3D cities',
+      searchPlaceholder: '🔍 Search cities (e.g. Dubai, Paris, Kyoto...)',
+      noResults: 'No matching cities',
+      minimapLabel: '🗺️ Minimap',
+      minimapOn: 'ON',
+      minimapOff: 'OFF',
+      minimapTitle: 'Toggle Seoul overview minimap',
+      backEarth: '🌍 Back to Earth',
+      regionTabs: { all: 'All', kr: '🇰🇷 KR', jp: '🇯🇵 JP', world: '🌍 World' },
+      langTitle: 'Switch Language (KO / EN / JA)',
+      hudPrev: '← Back',
+      hudSolar: '← Solar System',
+      hudShare: '🔗 Share',
+      hudCopied: '✅ Copied!',
+      hudMenu: '☰ Menu',
+      hudCollapse: '▾ Hide',
       tod: {
         day: '☀️ Day',
         dusk: '🌇 Dusk',
@@ -316,14 +435,23 @@ export const TOUR_I18N = {
       'kr-pohang-yeongildae': { title: 'Pohang', subtitle: 'Bay & Coastal Steel City' },
       'kr-yeosu-expo': { title: 'Yeosu', subtitle: 'Harbor of Southern Archipelago' },
       'kr-chuncheon-lake': { title: 'Chuncheon', subtitle: 'Lakeside City in the Mountains' },
-      'paris-eiffel': { title: 'Paris', subtitle: 'Capital of France' },
-      'london-bigben': { title: 'London', subtitle: 'Capital of the United Kingdom' },
+      'paris-eiffel': { title: 'Paris', subtitle: 'Capital of France · Eiffel & Louvre' },
+      'london-bigben': { title: 'London', subtitle: 'Capital of the United Kingdom · Thames & Tower Bridge' },
+      'dubai-burj': { title: 'Dubai', subtitle: '828m Burj Khalifa · United Arab Emirates' },
+      'sg-marina-bay': { title: 'Singapore', subtitle: 'Marina Bay Sands & Gardens by the Bay' },
+      'hk-victoria-harbour': { title: 'Hong Kong', subtitle: 'Victoria Harbour · IFC & Bank of China' },
+      'tw-taipei-101': { title: 'Taipei', subtitle: '508.2m Taipei 101 · Xinyi Financial District' },
+      'es-sagrada-familia': { title: 'Barcelona', subtitle: 'Gaudí Sagrada Família & Eixample Grid' },
+      'us-golden-gate': { title: 'San Francisco', subtitle: 'Golden Gate Bridge · California' },
       'tokyo-tower': { title: 'Tokyo Shiba', subtitle: 'Capital of Japan · Tokyo Tower & 1622 Zojo-ji' },
       'jp-tokyo-asakusa': { title: 'Tokyo Asakusa', subtitle: 'Senso-ji Temple & 634m Tokyo Skytree' },
       'jp-tokyo-shibuya': { title: 'Tokyo Shibuya', subtitle: 'Scramble Crossing & Neon Skyline' },
+      'jp-tokyo-shinjuku': { title: 'Tokyo Shinjuku', subtitle: 'Tokyo Metro Gov (243m) & Nishi-Shinjuku' },
       'jp-yokohama-minato': { title: 'Yokohama', subtitle: 'Minato Mirai Harbor & 1911 Red Brick' },
       'jp-kyoto-kiyomizu': { title: 'Kyoto', subtitle: '1633 Kiyomizu-dera & Higashiyama Heritage' },
       'jp-osaka-castle': { title: 'Osaka', subtitle: 'Osaka Castle Tenshukaku & Double Moats' },
+      'jp-himeji-castle': { title: 'Himeji', subtitle: '1609 White Heron Keep · UNESCO Heritage' },
+      'jp-nara-todaiji': { title: 'Nara', subtitle: 'Todai-ji Daibutsuden & Historic Park' },
       'jp-hiroshima-peace': { title: 'Hiroshima', subtitle: '1915 Atomic Bomb Dome & Kenzo Tange Axis' },
       'jp-sapporo-odori': { title: 'Sapporo', subtitle: 'Odori Grid, 1888 Akarenga & Clock Tower' },
       'sydney-opera': { title: 'Sydney', subtitle: 'Harbor Metropolis of Australia' },
@@ -449,11 +577,48 @@ export const TOUR_I18N = {
       'eiffel-main': { name: 'Eiffel Tower · Champ de Mars', desc: '330m wrought-iron lattice tower overlooking Paris since 1889.' },
       'eiffel-top': { name: 'Eiffel Summit Deck', desc: 'Highest observation spire with 360-degree Parisian vistas.' },
       'trocadero-seine': { name: 'Trocadero · Seine River', desc: 'Grand esplanade facing the Eiffel Tower across the Seine.' },
+      'paris-arc': { name: 'Arc de Triomphe · Champs-Élysées', desc: 'Napoleon’s 50m triumphal arch anchoring twelve radiating Parisian avenues.' },
+      'paris-invalides': { name: 'Les Invalides Gold Dome · Grand Palais', desc: 'Gilded 107m dome beside the Belle Époque barrel-vaulted glass Nave.' },
+      'paris-louvre': { name: 'Louvre Glass Pyramid · Place de la Concorde', desc: 'I.M. Pei’s 1989 glass pyramid framed inside historic Louvre courtyards.' },
       'paris-seine-bridges': { name: 'Seine Bridges · Haussmann Paris', desc: 'Classic stone spans lining boulevard avenues of Paris.' },
       'bigben-westminster': { name: 'Big Ben · Palace of Westminster', desc: '96m Gothic Elizabeth Tower beside the British Parliament.' },
       'westminster-bridge': { name: 'Westminster Bridge', desc: 'Historic green iron arches crossing the River Thames.' },
       'london-eye': { name: 'London Eye Ferris Wheel', desc: '135m cantilevered observation wheel on the South Bank.' },
+      'london-shard': { name: 'The Shard (309.6m) · St. Paul’s', desc: 'Western Europe’s tall pyramidal glass spire facing Christopher Wren’s dome.' },
+      'london-towerbridge': { name: 'Tower Bridge (65m) · Tower of London', desc: 'Twin Gothic Victorian bascule towers beside the 1078 Norman White Tower.' },
+      'london-buckingham': { name: 'Buckingham Palace · Royal Parks', desc: 'Historic monarch residence bordered by St. James’s and Green Parks.' },
       'southbank-skyline': { name: 'South Bank · London Skyline', desc: 'Thames waterfront promenade framed by modern towers.' },
+      'burj-khalifa': { name: 'Burj Khalifa (828m)', desc: 'Y-shaped setback wings spiraling smoothly toward the world’s highest skyscraper summit.' },
+      'burj-spire': { name: 'Burj Khalifa Pinnacle Spire', desc: '110m telescopic steel spire crowning above the top observatory deck.' },
+      'dubai-downtown': { name: 'Downtown Dubai · Fountain Lake', desc: 'Glass high-rise desert metropolis surrounding the Burj lakeside promenade.' },
+      'marina-bay-sands': { name: 'Marina Bay Sands SkyPark', desc: 'Three inclined hotel towers joined by a 340m cantilevered roof deck at 200m height.' },
+      'sg-artscience': { name: 'ArtScience Museum Lotus', desc: 'Ten white sculptural petals welcoming visitors along the waterfront promenade.' },
+      'sg-gardens': { name: 'Gardens by the Bay Supertrees', desc: 'Illuminated 50m vertical-garden steel canopies in Singapore’s bayfront park.' },
+      'sg-bay-skyline': { name: 'Marina Bay Skyline', desc: 'Reflective financial towers curving around the turquoise Singapore bay.' },
+      'hk-ifc': { name: 'Two IFC (415.8m) · Central Pier', desc: 'Tiered waterfront glass tower overlooking Star Ferry Piers and Victoria Harbour.' },
+      'hk-boc': { name: 'Bank of China Tower (367.4m)', desc: 'I.M. Pei’s 1990 triangular bamboo-inspired structural glass prism tower.' },
+      'hk-tst-waterfront': { name: 'Tsim Sha Tsui 1915 Clock Tower', desc: 'Preserved red-brick rail terminus tower guarding the Kowloon waterfront promenade.' },
+      'hk-victoria-view': { name: 'Victoria Harbour Panorama', desc: 'Natural deep-water channel framed by Hong Kong Island and Kowloon skylines.' },
+      'taipei-101-main': { name: 'Taipei 101 (508.2m)', desc: 'Eight flared jade glass pagoda segments rising like bamboo joints above Xinyi.' },
+      'taipei-101-spire': { name: 'Taipei 101 Observatory & Spire', desc: 'Stepped pagoda crown housing the 660-tonne tuned mass damper.' },
+      'xinyi-skyline': { name: 'Xinyi Financial Skyline', desc: 'Sleek towers and elevated avenues anchoring eastern Taipei.' },
+      'sagrada-spires': { name: 'Sagrada Família (172.5m)', desc: 'Antoni Gaudí’s soaring Catalan basilica topped by the 172.5m Tower of Jesus Christ.' },
+      'sagrada-facades': { name: 'Passion & Nativity Bell Spires', desc: 'Hyperboloid carved sandstone towers crowned with polychrome mosaic pinnacles.' },
+      'eixample-grid': { name: 'Barcelona Eixample Grid', desc: 'Ildefons Cerdà’s geometric octagonal chamfered courtyard blocks stretching evenly across the city.' },
+      'golden-gate-span': { name: 'Golden Gate Bridge Main Span', desc: '1937 International Orange suspension span uniting San Francisco and Marin County.' },
+      'golden-gate-south': { name: 'South Art Deco Tower (227.4m)', desc: 'Stepped crimson-orange steel portals rising beside historic Fort Point.' },
+      'marin-headlands': { name: 'Marin Headlands · Golden Gate Strait', desc: 'Steep coastal Pacific ridges flanking the misty harbor gateway.' },
+      'shinjuku-tmg': { name: 'Tokyo Metropolitan Gov (243.4m)', desc: 'Kenzo Tange’s twin Gothic-Modernist granite administrative towers built in 1991.' },
+      'shinjuku-cocoon': { name: 'Mode Gakuen Cocoon Tower (204m)', desc: 'White elliptical diagrid academic skyscraper beside Shinjuku Station.' },
+      'shinjuku-parktower': { name: 'Shinjuku Park Tower (235m)', desc: 'Cluster of three stepped granite and glass shafts in western Shinjuku.' },
+      'shinjuku-skyline': { name: 'Nishi-Shinjuku High-Rise District', desc: 'Japan’s pioneering seismic skyscraper cluster built after 1971.' },
+      'himeji-tenshu': { name: 'Himeji White Heron Keep (1609)', desc: 'Luminous fireproof shikkui plaster main keep joined to three minor keeps by gated corridors.' },
+      'himeji-otemon': { name: 'Otemon Gate · Spiral Moats', desc: 'Labyrinthine defensive castle approaches winding through triple concentric moats.' },
+      'himeji-moat': { name: 'Mt. Himeyama Fortress Compound', desc: 'Hilltop UNESCO stronghold integrating natural 45m ridge elevation into stone walls.' },
+      'nara-daibutsuden': { name: 'Todai-ji Daibutsuden (57m Hall)', desc: 'Monumental 1709 timber Great Buddha Hall spanning 57m across Nara Park.' },
+      'nara-nandaimon': { name: 'Nandaimon Great South Gate (1199)', desc: '25.4m Daibutsu-yo bracketed wooden gate welcoming pilgrims into Todai-ji.' },
+      'nara-kofukuji': { name: 'Kofuku-ji Five-Story Pagoda (50.1m)', desc: 'Graceful wooden pagoda mirrored across Sarusawa Pond since the 15th century.' },
+      'nara-park': { name: 'Nara Park · Mt. Wakakusa', desc: 'Verdant lawns and terraced hillsides connecting Japan’s eighth-century imperial temples.' },
       'tokyo-tower-main': { name: 'Tokyo Tower · Shiba Park', desc: '333m orange-and-white lattice communications tower.' },
       'tokyo-deck': { name: 'Tokyo Tower Top Deck', desc: 'High observation platform sweeping across Tokyo Bay.' },
       'zojoji-minato': { name: 'Zojo-ji Sangedatsumon (1622)', desc: 'Oldest surviving 1622 Edo-era wooden double gate facing Tokyo Tower.' },
@@ -508,16 +673,159 @@ export const TOUR_I18N = {
       'corcovado-ridge': { name: 'Corcovado Peak · Tijuca Forest', desc: 'Steep 710m rainforest ridge rising out of the city.' },
       'rio-bay-view': { name: 'Guanabara Bay · Rio', desc: 'Atlantic coastline framed by coastal peaks and harbor.' }
     }
+  },
+  ja: {
+    ui: {
+      collections: [
+        { id: 'all', label: '🌐 すべて', fullLabel: '世界・韓国・日本 都市ツアー' },
+        { id: 'trad', label: '🏯 伝統', fullLabel: '伝統遺産コレクション' },
+        { id: 'kr', label: '🇰🇷 韓国', fullLabel: '韓国 3D 都市' },
+        { id: 'jp', label: '🇯🇵 日本', fullLabel: '日本の主要 3D 都市' },
+        { id: 'world', label: '🌍 世界', fullLabel: '世界の名所 3D 都市' }
+      ],
+      prevCityTitle: '前の都市 (◀)',
+      nextCityTitle: '次の都市 (▶)',
+      pauseTitle: '一時停止 / 再生 (Space)',
+      speedTitle: 'ツアー速度切替 (1x / 2x / 3x)',
+      timeTitle: '昼 / 夜景 照明切替',
+      exitLabel: '✕ ツアー終了',
+      exitTitle: 'ツアー終了 (Esc)',
+      pausedTag: '⏸ 一時停止',
+      nightPrefix: '夜景 · ',
+      dayBtn: '☀️ 昼',
+      nightBtn: '🌙 夜(夜景)',
+      speedBtn: '🚀 速度',
+      speedBtnTitle: '移動速度を切り替え (1x → 3x → 8x)',
+      tourBtn: '📺 都市ツアー',
+      tourBtnTitle: '世界・韓国・日本の3D都市を自動で巡回します',
+      allBtn: '全景',
+      allBtnTitle: '都市全体の視点に戻る',
+      exploreSuffix: '散策',
+      directoryToggle: '🌐 全都市検索',
+      directoryTitle: '日本・世界・韓国の3D都市をすばやく表示',
+      searchPlaceholder: '🔍 都市名で検索 (例: 姫路, 新宿, パリ...)',
+      noResults: '一致する都市がありません',
+      minimapLabel: '🗺️ ミニマップ',
+      minimapOn: 'ON',
+      minimapOff: 'OFF',
+      minimapTitle: 'ソウル全景ミニマップの表示切替',
+      backEarth: '🌍 地球へ戻る',
+      regionTabs: { all: 'すべて', kr: '🇰🇷 韓国', jp: '🇯🇵 日本', world: '🌍 世界' },
+      langTitle: '言語切替 (한국어 / English / 日本語)',
+      hudPrev: '← 戻る',
+      hudSolar: '← 太陽系へ',
+      hudShare: '🔗 共有',
+      hudCopied: '✅ コピー済',
+      hudMenu: '☰ メニュー',
+      hudCollapse: '▾ 閉じる',
+      tod: {
+        day: '☀️ 昼',
+        dusk: '🌇 夕暮れ',
+        blue: '🌆 ブルーアワー',
+        night: '🌙 夜景',
+        dawn: '🌅 夜明け',
+        morning: '🌅 朝'
+      }
+    },
+    cities: {
+      'seoul-tower': { title: 'ソウル (Seoul)', subtitle: '大韓民国の首都 · 南山タワー & 漢江' },
+      'kr-busan-haeundae': { title: '釜山 海雲台 (Busan)', subtitle: 'マリンシティ · 広安大橋の海港都市' },
+      'kr-busan-nampodong': { title: '釜山 旧港 (Busan Harbor)', subtitle: '影島大橋と釜山港大橋' },
+      'kr-incheon-songdo': { title: '仁川 松島 (Songdo)', subtitle: 'ウォーターフロント先端国際都市' },
+      'kr-suwon-hwaseong': { title: '水原 (Suwon)', subtitle: '世界遺産・水原華城の城郭都市' },
+      'kr-gyeongju-historic': { title: '慶州 (Gyeongju)', subtitle: '千年の新羅の古都' },
+      'kr-gyeongju-bulguksa': { title: '仏国寺 (Bulguksa)', subtitle: '新羅仏教建築の最高峰' },
+      'kr-andong-hahoe': { title: '安東 河回村 (Hahoe)', subtitle: '洛東江が包む朝鮮伝統の氏族村' },
+      'kr-andong-wolyeong': { title: '安東 月映橋 (Andong)', subtitle: '韓国精神文化の都' },
+      'kr-hapcheon-haeinsa': { title: '海印寺 (Haeinsa)', subtitle: '高麗大蔵経を伝える伽耶山の古刹' },
+      'kr-buyeo-gungnamji': { title: '扶余 (Buyeo)', subtitle: '百済・泗沘時代の王都' },
+      'kr-jeju-seongsan': { title: '済州 城山日出峰 (Jeju)', subtitle: '火山島のシンボル噴火口' },
+      'kr-daejeon-expo': { title: '大田 (Daejeon)', subtitle: '韓国科学技術の中枢' },
+      'kr-jeonju-hanok': { title: '全州 (Jeonju)', subtitle: '韓屋群と朝鮮王朝発祥の地' },
+      'kr-daegu-83tower': { title: '大邱 (Daegu)', subtitle: '嶺南内陸の盆地大都市' },
+      'kr-gangneung-gyeongpo': { title: '江陵 (Gangneung)', subtitle: '鏡浦湖と東海が並ぶ海岸都市' },
+      'kr-gwangju-acc': { title: '光州 (Gwangju)', subtitle: '芸術と民主主義の都' },
+      'kr-ulsan-taehwagang': { title: '蔚山 (Ulsan)', subtitle: '太和江国家庭園を擁する都市' },
+      'kr-sejong-lake': { title: '世宗 (Sejong)', subtitle: '円形歩行橋イウンダリの行政首都' },
+      'kr-pohang-yeongildae': { title: '浦項 (Pohang)', subtitle: '迎日湾とスペースウォーク' },
+      'kr-yeosu-expo': { title: '麗水 (Yeosu)', subtitle: '多島海の美しい海上ロープウェイ港都市' },
+      'kr-chuncheon-lake': { title: '春川 (Chuncheon)', subtitle: '昭陽江と衣岩湖の湖畔都市' },
+      'paris-eiffel': { title: 'パリ (Paris)', subtitle: 'フランスの首都 · エッフェル塔 & ルーヴル' },
+      'london-bigben': { title: 'ロンドン (London)', subtitle: 'イギリスの首都 · テムズ川 & タワーブリッジ' },
+      'dubai-burj': { title: 'ドバイ (Dubai)', subtitle: '828m ブルジュ・ハリファ · UAE' },
+      'sg-marina-bay': { title: 'シンガポール (Singapore)', subtitle: 'マリーナベイ・サンズ & 庭園都市' },
+      'hk-victoria-harbour': { title: '香港 (Hong Kong)', subtitle: 'ビクトリア・ハーバー · 100万ドルの夜景' },
+      'tw-taipei-101': { title: '台北 (Taipei)', subtitle: '508.2m 台北101 · 信義区金融街' },
+      'es-sagrada-familia': { title: 'バルセロナ (Barcelona)', subtitle: 'サグラダ・ファミリア & アシャンプラ街区' },
+      'us-golden-gate': { title: 'サンフランシスコ (San Francisco)', subtitle: 'ゴールデンゲートブリッジ · アメリカ' },
+      'tokyo-tower': { title: '東京 芝 (Tokyo Shiba)', subtitle: '日本の首都 · 東京タワー & 増上寺三解脱門(1622)' },
+      'jp-tokyo-asakusa': { title: '東京 浅草 (Asakusa)', subtitle: '浅草寺・雷門と 634m 東京スカイツリー' },
+      'jp-tokyo-shibuya': { title: '東京 渋谷 (Shibuya)', subtitle: 'スクランブル交差点・渋谷スカイ・SHIBUYA 109' },
+      'jp-tokyo-shinjuku': { title: '東京 新宿 (Shinjuku)', subtitle: '東京都庁(243.4m)・コクーンタワー・西新宿' },
+      'jp-yokohama-minato': { title: '横浜 (Yokohama)', subtitle: 'みなとみらい・1911 赤レンガ倉庫' },
+      'jp-kyoto-kiyomizu': { title: '京都 東山 (Kyoto)', subtitle: '1633 清水寺懸造りの舞台・八坂の塔・鴨川' },
+      'jp-osaka-castle': { title: '大阪 (Osaka)', subtitle: '大阪城天守閣(54.8m)・二重堀と石垣' },
+      'jp-himeji-castle': { title: '姫路 (Himeji)', subtitle: '1609 白鷺城・純白漆喰の連立式天守閣(世界遺産)' },
+      'jp-nara-todaiji': { title: '奈良 (Nara)', subtitle: '東大寺大仏殿(57m)・南大門(1199)・興福寺五重塔' },
+      'jp-hiroshima-peace': { title: '広島 (Hiroshima)', subtitle: '原爆ドーム(1915)・丹下健三 平和記念軸線' },
+      'jp-sapporo-odori': { title: '札幌 (Sapporo)', subtitle: '大通公園・1888 赤れんが庁舎・札幌市時計台' },
+      'sydney-opera': { title: 'シドニー (Sydney)', subtitle: 'オーストラリアの代表的海港都市' },
+      'ny-liberty': { title: 'ニューヨーク (New York)', subtitle: '自由の女神とロウアー・マンハッタン' },
+      'rome-colosseum': { title: 'ローマ (Rome)', subtitle: '永遠の都 · コロッセオと古代ローマ' },
+      'agra-tajmahal': { title: 'アグラ (Agra)', subtitle: 'ムガル帝国の白亜の霊廟 タージ・マハル' },
+      'giza-pyramid': { title: 'ギザ (Giza, Cairo)', subtitle: '三大ピラミッドと大スフィンクス' },
+      'rio-christ': { title: 'リオデジャネイロ (Rio)', subtitle: 'コルコバードのキリスト像とグアナバラ湾' }
+    },
+    spots: {
+      summit: { name: '南山山頂 · Nソウルタワー', desc: '標高243mの南山からソウル全域を一望するランドマークタワーです。' },
+      'tokyo-tower-main': { name: '東京タワー(333m) · 芝公園', desc: '1958年開業の赤白トラス構造の総合電波塔と芝公園です。' },
+      'zojoji-minato': { name: '増上寺 三解脱門(1622)', desc: '江戸初期1622年建造の国指定重要文化財・木造二重門と本堂です。' },
+      'asakusa-skytree': { name: '東京スカイツリー(634m)', desc: '五重塔の心柱制振構造を応用した自立式電波塔です。' },
+      'asakusa-kaminarimon': { name: '浅草寺 雷門 · 仲見世通り', desc: '大提灯が掲げられた表参道から宝蔵門へ続く江戸の商店街です。' },
+      'asakusa-hondo': { name: '浅草寺 本堂 · 五重塔(53.3m)', desc: '628年創建の由緒を継ぐ都内最古級の仏教寺院境内です。' },
+      'shibuya-scramble': { name: '渋谷スクランブル交差点 · 109', desc: '摺鉢地形の谷に広がる世界最大級の斜め横断歩道と円筒形109ビルです。' },
+      'shibuya-sky': { name: '渋谷スカイ(229.7m) · ヒカリエ', desc: '都心の夜景と渋谷駅前を望む開放的な屋上展望空間です。' },
+      'shinjuku-tmg': { name: '東京都庁第一本庁舎(243.4m)', desc: '1991年丹下健三設計・ゴシック大聖堂を模した双塔超高層庁舎です。' },
+      'shinjuku-cocoon': { name: 'モード学園コクーンタワー(204m)', desc: '白い斜交網目フレームが卵状に包む西新宿の超高層学園ビルです。' },
+      'shinjuku-parktower': { name: '新宿パークタワー(235m)', desc: '高さの異なる三つの塔体が並ぶ丹下健三晩年の代表作です。' },
+      'yokohama-landmark': { name: '横浜ランドマークタワー(296.3m)', desc: '城郭の石垣と逓減美を映したみなとみらいの70階建て高層ビルです。' },
+      'yokohama-akarenga': { name: '横浜赤レンガ倉庫(1911)', desc: '明治末期・妻木頼黄設計の煉瓦造近代税関倉庫です。' },
+      'kyoto-kiyomizu-stage': { name: '清水寺 懸造りの舞台(1633)', desc: '音羽山の崖に釘を一本も使わず139本の欅柱で組まれた国宝本堂です。' },
+      'kyoto-yasaka': { name: '法観寺 八坂の塔(1440)', desc: '室町時代再建の46m五重塔と東山の伝統的な町家屋根群です。' },
+      'osaka-tenshukaku': { name: '大阪城天守閣(54.8m)', desc: '白漆喰と黒漆・金箔の最上層が融合した復興五層八階の大天守です。' },
+      'himeji-tenshu': { name: '姫路城 白鷺城天守閣(1609)', desc: '防火・防水に優れた白漆喰総塗籠造の大天守と三つの小天守群です。' },
+      'himeji-otemon': { name: '大手門 · 螺旋状三重堀', desc: '姫山の自然地形を巧みに活かした石垣城壁と防衛動線です。' },
+      'himeji-moat': { name: '姫山城郭 · 外堀パノラマ', desc: '世界遺産・白鷺城の連立式天守と周囲の堀割を一望します。' },
+      'nara-daibutsuden': { name: '東大寺 大仏殿(幅57m · 1709)', desc: '世界最大級の木造軸組本堂として天平の威容を今に伝える大仏殿です。' },
+      'nara-nandaimon': { name: '東大寺 南大門(1199 · 大仏様)', desc: '鎌倉復興の大仏様木割で高さ25.4mを貫く国宝の重層正門です。' },
+      'nara-kofukuji': { name: '興福寺 五重塔(50.1m)', desc: '猿沢池のほとりに古都・奈良の象徴としてそびえる高さ50.1mの木塔です。' },
+      'nara-park': { name: '奈良公園 · 若草山', desc: '世界遺産社寺と若草山のなだらかな芝生斜面がつづく景観です。' },
+      'hiroshima-genbaku': { name: '原爆ドーム(1915 旧産業奨励館)', desc: 'ヤン・レツル設計のチェコ・ネオバロック様式と楕円鉄骨ドーム遺構です。' },
+      'hiroshima-peace-axis': { name: '丹下健三 平和記念軸線(1955)', desc: '資料館ピロティ・慰霊碑・平和の灯が原爆ドームへ一直線に並びます。' },
+      'sapporo-akarenga': { name: '北海道庁旧本庁舎 赤れんが(1888)', desc: '約250万枚の赤煉瓦と八角緑青ドームを頂く明治ネオバロック庁舎です。' },
+      'sapporo-clock-tower': { name: '札幌市時計台(1878)', desc: '旧札幌農学校演武場として建てられた木造アメリカン・コロニアル建築です。' },
+      'eiffel-main': { name: 'エッフェル塔 · シャン・ド・マルス', desc: '1889年パリ万博で誕生した高さ330mの鉄製格子塔です。' },
+      'paris-arc': { name: 'エトワール凱旋門 · シャンゼリゼ', desc: '12本の放射大通りが交差する高さ50mのフランス象徴的記念碑です。' },
+      'paris-louvre': { name: 'ルーヴル美術館 ガラスのピラミッド', desc: '歴史的宮殿の中庭に1989年 I.M.ペイが設計した幾何学ガラス門です。' },
+      'bigben-westminster': { name: 'ビッグベン · ウェストミンスター宮殿', desc: '英国議事堂の北端にそびえる96mゴシック・リヴァイヴァル時計塔です。' },
+      'london-shard': { name: 'ザ・シャード(309.6m) · セント・ポール大聖堂', desc: '西欧有数の高さを誇る尖塔ガラス摩天楼とバロック大聖堂です。' },
+      'london-towerbridge': { name: 'タワー・ブリッジ · ロンドン塔', desc: 'テムズ川を跨ぐ青鉄橋・跳開橋と1078年創建ノルマン城塞です。' },
+      'burj-khalifa': { name: 'ブルジュ・ハリファ(828m)', desc: 'Y字型三翼セットバックが螺旋状に上昇する世界最高層の超高層ビルです。' },
+      'marina-bay-sands': { name: 'マリーナベイ・サンズ スカイパーク', desc: '地上200mに全長340mの船型デッキを載せた三棟連結リゾートです。' },
+      'taipei-101-main': { name: '台北101(508.2m)', desc: '竹の節を模した8段の翡翠ガラス塔体が伸びる台湾のランドマークです。' },
+      'sagrada-spires': { name: 'サグラダ・ファミリア(172.5m)', desc: 'アントニ・ガウディ設計・中心イエス塔がそびえるバルセロナの大聖堂です。' },
+      'golden-gate-span': { name: 'ゴールデンゲートブリッジ', desc: 'サンフランシスコ湾の海峡を繋ぐインターナショナルオレンジの大吊り橋です。' }
+    }
   }
 };
 
-const stripEmoji = (s = '') => s.replace(/^[^\w가-힣]+/, '').trim();
+const stripEmoji = (s = '') => s.replace(/^[^\w가-힣\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]+/u, '').trim();
 
-export function getTourStrings(locale = DEFAULT_TOUR_LOCALE) {
+export function getTourStrings(locale = detectTourLocale()) {
   return TOUR_I18N[locale] || TOUR_I18N[DEFAULT_TOUR_LOCALE];
 }
 
-export function getCityTitleMeta(lm, locale = DEFAULT_TOUR_LOCALE) {
+export function getCityTitleMeta(lm, locale = detectTourLocale()) {
   const dict = getTourStrings(locale);
   const entry = lm?.id ? dict.cities[lm.id] : null;
   if (entry) return entry;
@@ -527,13 +835,13 @@ export function getCityTitleMeta(lm, locale = DEFAULT_TOUR_LOCALE) {
   };
 }
 
-export function getSpotCaption(spot, fallbackDesc = '', locale = DEFAULT_TOUR_LOCALE) {
+export function getSpotCaption(spot, fallbackDesc = '', locale = detectTourLocale()) {
   const dict = getTourStrings(locale);
   const rawId = (spot?.id || '').replace(/-encore$/, '');
   const rawLabel = stripEmoji(spot?.label || '');
   const isNightEncore = /\(노을·야경 조명\)$/.test(rawLabel);
   const cleanLabel = rawLabel.replace(/\s*\(노을·야경 조명\)$/, '').trim();
-  const entry = rawId && dict.spots[rawId];
+  const entry = (rawId && dict.spots?.[rawId]) || (locale !== 'ko' ? TOUR_I18N.en.spots?.[rawId] : null);
   const name = entry?.name || cleanLabel || '';
   let desc = entry?.desc || (locale === 'ko' ? fallbackDesc : '');
   if (isNightEncore && name) {

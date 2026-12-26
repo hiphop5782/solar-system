@@ -13,11 +13,11 @@ import { CONSTELLATIONS } from './data/constellations.js?v=300';
 import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=300';
 import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=300';
 import { createSpaceEventsController } from './events.js?v=300';
-import { createCityDioramaController } from './city.js?v=300';
+import { createCityDioramaController } from './city.js?v=301';
 import { createOceanController } from './ocean.js?v=300';
 import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=300';
 import { DIVE_SITES } from './data/ocean.js?v=300';
-import { getSpotCaption } from './data/tour-i18n.js?v=300';
+import { getSpotCaption, detectTourLocale, setTourLocale, SUPPORTED_TOUR_LOCALES, getTourStrings, getCityTitleMeta, TOUR_I18N } from './data/tour-i18n.js?v=300';
 import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn, startOrbit, stopOrbit, createDayNightCycle } from './city-spot-fade.js?v=300';
 import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=300';
 import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=300';
@@ -3544,6 +3544,8 @@ const SEOUL_SPOT_TABS = [
 let seoulSpotTab = 'core';
 let seoulTabSyncedSpotId = null;
 let krCitiesExpanded = false;
+let cityDirRegion = 'all';
+let citySearchQuery = '';
 
 function resolveSeoulSpotTab(spotId) {
   if (!spotId) return seoulSpotTab;
@@ -3555,6 +3557,9 @@ function resolveSeoulSpotTab(spotId) {
 
 function renderCityTimeButtons(landmark) {
   if (!globeLandmarksBarEl) return;
+  const curLocale = detectTourLocale();
+  const str = getTourStrings(curLocale);
+  const cityMeta = getCityTitleMeta(landmark, curLocale);
   globeLandmarksBarEl.innerHTML = '';
   globeLandmarksBarEl.classList.add('city-sim-bar');
 
@@ -3563,8 +3568,8 @@ function renderCityTimeButtons(landmark) {
 
   const curTime = cityController.getTimeOfDay();
   for (const [mode, label] of [
-    ['day', '☀️ 낮'],
-    ['night', '🌙 밤(야경)']
+    ['day', str.ui.dayBtn],
+    ['night', str.ui.nightBtn]
   ]) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -3583,8 +3588,8 @@ function renderCityTimeButtons(landmark) {
   const spdBtn = document.createElement('button');
   spdBtn.type = 'button';
   spdBtn.className = `globe-city-btn${curSpd > 1 ? ' active' : ''}`;
-  spdBtn.textContent = `🚀 속도 ${curSpd}x`;
-  spdBtn.title = '클릭하여 이동 속도 배율 전환 (1x → 3x → 8x)';
+  spdBtn.textContent = `${str.ui.speedBtn} ${curSpd}x`;
+  spdBtn.title = str.ui.speedBtnTitle;
   spdBtn.addEventListener('click', () => {
     spdBtn.blur();
     const nextSpd = curSpd === 1 ? 3 : curSpd === 3 ? 8 : 1;
@@ -3597,8 +3602,8 @@ function renderCityTimeButtons(landmark) {
   const lTourBtn = document.createElement('button');
   lTourBtn.type = 'button';
   lTourBtn.className = `globe-city-btn${landmarkTour?.isActive() ? ' active' : ''}`;
-  lTourBtn.textContent = '📺 도시 여행';
-  lTourBtn.title = '한국·세계 3D 도시를 저절로 둘러보는 여행 모드 (TV용)';
+  lTourBtn.textContent = str.ui.tourBtn;
+  lTourBtn.title = str.ui.tourBtnTitle;
   lTourBtn.addEventListener('click', () => {
     lTourBtn.blur();
     landmarkTour.start('all', landmark.id);
@@ -3607,31 +3612,31 @@ function renderCityTimeButtons(landmark) {
 
   const curSpotId = cityController.getActiveSpotId?.();
   const fastSpots = cityController.getFastSpots();
-  // 설명 줄: 바로가기로 간 명소가 있으면 그 명소 설명, 없으면 도시 기본 설명 (클로드)
   {
     const curSpot = curSpotId ? fastSpots.find((s) => s.id === curSpotId) : null;
-    const cap = curSpot ? getSpotCaption(curSpot, '', 'ko') : null;
+    const cap = curSpot ? getSpotCaption(curSpot, '', curLocale) : null;
     const icon = curSpot ? (curSpot.label.match(/^\S+/) || [''])[0] : '';
     if (globeDescEl) {
       globeDescEl.textContent = !curSpot
-        ? landmark.desc
+        ? (curLocale === 'ko' ? landmark.desc : `${landmark.emoji} ${cityMeta.title} — ${cityMeta.subtitle}`)
         : cap?.desc
           ? `${icon} ${cap.name} — ${cap.desc}`
-          : `${curSpot.label} — ${landmarkCityName(landmark)} 곳곳을 3D로 둘러보는 중이에요.`;
+          : `${icon} ${cap?.name || curSpot.label}`;
     }
-    // 제목 줄도 지금 보고 있는 명소로 (없으면 도시 기본 제목)
     if (globeTitleEl) {
       globeTitleEl.textContent = curSpot
-        ? `${curSpot.label} (${landmark.city} · 3D 시뮬레이션)`
-        : `${landmark.emoji} ${landmark.name} (${landmark.city} · 3D 시뮬레이션)`;
+        ? `${icon} ${cap?.name || curSpot.label} (${cityMeta.title} · 3D)`
+        : `${landmark.emoji} ${cityMeta.title} (${landmark.countryId.toUpperCase()} · 3D)`;
     }
   }
 
-  // 도시 화면: 아래 막대는 낮/밤·속도·도시여행만. 지역 탭·명소·전국 도시는 왼쪽 사이드바로 (클로드)
   const side = ensureCitySidebar();
   const sideBody = side.querySelector('.city-sidebar-body');
   sideBody.innerHTML = '';
-  side.querySelector('.city-sidebar-title').textContent = `📍 ${landmarkCityName(landmark)} 둘러보기`;
+  side.querySelector('.city-sidebar-title').textContent = `📍 ${cityMeta.title} ${str.ui.exploreSuffix}`;
+  side.querySelectorAll('.city-lang-pill').forEach((pill) => {
+    pill.classList.toggle('active', pill.dataset.locale === curLocale);
+  });
   const tabsRow = document.createElement('div');
   tabsRow.className = 'city-side-tabs';
 
@@ -3657,25 +3662,17 @@ function renderCityTimeButtons(landmark) {
   }
   if (tabsRow.children.length) sideBody.appendChild(tabsRow);
 
-  let regionalCities = [];
-  let krToggleBtn = null;
-  const isRegionalMultiCity = landmark.countryId === 'kr' || landmark.countryId === 'jp';
-  if (isRegionalMultiCity) {
-    regionalCities = TOURIST_LANDMARKS.filter((item) => item.countryId === landmark.countryId);
-    const isKr = landmark.countryId === 'kr';
-    const toggleBtn = document.createElement('button');
-    toggleBtn.type = 'button';
-    toggleBtn.className = `globe-city-btn city-kr-toggle${krCitiesExpanded ? ' active' : ''}`;
-    toggleBtn.setAttribute('aria-expanded', krCitiesExpanded ? 'true' : 'false');
-    toggleBtn.textContent = `${isKr ? '🗺️ 전국' : '🗾 일본'} ${regionalCities.length}개 도시 ${krCitiesExpanded ? '▴' : '▾'}`;
-    toggleBtn.title = isKr ? '대한민국 전국 3D 도시 목록 접기/펼치기' : '일본 주요 3D 도시 목록 접기/펼치기';
-    toggleBtn.addEventListener('click', () => {
-      toggleBtn.blur();
-      krCitiesExpanded = !krCitiesExpanded;
-      renderCityTimeButtons(landmark);
-    });
-    krToggleBtn = toggleBtn;
-  }
+  const toggleBtn = document.createElement('button');
+  toggleBtn.type = 'button';
+  toggleBtn.className = `globe-city-btn city-kr-toggle${krCitiesExpanded ? ' active' : ''}`;
+  toggleBtn.setAttribute('aria-expanded', krCitiesExpanded ? 'true' : 'false');
+  toggleBtn.textContent = `${str.ui.directoryToggle} (${TOURIST_LANDMARKS.length}) ${krCitiesExpanded ? '▴' : '▾'}`;
+  toggleBtn.title = str.ui.directoryTitle;
+  toggleBtn.addEventListener('click', () => {
+    toggleBtn.blur();
+    krCitiesExpanded = !krCitiesExpanded;
+    renderCityTimeButtons(landmark);
+  });
   globeLandmarksBarEl.appendChild(controlsRow);
 
   const visibleSpots =
@@ -3691,12 +3688,11 @@ function renderCityTimeButtons(landmark) {
   if (visibleSpots.length > 0) {
     const spotsRow = document.createElement('div');
     spotsRow.className = 'city-side-list';
-    // 맨 앞은 도시 전체, 그 뒤는 랜드마크 하나씩
     const allBtn = document.createElement('button');
     allBtn.type = 'button';
     allBtn.className = `globe-city-btn city-overview-btn${curSpotId ? '' : ' active'}`;
-    allBtn.textContent = `🏙️ ${landmarkCityName(landmark)} 전체`;
-    allBtn.title = '도시 전체 모습으로 돌아가기';
+    allBtn.textContent = `🏙️ ${cityMeta.title} ${str.ui.allBtn}`;
+    allBtn.title = str.ui.allBtnTitle;
     allBtn.addEventListener('click', () => {
       allBtn.blur();
       if (window.innerWidth <= 900) citySidebarOpen = false;
@@ -3710,18 +3706,22 @@ function renderCityTimeButtons(landmark) {
       const sBtn = document.createElement('button');
       sBtn.type = 'button';
       sBtn.className = `globe-city-btn${curSpotId === spot.id ? ' active' : ''}`;
-      sBtn.textContent = spot.label;
+      if (curLocale === 'ko') {
+        sBtn.textContent = spot.label;
+      } else {
+        const icon = (spot.label.match(/^\S+/) || ['📍'])[0];
+        const spCap = getSpotCaption(spot, '', curLocale);
+        sBtn.textContent = `${icon} ${spCap.name || spot.label}`;
+      }
       sBtn.addEventListener('click', () => {
         sBtn.blur();
-        if (window.innerWidth <= 900) citySidebarOpen = false; // 좁은 화면은 고르면 접어서 풍경이 보이게
-        // 카메라를 날려 보내지 않고 페이드로 바로 그 자리에 (서울은 도착 때 지도에 위치 표시)
+        if (window.innerWidth <= 900) citySidebarOpen = false;
         stopOrbit();
         fadeTo(
           () => cityController.teleportToSpot(spot),
           () => {
             renderCityTimeButtons(landmark);
             syncShareUrlNow();
-            // 도착하면 정면에서 시작해 랜드마크를 바라보며 천천히 한 바퀴 (조작하면 멈춤)
             if (!spot.streetLevel) startOrbit(camera, controls);
           }
         );
@@ -3731,36 +3731,92 @@ function renderCityTimeButtons(landmark) {
     }
     sideBody.appendChild(spotsRow);
   }
-  if (krToggleBtn) sideBody.appendChild(krToggleBtn);
+  sideBody.appendChild(toggleBtn);
 
-  if (isRegionalMultiCity && krCitiesExpanded && regionalCities.length > 0) {
-    const krRow = document.createElement('div');
-    krRow.className = 'city-side-list kr-shelf';
-    for (const regLm of regionalCities) {
-      const kBtn = document.createElement('button');
-      kBtn.type = 'button';
-      kBtn.className = `globe-city-btn${regLm.id === landmark.id ? ' active' : ''}`;
-      kBtn.style.borderColor = 'rgba(56, 189, 248, 0.55)';
-      kBtn.style.background = regLm.id === landmark.id ? 'rgba(56, 189, 248, 0.30)' : 'rgba(56, 189, 248, 0.12)';
-      kBtn.textContent = `${regLm.emoji} ${regLm.city}`;
-      kBtn.title = regLm.name;
-      kBtn.addEventListener('click', () => {
-        kBtn.blur();
-        if (regLm.id !== landmark.id) {
-          enterCityDiorama(regLm);
-          scheduleUrlSync();
-        }
+  if (krCitiesExpanded) {
+    const dirWrap = document.createElement('div');
+    dirWrap.className = 'city-side-list kr-shelf';
+
+    const rTabs = document.createElement('div');
+    rTabs.className = 'city-side-tabs city-dir-tabs';
+    for (const rid of ['all', 'kr', 'jp', 'world']) {
+      const rb = document.createElement('button');
+      rb.type = 'button';
+      rb.className = `globe-city-btn city-tab-btn${cityDirRegion === rid ? ' active' : ''}`;
+      rb.textContent = str.ui.regionTabs[rid] || rid;
+      rb.addEventListener('click', () => {
+        rb.blur();
+        cityDirRegion = rid;
+        renderCityTimeButtons(landmark);
       });
-      krRow.appendChild(kBtn);
+      rTabs.appendChild(rb);
     }
-    sideBody.appendChild(krRow);
+    dirWrap.appendChild(rTabs);
+
+    const searchInput = document.createElement('input');
+    searchInput.type = 'search';
+    searchInput.className = 'city-search-input';
+    searchInput.placeholder = str.ui.searchPlaceholder;
+    searchInput.value = citySearchQuery;
+    dirWrap.appendChild(searchInput);
+
+    const listEl = document.createElement('div');
+    listEl.className = 'city-side-list';
+    dirWrap.appendChild(listEl);
+
+    const renderFilteredCities = () => {
+      listEl.innerHTML = '';
+      const q = citySearchQuery.trim().toLowerCase();
+      const filtered = TOURIST_LANDMARKS.filter((item) => {
+        if (!q && cityDirRegion === 'kr' && item.countryId !== 'kr') return false;
+        if (!q && cityDirRegion === 'jp' && item.countryId !== 'jp') return false;
+        if (!q && cityDirRegion === 'world' && (item.countryId === 'kr' || item.countryId === 'jp')) return false;
+        if (!q) return true;
+        const koM = TOUR_I18N.ko.cities[item.id];
+        const enM = TOUR_I18N.en.cities[item.id];
+        const jaM = TOUR_I18N.ja?.cities[item.id];
+        const hay = `${item.id} ${item.city} ${item.name} ${item.country} ${koM?.title || ''} ${koM?.subtitle || ''} ${enM?.title || ''} ${enM?.subtitle || ''} ${jaM?.title || ''} ${jaM?.subtitle || ''}`.toLowerCase();
+        return hay.includes(q);
+      });
+      if (!filtered.length) {
+        const empty = document.createElement('div');
+        empty.className = 'city-search-empty';
+        empty.textContent = str.ui.noResults;
+        listEl.appendChild(empty);
+        return;
+      }
+      for (const regLm of filtered) {
+        const rMeta = getCityTitleMeta(regLm, curLocale);
+        const kBtn = document.createElement('button');
+        kBtn.type = 'button';
+        kBtn.className = `globe-city-btn${regLm.id === landmark.id ? ' active' : ''}`;
+        kBtn.style.borderColor = 'rgba(56, 189, 248, 0.55)';
+        kBtn.style.background = regLm.id === landmark.id ? 'rgba(56, 189, 248, 0.30)' : 'rgba(56, 189, 248, 0.12)';
+        kBtn.textContent = `${regLm.emoji} ${rMeta.title}`;
+        kBtn.title = rMeta.subtitle || regLm.name;
+        kBtn.addEventListener('click', () => {
+          kBtn.blur();
+          if (regLm.id !== landmark.id) {
+            enterCityDiorama(regLm);
+            scheduleUrlSync();
+          }
+        });
+        listEl.appendChild(kBtn);
+      }
+    };
+    searchInput.addEventListener('input', () => {
+      citySearchQuery = searchInput.value;
+      renderFilteredCities();
+    });
+    renderFilteredCities();
+    sideBody.appendChild(dirWrap);
   }
   if (landmark.id === 'seoul-tower') {
     const mapBtn = document.createElement('button');
     mapBtn.type = 'button';
     mapBtn.className = `globe-city-btn city-side-map${isMinimapOn() ? ' active' : ''}`;
-    mapBtn.textContent = `🗺️ 미니맵 ${isMinimapOn() ? '켜짐' : '꺼짐'}`;
-    mapBtn.title = '오른쪽 위 서울 미니맵 켜기/끄기';
+    mapBtn.textContent = `${str.ui.minimapLabel} ${isMinimapOn() ? str.ui.minimapOn : str.ui.minimapOff}`;
+    mapBtn.title = str.ui.minimapTitle;
     mapBtn.addEventListener('click', () => {
       mapBtn.blur();
       setMinimapOn(!isMinimapOn());
@@ -3771,7 +3827,7 @@ function renderCityTimeButtons(landmark) {
   const earthBtn = document.createElement('button');
   earthBtn.type = 'button';
   earthBtn.className = 'globe-city-btn city-side-earth';
-  earthBtn.textContent = '🌍 지구로 돌아가기';
+  earthBtn.textContent = str.ui.backEarth;
   earthBtn.addEventListener('click', () => btnCityBackGlobe?.click());
   sideBody.appendChild(earthBtn);
   side.classList.remove('hidden');
@@ -3799,6 +3855,30 @@ window.addEventListener('solar:minimap-pref', () => {
   }
 });
 
+function syncGlobalHudLocale(locale = detectTourLocale()) {
+  const str = getTourStrings(locale);
+  const elPrev = document.getElementById('btn-hud-prev');
+  const elBack = document.getElementById('btn-hud-back');
+  const elShare = document.getElementById('btn-share-view');
+  const elMenu = document.getElementById('btn-mobile-menu');
+  const elCollapse = document.getElementById('btn-collapse-globe');
+  if (elPrev) elPrev.textContent = str.ui.hudPrev || '← 이전으로';
+  if (elBack) elBack.textContent = str.ui.hudSolar || '← 태양계로';
+  if (elShare) elShare.textContent = str.ui.hudShare || '🔗 공유';
+  if (elMenu) elMenu.textContent = str.ui.hudMenu || '☰ 메뉴';
+  if (elCollapse) elCollapse.textContent = str.ui.hudCollapse || '▾ 접기';
+}
+
+syncGlobalHudLocale();
+
+window.addEventListener('solar:locale-change', () => {
+  syncGlobalHudLocale();
+  if (state.cityMode && state.activeTouristId) {
+    const lm = TOURIST_LANDMARKS.find((l) => l.id === state.activeTouristId);
+    if (lm) renderCityTimeButtons(lm);
+  }
+});
+
 // 도시 사이드바: 넓은 화면(900px 초과)은 처음부터 펼침, 좁은 화면은 '📍 지역' 버튼만 두고 누르면 펼침 (클로드)
 let citySidebarEl = null;
 let citySidebarOpen = null; // null = 화면 폭으로 정함
@@ -3808,7 +3888,14 @@ function ensureCitySidebar() {
   el.id = 'city-sidebar';
   el.className = 'city-sidebar hidden';
   el.setAttribute('aria-label', '도시 지역·명소');
-  el.innerHTML = '<div class="city-sidebar-head"><span class="city-sidebar-title"></span><button type="button" class="globe-city-btn city-sidebar-close" aria-label="사이드바 접기">◀</button></div><div class="city-sidebar-body"></div>';
+  el.innerHTML = `<div class="city-sidebar-head"><span class="city-sidebar-title"></span><div class="city-sidebar-head-actions"><div class="city-lang-pills" role="group">${SUPPORTED_TOUR_LOCALES.map((l) => `<button type="button" class="globe-city-btn city-lang-pill" data-locale="${l.id}" title="${l.label}">${l.short}</button>`).join('')}</div><button type="button" class="globe-city-btn city-sidebar-close" aria-label="사이드바 접기">◀</button></div></div><div class="city-sidebar-body"></div>`;
+  el.querySelectorAll('.city-lang-pill').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      setTourLocale(btn.dataset.locale);
+      syncShareUrlNow();
+    });
+  });
   const openBtn = document.createElement('button');
   openBtn.type = 'button';
   openBtn.id = 'city-sidebar-open';
@@ -5118,6 +5205,8 @@ function buildShareUrl() {
   if (spaceTour.isActive()) return `${window.location.origin}${window.location.pathname}?tour=space${new URLSearchParams(location.search).get('lite') === '1' ? '&lite=1' : ''}`;
   if (landmarkTour.isActive()) return landmarkTour.buildShareUrl();
   const params = new URLSearchParams();
+  const curLang = detectTourLocale();
+  if (curLang && curLang !== 'ko') params.set('lang', curLang);
   if (state.scaleMode !== 'kid') params.set('sc', state.scaleMode === 'real' ? 'r' : state.scaleMode);
   if (state.realTimeMode) {
     params.set('sp', 'rt');

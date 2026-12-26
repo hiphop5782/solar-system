@@ -2795,6 +2795,46 @@ body.city-mode .hud-top {
   padding-top: 6px;
   border-top: 1px solid rgba(56, 189, 248, 0.22);
 }
+.city-sidebar-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.city-lang-pills {
+  display: inline-flex;
+  gap: 2px;
+}
+.globe-city-btn.city-lang-pill {
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 6px;
+  letter-spacing: 0.02em;
+}
+.city-search-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(147, 197, 253, 0.35);
+  background: rgba(15, 23, 42, 0.85);
+  color: #f1f5f9;
+  font-size: 12px;
+  outline: none;
+}
+.city-search-input:focus {
+  border-color: #38bdf8;
+}
+.city-search-input::placeholder {
+  color: #94a3b8;
+}
+.city-search-empty {
+  padding: 8px 4px;
+  font-size: 12px;
+  color: #94a3b8;
+  text-align: center;
+}
 .globe-city-btn.city-side-earth {
   margin-top: 4px;
   border-color: rgba(255, 209, 102, 0.55);

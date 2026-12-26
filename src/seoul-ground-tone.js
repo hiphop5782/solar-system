@@ -10,6 +10,8 @@ export const GROUND_TONE = {
   lot: [0.47, 0.46, 0.43], // 보도·대지
   lotWarm: [0.52, 0.49, 0.44], // 따뜻한 쪽 (흙·보도블록)
   lotCool: [0.40, 0.41, 0.42], // 차가운 쪽 (콘크리트)
+  lotEurope: [0.54, 0.51, 0.46], // 유럽 석회암·포장 광장
+  lotEuropeWarm: [0.58, 0.54, 0.47],
   road: '#3b3d41',
   parking: '#4d5058',
   bridge: '#5a5d63',
@@ -59,12 +61,15 @@ export function greenFromCover(model, toSeoul, sample) {
   });
 }
 
-export function retoneCityGround(model) {
+export function retoneCityGround(model, opts = {}) {
   if (!model || model.userData.groundRetoned) return;
   model.userData.groundRetoned = true;
-  const [lr, lg, lb] = GROUND_TONE.lot.map(toLin);
-  const [wr, wg, wb] = GROUND_TONE.lotWarm.map(toLin);
+  const isEur = opts.style === 'europe';
+  const [lr, lg, lb] = (isEur ? GROUND_TONE.lotEurope : GROUND_TONE.lot).map(toLin);
+  const [wr, wg, wb] = (isEur ? GROUND_TONE.lotEuropeWarm : GROUND_TONE.lotWarm).map(toLin);
   const [cr, cg, cb] = GROUND_TONE.lotCool.map(toLin);
+  const isDiorama = !!opts.diorama;
+  const skipVerts = !!opts.skipTerrainVertexColor;
   const p = new THREE.Vector3();
   const done = new Set();
   model.updateMatrixWorld(true);
@@ -83,20 +88,25 @@ export function retoneCityGround(model) {
       else continue;
       done.add(m);
     }
-    if (!/Terrain/.test(o.name || '')) return;
+    if (skipVerts || !/Terrain/.test(o.name || '')) return;
     const col = o.geometry.getAttribute('color');
     const pos = o.geometry.getAttribute('position');
     if (!col || !pos) return;
     const rel = inv.clone().multiply(o.matrixWorld);
     let changed = 0;
-    // 다시 칠한 시가지 꼭짓점 표시 (땅덮개 숲·공원 자리를 나중에 초록으로 칠할 때 씀)
+    // 다시 칠한 시가지 꼭짓점 표시 (땅덮개 숲·공원 자리 판정 및 인필에 사용)
     const mask = new Uint8Array(col.count);
     o.geometry.userData.urbanMask = mask;
     for (let i = 0; i < col.count; i++) {
       const r = col.getX(i), g = col.getY(i), b = col.getZ(i);
       const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-      // 시가지 바닥만: 어둡고(선형 0.08 미만) 거의 무채색. 잔디(초록)·물(파랑)은 그대로
-      if (mx > 0.08 || mx - mn > 0.025) continue;
+      if (isDiorama) {
+        // 일반/해외/일본/지방 GLB의 회색 시가지 콘크리트((0.21, 0.23, 0.25))만 선택: 공원 초록·모래·하천·눈 제외
+        if (mx > 0.31 || mx < 0.02 || g > Math.max(r, b) * 1.06 || b > r * 1.32 + 0.015 || r > b + 0.035) continue;
+      } else {
+        // 서울 청크 시가지 바닥만: 어둡고(선형 0.08 미만) 거의 무채색. 잔디(초록)·물(파랑)은 그대로
+        if (mx > 0.08 || mx - mn > 0.025) continue;
+      }
       p.fromBufferAttribute(pos, i).applyMatrix4(rel);
       const n1 = vnoise(p.x / 70, p.z / 70);
       const n2 = vnoise(p.x / 23 + 31.7, p.z / 23 - 8.3);

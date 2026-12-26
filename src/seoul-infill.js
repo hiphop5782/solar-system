@@ -9,7 +9,7 @@ import * as THREE from 'three';
 
 const CS = 2.5; // 격자 칸 (m)
 const SETBACK = 3.2; // 차도 끝에서 건물 벽까지 (인도)
-const SKIP_IDS = /seoul-tower|gyeongbokgung|anguk-bukchon|changdeokgung|gwanghwamun|eunpyeong-hanok|seoul-cityhall|museum-ichon|songpa-olympic|bukhansan|suraksan|seongsu-forest/;
+const SKIP_IDS = /seoul-tower|gyeongbokgung|anguk-bukchon|changdeokgung|gwanghwamun|eunpyeong-hanok|seoul-cityhall|museum-ichon|songpa-olympic|bukhansan|suraksan|seongsu-forest|gyeongju-historic|gyeongju-bulguksa|andong-hahoe|hapcheon-haeinsa|buyeo-gungnamji|jeju-seongsan|jeonju-hanok|suwon-hwaseong|andong-wolyeong|gangneung-gyeongpo|kyoto-kiyomizu|agra-tajmahal|giza-pyramid|rio-christ|ny-liberty/;
 const ROADLIKE = /_(Roads|Parking|ParkingLines|Bridges)$/;
 // 명소 둘레(광장·역 앞마당 등)는 비움: city.js 서울 명소 시점의 바라보는 점 (청크 좌표)
 const SPOT_CLEAR_R = 110;
@@ -24,13 +24,13 @@ function hash(x, z) {
   return s - Math.floor(s);
 }
 
-export function addChunkInfill(id, model, { lite = false, rect = null, spots = null } = {}) {
+export function addChunkInfill(id, model, { lite = false, rect = null, spots = null, style = 'korea', clipR = 0, delayMs = 1500, onAdded = null } = {}) {
   if (!model || model.userData.infillQueued || SKIP_IDS.test(id || '')) return;
   model.userData.infillQueued = true;
-  queue.push({ id, model, lite, rect, spots });
+  queue.push({ id, model, lite, rect, spots, style, clipR, onAdded });
   if (!running) {
     running = true;
-    setTimeout(pump, 1500); // 땅 색칠(공원 초록)·덧씌우기 다 끝난 뒤
+    setTimeout(pump, delayMs); // 땅 색칠(공원 초록)·덧씌우기 다 끝난 뒤
   }
 }
 
@@ -251,6 +251,18 @@ function buildInfill(model, lite, opts = {}) {
       }
     }
   }
+  if (opts.clipR > 0) {
+    const cxClip = 0.5 * (x0 + x1);
+    const czClip = 0.5 * (z0 + z1);
+    const rLim = opts.clipR;
+    for (let j = 0; j < nz; j++) {
+      const z = z0 + j * CS - czClip;
+      for (let i = 0; i < nx; i++) {
+        const x = x0 + i * CS - cxClip;
+        if (Math.hypot(x, z) > rLim) block[j * nx + i] = 1;
+      }
+    }
+  }
   if (opts.rect) {
     const [rx0, rx1, rz0, rz1] = opts.rect;
     for (let j = 0; j < nz; j++) {
@@ -307,6 +319,8 @@ function buildInfill(model, lite, opts = {}) {
     }
   };
 
+  const styleEur = opts.style === 'europe';
+  const styleJp = opts.style === 'japan';
   const items = [];
   const place = (cx, cz, nxv, nzv, w, d, front, seed) => {
     const gy = fits(cx, cz, nxv, nzv, w, d, SETBACK - 0.3);
@@ -316,7 +330,11 @@ function buildInfill(model, lite, opts = {}) {
     let floors;
     // 서울 이면도로 건물은 대개 바닥보다 낮고 뭉툭함: 층수는 짧은 변 길이에 묶음 (연필 같은 탑 방지)
     const minSide = Math.min(w, d);
-    if (front) {
+    if (styleEur) {
+      // 유럽 도심: 3~7층 석회암·사암·벽돌 중저층 블록 위주
+      floors = front ? 4 + Math.floor(hash(seed, 5.1) * 3) : 3 + Math.floor(hash(seed, 5.7) * 3);
+      floors = Math.min(floors, Math.max(3, Math.round(minSide * 0.45)));
+    } else if (front) {
       floors = r < 0.03 && minSide > 14 ? 10 + Math.floor(hash(seed, 4.4) * 6) : 3 + Math.floor(Math.pow(hash(seed, 5.1), 1.8) * 5);
       floors = Math.min(floors, Math.max(3, Math.round(minSide * (r < 0.03 ? 1.1 : 0.42))));
     } else {
@@ -376,11 +394,19 @@ function buildInfill(model, lite, opts = {}) {
   const pick = (front, seed, floors) => {
     const r = hash(seed, 8.8);
     const tall = floors >= 8;
-    const opts = tall
-      ? [['CityBuildingSilverGrid', 0.25], ['CityBuildingCyan', 0.2], ['CityBuildingObsidian', 0.2], ['CityBuildingStone', 0.15], ['CityBuildingEmerald', 0.1], ['CityBuildingCopper', 0.1]]
-      : front
-        ? [['CityBuildingStone', 0.24], ['CityBuildingSandstone', 0.18], ['CityBuildingApt', 0.14], ['CityBuildingBrick', 0.18], ['CityBuildingSilverGrid', 0.1], ['CityBuildingCopper', 0.06], ['CityBuildingCyan', 0.1]]
-        : [['CityBuildingBrick', 0.36], ['CityBuildingSandstone', 0.2], ['CityBuildingApt', 0.24], ['CityBuildingStone', 0.2]];
+    const opts = styleEur
+      ? [['CityBuildingStone', 0.34], ['CityBuildingSandstone', 0.28], ['CityBuildingStucco', 0.20], ['CityBuildingBrick', 0.14], ['CityBuildingApt', 0.04]]
+      : styleJp
+        ? (tall
+            ? [['CityBuildingSilverGrid', 0.26], ['CityBuildingObsidian', 0.22], ['CityBuildingCyan', 0.18], ['CityBuildingStone', 0.18], ['CityBuildingBrick', 0.08], ['CityBuildingCopper', 0.08]]
+            : front
+              ? [['CityBuildingStone', 0.24], ['CityBuildingSandstone', 0.18], ['CityBuildingBrick', 0.22], ['CityBuildingConcreteMod', 0.16], ['CityBuildingSilverGrid', 0.10], ['CityBuildingApt', 0.10]]
+              : [['CityBuildingBrick', 0.32], ['CityBuildingConcreteMod', 0.26], ['CityBuildingSandstone', 0.22], ['CityBuildingStone', 0.20]])
+        : tall
+          ? [['CityBuildingSilverGrid', 0.25], ['CityBuildingCyan', 0.2], ['CityBuildingObsidian', 0.2], ['CityBuildingStone', 0.15], ['CityBuildingEmerald', 0.1], ['CityBuildingCopper', 0.1]]
+          : front
+            ? [['CityBuildingStone', 0.24], ['CityBuildingSandstone', 0.18], ['CityBuildingApt', 0.14], ['CityBuildingBrick', 0.18], ['CityBuildingSilverGrid', 0.1], ['CityBuildingCopper', 0.06], ['CityBuildingCyan', 0.1]]
+            : [['CityBuildingBrick', 0.36], ['CityBuildingSandstone', 0.2], ['CityBuildingApt', 0.24], ['CityBuildingStone', 0.2]];
     const avail = opts.filter(([n]) => mats.has(n));
     if (!avail.length) return mats.get('CityBuildingApt') || mats.values().next().value;
     const tot = avail.reduce((s, [, p]) => s + p, 0);
@@ -478,5 +504,6 @@ function buildInfill(model, lite, opts = {}) {
     group.add(mesh);
   }
   model.add(group);
+  opts.onAdded?.(group);
   model.userData.infillCount = items.length;
 }

@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=300';
 import {
   detectTourLocale,
+  setTourLocale,
+  SUPPORTED_TOUR_LOCALES,
   getTourStrings,
   getCityTitleMeta,
   getSpotCaption
@@ -19,18 +21,27 @@ export const LANDMARK_TOUR_COLLECTIONS = STR.ui.collections;
 const ALL_PRIORITY_IDS = [
   'seoul-tower',
   'kr-busan-haeundae',
+  'dubai-burj',
   'jp-kyoto-kiyomizu',
   'kr-gyeongju-bulguksa',
+  'sg-marina-bay',
   'jp-tokyo-asakusa',
   'paris-eiffel',
+  'jp-himeji-castle',
   'kr-andong-hahoe',
   'jp-osaka-castle',
+  'us-golden-gate',
   'rome-colosseum',
   'kr-hapcheon-haeinsa',
+  'hk-victoria-harbour',
+  'jp-nara-todaiji',
   'jp-yokohama-minato',
   'ny-liberty',
+  'tw-taipei-101',
   'kr-buyeo-gungnamji',
   'tokyo-tower',
+  'jp-tokyo-shinjuku',
+  'es-sagrada-familia',
   'jp-tokyo-shibuya',
   'london-bigben',
   'kr-gyeongju-historic',
@@ -80,12 +91,21 @@ const NIGHT_SCENIC_IDS = new Set([
   'kr-chuncheon-lake',
   'paris-eiffel',
   'london-bigben',
+  'dubai-burj',
+  'sg-marina-bay',
+  'hk-victoria-harbour',
+  'tw-taipei-101',
+  'es-sagrada-familia',
+  'us-golden-gate',
   'tokyo-tower',
   'jp-tokyo-asakusa',
   'jp-tokyo-shibuya',
+  'jp-tokyo-shinjuku',
   'jp-yokohama-minato',
   'jp-kyoto-kiyomizu',
   'jp-osaka-castle',
+  'jp-himeji-castle',
+  'jp-nara-todaiji',
   'jp-hiroshima-peace',
   'jp-sapporo-odori',
   'sydney-opera',
@@ -180,8 +200,8 @@ export function createLandmarkTour({
   syncUrlNow,
   TOURIST_LANDMARKS
 }) {
-  const locale = detectTourLocale();
-  const str = getTourStrings(locale);
+  let locale = detectTourLocale();
+  let str = getTourStrings(locale);
 
   const root = document.createElement('div');
   root.id = 'landmark-tour';
@@ -200,6 +220,7 @@ export function createLandmarkTour({
         <button type="button" class="lt-btn lt-next" title="${str.ui.nextCityTitle}">▶</button>
         <button type="button" class="lt-btn lt-speed" title="${str.ui.speedTitle}">⚡ 1x</button>
         <button type="button" class="lt-btn lt-time" title="${str.ui.timeTitle}">🌙</button>
+        <button type="button" class="lt-btn lt-lang" title="${str.ui.langTitle || 'Language'}">🌐 ${locale.toUpperCase()}</button>
         <button type="button" class="lt-btn lt-exit" title="${str.ui.exitTitle}">${str.ui.exitLabel}</button>
       </div>
     </div>
@@ -212,9 +233,13 @@ export function createLandmarkTour({
   const statusBadgeEl = root.querySelector('.lt-badge');
   const statusSubEl = root.querySelector('.lt-sub');
   const groupsEl = root.querySelector('.lt-groups');
+  const prevBtn = root.querySelector('.lt-prev');
   const pauseBtn = root.querySelector('.lt-pause');
+  const nextBtn = root.querySelector('.lt-next');
   const speedBtn = root.querySelector('.lt-speed');
   const timeBtn = root.querySelector('.lt-time');
+  const langBtn = root.querySelector('.lt-lang');
+  const exitBtn = root.querySelector('.lt-exit');
   const titleEl = root.querySelector('.landmark-tour-title');
   const cardEl = root.querySelector('.landmark-tour-card');
   const spotTitleEl = cardEl.querySelector('.lt-spot-title');
@@ -376,20 +401,22 @@ export function createLandmarkTour({
   }
 
   function updateStatusUi() {
-    const colDef = LANDMARK_TOUR_COLLECTIONS.find((c) => c.id === group) || LANDMARK_TOUR_COLLECTIONS[0];
+    const collections = str.ui.collections || LANDMARK_TOUR_COLLECTIONS;
+    const colDef = collections.find((c) => c.id === group) || collections[0];
     const lm = playlist[lmIdx];
     const blend = cityController.getNightBlend?.() ?? (cityController.getTimeOfDay?.() === 'night' ? 1 : 0);
     const tod = describeTimeOfDay(blend);
-    lastStatusKey = `${colDef.id}:${lmIdx}:${paused ? 1 : 0}:${tod.key}:${subIdx}`;
+    lastStatusKey = `${locale}:${colDef.id}:${lmIdx}:${paused ? 1 : 0}:${tod.key}:${subIdx}`;
     statusBadgeEl.textContent = `${colDef.label} · ${lmIdx + 1}/${playlist.length}${paused ? ` · ${str.ui.pausedTag}` : ''}`;
     const banner = lm ? getCityTitleMeta(lm, locale) : { title: '' };
     statusSubEl.textContent = lm ? `${banner.title} · ${tod.text}` : '';
     if (pauseBtn) pauseBtn.textContent = paused ? '▶' : '⏸';
     if (speedBtn) speedBtn.textContent = `⚡ ${tourSpeedScale}x`;
     if (timeBtn) timeBtn.textContent = tod.btnIcon;
+    if (langBtn) langBtn.textContent = `🌐 ${locale.toUpperCase()}`;
 
     const spot = subSpots[subIdx];
-    const spotKey = `${lm?.id || ''}:${spot?.id || ''}`;
+    const spotKey = `${locale}:${lm?.id || ''}:${spot?.id || ''}`;
     if (cardShownForCurSpot && spot && (spotKey !== lastRenderedSpotKey || !spotTitleEl.textContent)) {
       lastRenderedSpotKey = spotKey;
       const cap = getSpotCaption(spot, lm?.desc || '', locale);
@@ -1227,17 +1254,49 @@ export function createLandmarkTour({
     if (group !== 'all') params.set('group', group);
     const lm = playlist[lmIdx];
     if (lm) params.set('id', lm.id);
+    if (locale !== 'ko') params.set('lang', locale);
     if (new URLSearchParams(location.search).get('lite') === '1') params.set('lite', '1');
     return `${window.location.origin}${window.location.pathname}?${params.toString()}`;
   }
 
-  for (const col of LANDMARK_TOUR_COLLECTIONS) {
+  function refreshLocaleUi(nextLoc = detectTourLocale()) {
+    locale = nextLoc;
+    str = getTourStrings(locale);
+    const collections = str.ui.collections || LANDMARK_TOUR_COLLECTIONS;
+    groupsEl.querySelectorAll('.lt-group-btn').forEach((b) => {
+      const col = collections.find((c) => c.id === b.dataset.group);
+      if (col) {
+        b.textContent = col.label;
+        b.title = col.fullLabel;
+      }
+    });
+    if (prevBtn) prevBtn.title = str.ui.prevCityTitle;
+    if (pauseBtn) pauseBtn.title = str.ui.pauseTitle;
+    if (nextBtn) nextBtn.title = str.ui.nextCityTitle;
+    if (speedBtn) speedBtn.title = str.ui.speedTitle;
+    if (timeBtn) timeBtn.title = str.ui.timeTitle;
+    if (langBtn) langBtn.title = str.ui.langTitle || 'Language';
+    if (exitBtn) {
+      exitBtn.textContent = str.ui.exitLabel;
+      exitBtn.title = str.ui.exitTitle;
+    }
+    const curLm = playlist[lmIdx];
+    if (active && curLm && titleEl.classList.contains('show')) {
+      const banner = getCityTitleMeta(curLm, locale);
+      titleEl.querySelector('strong').textContent = banner.title;
+      fitOneLine(titleEl.querySelector('strong'));
+      titleEl.querySelector('span').textContent = banner.subtitle;
+    }
+    updateStatusUi();
+  }
+
+  for (const col of str.ui.collections) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'lt-btn lt-group-btn';
     b.dataset.group = col.id;
     b.textContent = col.label;
-    b.title = `${col.fullLabel} 여행`;
+    b.title = col.fullLabel;
     b.addEventListener('click', () => {
       b.blur();
       setGroup(col.id, false);
@@ -1245,12 +1304,12 @@ export function createLandmarkTour({
     groupsEl.appendChild(b);
   }
 
-  root.querySelector('.lt-prev').addEventListener('click', (e) => {
+  prevBtn.addEventListener('click', (e) => {
     e.currentTarget.blur();
     paused = false;
     jumpToLandmark(lmIdx - 1);
   });
-  root.querySelector('.lt-next').addEventListener('click', (e) => {
+  nextBtn.addEventListener('click', (e) => {
     e.currentTarget.blur();
     paused = false;
     jumpToLandmark(lmIdx + 1);
@@ -1274,7 +1333,17 @@ export function createLandmarkTour({
     cityController.setTimeOfDay(toNight ? 'night' : 'day', 2.8);
     updateStatusUi();
   });
-  root.querySelector('.lt-exit').addEventListener('click', () => stop(false));
+  langBtn?.addEventListener('click', (e) => {
+    e.currentTarget.blur();
+    const ids = SUPPORTED_TOUR_LOCALES.map((l) => l.id);
+    const nextLoc = ids[(ids.indexOf(locale) + 1) % ids.length];
+    setTourLocale(nextLoc);
+    syncUrlNow?.();
+  });
+  window.addEventListener('solar:locale-change', (ev) => {
+    refreshLocaleUi(ev.detail?.locale || detectTourLocale());
+  });
+  exitBtn.addEventListener('click', () => stop(false));
   const uiToggle = createTourUiToggle(root, 'landmark-ui-hidden');
 
   window.addEventListener('mousemove', wakeCursor, { passive: true });
