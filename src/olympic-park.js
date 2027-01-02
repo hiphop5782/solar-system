@@ -2,11 +2,11 @@
 //   송파 청크: KSPO돔(열여섯 폭 막지붕) · 수영장 · 핸드볼경기장 · 올림픽홀 · 우리금융아트홀 · 벨로드롬 · 88잔디마당 · 나홀로나무 · 숲
 //   잠실 청크: 세계평화의문 · 평화의광장 돌바닥 · 열주탈 기둥 · 만국기
 // 좌표 = 청크 좌표(m, N서울타워 원점, z 남쪽+). 윤곽은 OpenStreetMap 기여자 © ODbL.
-import { TV_BROWSER } from './tv-remote.js?v=376';
+import { TV_BROWSER } from './tv-remote.js?v=377';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { makeGroundSampler } from './gyeongbokgung.js?v=376';
-import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=376';
+import { makeGroundSampler } from './gyeongbokgung.js?v=377';
+import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=377';
 
 const LITE = TV_BROWSER;
 const M = (name, color, roughness = 0.8, metalness = 0, extra = {}) => new THREE.MeshStandardMaterial({ name, color, roughness, metalness, ...extra });

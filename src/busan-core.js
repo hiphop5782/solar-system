@@ -6,13 +6,13 @@
 //    큰길(넓은 아스팔트+인도+중앙선) / 동네길(좁은 아스팔트) / 골목(콘크리트 3.6m) / 보행가·보도(보도블록) / 계단(돌)
 //  · 빈 블록은 seoul-infill로 다가구·상가를 채움(이 구역 안만).
 // 좌표 = 모형 로컬(m, x 동쪽+, z 남쪽+).
-import { TV_BROWSER } from './tv-remote.js?v=376';
+import { TV_BROWSER } from './tv-remote.js?v=377';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BUSAN_CORE_ROADS, BUSAN_CORE_RECT } from './data/busan-core-roads.js?v=376';
-import { BUSAN_BUKHANG_ROADS, BUSAN_BUKHANG_RECT } from './data/busan-bukhang-roads.js?v=376';
-import { BUKHANG_LAND } from './data/busan-bukhang-land.js?v=376';
-import { addChunkInfill } from './seoul-infill.js?v=376';
+import { BUSAN_CORE_ROADS, BUSAN_CORE_RECT } from './data/busan-core-roads.js?v=377';
+import { BUSAN_BUKHANG_ROADS, BUSAN_BUKHANG_RECT } from './data/busan-bukhang-roads.js?v=377';
+import { BUKHANG_LAND } from './data/busan-bukhang-land.js?v=377';
+import { addChunkInfill } from './seoul-infill.js?v=377';
 
 const LITE = TV_BROWSER;
 const [RX0, RX1, RZ0, RZ1] = BUSAN_CORE_RECT;
@@ -357,10 +357,9 @@ function buildBukhangFill(land, gh) {
 }
 
 // ── 부산타워 ──
-function buildTower(G) {
+function buildTower() {
   const P = { white: [], stone: [], glass: [], roof: [], gold: [], dark: [] };
-  const [X, Z] = TOWER;
-  const at = (g, y) => g.translate(X, G + y, Z);
+  const at = (g, y) => g.translate(0, y, 0);
   // 팔각 기단 2층
   P.stone.push(at(new THREE.CylinderGeometry(13, 14, 4.5, 8).rotateY(Math.PI / 8), 2.25));
   P.white.push(at(new THREE.CylinderGeometry(9.5, 10.5, 5, 8).rotateY(Math.PI / 8), 7));
@@ -445,9 +444,10 @@ export function buildBusanCore(model, cutTriangles) {
   const fill = buildBukhangFill(bkLand, ghB0);
   if (fill) model.add(fill);
 
-  // 3) 부산타워
+  // 3) 부산타워 (로컬 원점 = TOWER, 지면 Y = G)
   const G = gh(TOWER[0], TOWER[1]);
-  const T = buildTower(G);
+  root.position.set(TOWER[0], G, TOWER[1]);
+  const T = buildTower();
   const white = new THREE.MeshStandardMaterial({ name: 'BT_White', color: '#eceae4', roughness: 0.55, emissive: '#ffffff', emissiveIntensity: 0 });
   const stone = new THREE.MeshStandardMaterial({ name: 'BT_Stone', color: '#c9c4b9', roughness: 0.8 });
   const glass = new THREE.MeshStandardMaterial({ name: 'BT_Glass', color: '#24435e', roughness: 0.1, metalness: 0.7, emissive: '#ffd9a0', emissiveIntensity: 0, side: THREE.DoubleSide });

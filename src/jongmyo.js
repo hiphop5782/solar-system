@@ -2,13 +2,13 @@
 //  - 옛것: 상가 상자로 바뀐 전각들과, 정전 월대 위에 얹혀 있던 지도에 없는 큰 전각·흰 판
 //  - 제례 공간이라 단청 없이 붉은 기둥 + 뇌록 도리, 맞배지붕, 뒤·옆은 전돌벽
 // 배치 자료는 data/jongmyo.js (tools/seoul/jongmyo/build.py), © OpenStreetMap contributors (ODbL)
-import { TV_BROWSER } from './tv-remote.js?v=376';
+import { TV_BROWSER } from './tv-remote.js?v=377';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng, canvasTex, stoneTex, tileTex, rafterTex, eaveTex, latticeTex, boxAt, worldUV } from './gwanghwamun-gate.js?v=376';
-import { makeGroundSampler, bakseokTex, gravelTex, ensureIndexed } from './gyeongbokgung.js?v=376';
-import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=376';
-import { HALLS, COURT_WALLS, COURTS, RING_WALL, PRECINCT, TREES } from './data/jongmyo.js?v=376';
+import { rng, canvasTex, stoneTex, tileTex, rafterTex, eaveTex, latticeTex, boxAt, worldUV } from './gwanghwamun-gate.js?v=377';
+import { makeGroundSampler, bakseokTex, gravelTex, ensureIndexed } from './gyeongbokgung.js?v=377';
+import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=377';
+import { HALLS, COURT_WALLS, COURTS, RING_WALL, PRECINCT, TREES } from './data/jongmyo.js?v=377';
 
 const LITE = TV_BROWSER;
 const inside = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < ((P[j][0] - P[i][0]) * (z - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };

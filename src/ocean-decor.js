@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { anemoneGeo, ball, mergeParts, paint, paintBy, urchinGeo } from './ocean-models.js?v=376';
+import { anemoneGeo, ball, mergeParts, paint, paintBy, urchinGeo } from './ocean-models.js?v=377';
 
 // 바닥 장식(산호·해초·다시마·바위) 모양. 모두 바닥(y = 0)에서 위로 자라고 크기는 약 1m 입니다.
 // 꼭짓점 색은 밝게 두고 인스턴스 색으로 물들입니다.

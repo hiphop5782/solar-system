@@ -5,10 +5,10 @@
 //  · 새 서울역(2004): 옛 역 남쪽, 광장 쪽으로 높은 유리벽을 낸 역사 + 얇게 내민 지붕
 //  · 서울로7017: 고가 위 둥근 화분(나무·관목)과 밤의 푸른 발밑 조명
 // 좌표 = 청크 좌표(m, N서울타워 원점, x 동쪽+, z 남쪽+). OSM 좌표를 그대로 씀.
-import { TV_BROWSER } from './tv-remote.js?v=376';
+import { TV_BROWSER } from './tv-remote.js?v=377';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=376';
+import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=377';
 
 const LITE = TV_BROWSER;
 const G = -7.6; // 역 앞 땅 높이
@@ -254,7 +254,7 @@ export function buildSeoulStation(model) {
   // 옥상 설비
   L.steel.push(box(16, 2.2, 10, NCX - 10, N_TOP + 2.6, NCZ + 14));
 
-  const add = (list, mat, shadow = true) => {
+  const add = (list, mat, shadow = true, target = root) => {
     if (!list.length) return null;
     const g = mergeGeometries(list.map(flat), false);
     for (const s of list) s.dispose();
@@ -262,9 +262,12 @@ export function buildSeoulStation(model) {
     mesh.name = `SeoulStationHero_${mat.name}`;
     mesh.castShadow = shadow && !LITE;
     mesh.receiveShadow = !LITE;
-    root.add(mesh);
+    target.add(mesh);
     return mesh;
   };
+  const newSta = new THREE.Group();
+  newSta.name = 'SeoulNewStationAndSeoullo';
+  model.add(newSta);
   add(L.brick, brick);
   add(L.granite, granite);
   add(L.slate, slate);
@@ -272,8 +275,8 @@ export function buildSeoulStation(model) {
   add(L.win, winMat, false);
   add(L.clock, clockMat, false);
   add(L.dark, darkMetal);
-  add(L.curtain, curtain);
-  add(L.steel, steel);
+  add(L.curtain, curtain, true, newSta);
+  add(L.steel, steel, true, newSta);
 
   // ── 서울로7017 화분·나무·푸른 조명 ─────────────────────────────
   const deck = [];
@@ -350,7 +353,7 @@ export function buildSeoulStation(model) {
         im.receiveShadow = !LITE;
         im.instanceMatrix.needsUpdate = true;
         im.computeBoundingSphere();
-        root.add(im);
+        newSta.add(im);
       }
     }
   }

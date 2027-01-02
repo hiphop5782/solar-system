@@ -1,7 +1,7 @@
 // 일본 전통 지붕·벽·돌 받침 도구 (오사카성·교토가 같이 씀)
 // 재질 이름: st.tile/trim/ridge/barge 와 under·plaster·leaf·copingstone·rampart 가 조립기에 있어야 함
 import * as THREE from 'three';
-import { boxAt, roofGeometry } from './gwanghwamun-gate.js?v=376';
+import { boxAt, roofGeometry } from './gwanghwamun-gate.js?v=377';
 
 // box(S, 재질, F, 폭, 높이, 깊이, x, y, z): 도시마다 가진 상자 도우미
 export function createRoofKit(box) {

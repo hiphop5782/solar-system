@@ -6,7 +6,7 @@
 //   · 전시동 지붕 한가운데 길게 난 유리 천창('역사의 길')
 //   · 거울못 위 청자정(청자빛 기와 정자)
 // 좌표 = 청크 좌표(m, N서울타워 원점, z 남쪽+). 땅 높이 약 -7.2.
-import { TV_BROWSER } from './tv-remote.js?v=376';
+import { TV_BROWSER } from './tv-remote.js?v=377';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 

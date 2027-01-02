@@ -4,12 +4,12 @@
 //      sydney-opera (구면 립 조개껍질 지붕·글레이즈 타일·화강암 콘코스),
 //      agra-tajmahal (타지마할 마크라나 백대리석·이완·양파 돔·4대 미나렛·사암 모스크/자왑·수로),
 //      rio-christ (코르코바두 전망대·8m 기단·30m 아르데코 구세주 예수상).
-import { TV_BROWSER } from './tv-remote.js?v=376';
+import { TV_BROWSER } from './tv-remote.js?v=377';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { envCube, setEnvNight } from './landmark-models.js?v=376';
-import { attachLocalReflection } from './local-reflection.js?v=376';
-import { getBotanicalDepthMaterial, getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=376';
+import { envCube, setEnvNight } from './landmark-models.js?v=377';
+import { attachLocalReflection } from './local-reflection.js?v=377';
+import { getBotanicalDepthMaterial, getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=377';
 
 const LITE = TV_BROWSER;
 
@@ -566,12 +566,18 @@ export function buildRomeColosseumHero(model, hideNodes) {
   root.rotation.y = (-24 * Math.PI) / 180;
 
   const B = {};
+  const B_surr = {};
+  const colSurr = new THREE.Group();
+  colSurr.name = 'RomeColosseumSurround';
+  colSurr.position.copy(root.position);
+  colSurr.rotation.copy(root.rotation);
+  model.add(colSurr);
   const RX = 94.5;
   const RZ = 78.0;
   const BAYS = 72;
   const TIER_H = 12.1;
 
-  // 타원형 피아짜 델 콜로세오 산피에트리니 현무암 포장 — 지형 높이에 밀착 드레이프하여 떠보임/파묻힘 제거
+  // 타원형 피아짜 델 콜로세오 산피에트리니 현무암 포장 — 지형 높이에 밀착 드레이프하여 떠보임/파묻힘 제거 (스플랫 전환 시에도 지면·개선문·소나무 유지)
   {
     const piazzaG = new THREE.RingGeometry(74, 134, 64, 8);
     piazzaG.rotateX(-Math.PI / 2);
@@ -591,7 +597,7 @@ export function buildRomeColosseumHero(model, hideNodes) {
       uvAttr.setXY(i, px * 0.08, pz * 0.08);
     }
     piazzaG.computeVertexNormals();
-    addPartUV(B, 'piazza', piazzaG, 1.0);
+    addPartUV(B_surr, 'piazza', piazzaG, 1.0);
   }
 
   const plinthG = new THREE.CylinderGeometry(RX + 8.5, RX + 9.5, 1.4, 56);
@@ -702,31 +708,31 @@ export function buildRomeColosseumHero(model, hideNodes) {
       [4.6, 3.2, 14.5],
       [10.4, 3.8, 14.5]
     ]) {
-      addBoxUV(B, 'travertine', w, h, 7.2, ax + txA * ox, ay + h * 0.5, az + tzA * ox, ayaw, 0, 0, 0.09);
+      addBoxUV(B_surr, 'travertine', w, h, 7.2, ax + txA * ox, ay + h * 0.5, az + tzA * ox, ayaw, 0, 0, 0.09);
     }
-    addBoxUV(B, 'travertine', 6.4, 3.4, 7.2, ax, ay + 12.8, az, ayaw, 0, 0, 0.09);
+    addBoxUV(B_surr, 'travertine', 6.4, 3.4, 7.2, ax, ay + 12.8, az, ayaw, 0, 0, 0.09);
     for (const sx of [-1, 1]) {
-      addBoxUV(B, 'travertine', 3.4, 6.4, 7.2, ax + txA * (sx * 7.5), ay + 11.3, az + tzA * (sx * 7.5), ayaw, 0, 0, 0.09);
+      addBoxUV(B_surr, 'travertine', 3.4, 6.4, 7.2, ax + txA * (sx * 7.5), ay + 11.3, az + tzA * (sx * 7.5), ayaw, 0, 0, 0.09);
     }
-    addBoxUV(B, 'travertine', 25.4, 5.8, 7.6, ax, ay + 17.4, az, ayaw, 0, 0, 0.08);
-    addBoxUV(B, 'travertine', 26.4, 1.1, 8.4, ax, ay + 14.6, az, ayaw, 0, 0, 0.08);
-    addBoxUV(B, 'travertine', 26.2, 1.0, 8.2, ax, ay + 20.5, az, ayaw, 0, 0, 0.08);
+    addBoxUV(B_surr, 'travertine', 25.4, 5.8, 7.6, ax, ay + 17.4, az, ayaw, 0, 0, 0.08);
+    addBoxUV(B_surr, 'travertine', 26.4, 1.1, 8.4, ax, ay + 14.6, az, ayaw, 0, 0, 0.08);
+    addBoxUV(B_surr, 'travertine', 26.2, 1.0, 8.2, ax, ay + 20.5, az, ayaw, 0, 0, 0.08);
     for (const ox of [-9.4, -3.5, 3.5, 9.4]) {
       for (const side of [-1, 1]) {
         const cx = ax + txA * ox + nxA * (side * 4.2);
         const cz = az + tzA * ox + nzA * (side * 4.2);
-        addBoxUV(B, 'travertine', 1.6, 2.8, 1.6, cx, ay + 1.4, cz, ayaw, 0, 0, 0.12);
+        addBoxUV(B_surr, 'travertine', 1.6, 2.8, 1.6, cx, ay + 1.4, cz, ayaw, 0, 0, 0.12);
         const col = new THREE.CylinderGeometry(0.42, 0.48, 10.6, 10);
         col.translate(cx, ay + 8.1, cz);
-        addPartUV(B, 'travertine', col, 0.12);
-        addBoxUV(B, 'travertine', 1.4, 3.6, 1.4, cx, ay + 17.0, cz, ayaw, 0, 0, 0.12);
+        addPartUV(B_surr, 'travertine', col, 0.12);
+        addBoxUV(B_surr, 'travertine', 1.4, 3.6, 1.4, cx, ay + 17.0, cz, ayaw, 0, 0, 0.12);
       }
     }
-    addBoxUV(B, 'darkVault', 5.8, 11.0, 5.2, ax, ay + 5.6, az, ayaw, 0, 0, 0.12);
-    addBoxUV(B, 'innerGlow', 5.4, 2.4, 4.4, ax, ay + 1.6, az, ayaw, 0, 0, 0.12);
+    addBoxUV(B_surr, 'darkVault', 5.8, 11.0, 5.2, ax, ay + 5.6, az, ayaw, 0, 0, 0.12);
+    addBoxUV(B_surr, 'innerGlow', 5.4, 2.4, 4.4, ax, ay + 1.6, az, ayaw, 0, 0, 0.12);
     for (const sx of [-1, 1]) {
-      addBoxUV(B, 'darkVault', 2.8, 7.6, 5.2, ax + txA * (sx * 7.5), ay + 4.0, az + tzA * (sx * 7.5), ayaw, 0, 0, 0.12);
-      addBoxUV(B, 'innerGlow', 2.4, 1.8, 4.2, ax + txA * (sx * 7.5), ay + 1.2, az + tzA * (sx * 7.5), ayaw, 0, 0, 0.12);
+      addBoxUV(B_surr, 'darkVault', 2.8, 7.6, 5.2, ax + txA * (sx * 7.5), ay + 4.0, az + tzA * (sx * 7.5), ayaw, 0, 0, 0.12);
+      addBoxUV(B_surr, 'innerGlow', 2.4, 1.8, 4.2, ax + txA * (sx * 7.5), ay + 1.2, az + tzA * (sx * 7.5), ayaw, 0, 0, 0.12);
     }
   }
 
@@ -753,7 +759,7 @@ export function buildRomeColosseumHero(model, hideNodes) {
     pineIm.setMatrixAt(idx, pineD.matrix);
   });
   pineIm.instanceMatrix.needsUpdate = true;
-  root.add(pineIm);
+  colSurr.add(pineIm);
 
   const travMat = new THREE.MeshStandardMaterial({
     name: 'Travertine',
@@ -779,10 +785,10 @@ export function buildRomeColosseumHero(model, hideNodes) {
   const glowMat = new THREE.MeshStandardMaterial({ name: 'ColosseumGlow', color: 0x422a18, roughness: 0.72, emissive: 0xf59e0b, emissiveIntensity: 0 });
 
   const B_uv = {};
-  for (const k of ['travertine', 'piazza', 'brick', 'sand', 'timber', 'hypo', 'darkVault', 'innerGlow']) {
+  for (const k of ['travertine', 'brick', 'sand', 'timber', 'hypo', 'darkVault', 'innerGlow']) {
     if (B[k]) B_uv[k] = B[k];
   }
-  flushBucketsUV(root, B_uv, {
+  const matMapCol = {
     travertine: travMat,
     piazza: piazzaMat,
     brick: brickMat,
@@ -791,7 +797,9 @@ export function buildRomeColosseumHero(model, hideNodes) {
     hypo: hypoMat,
     darkVault: darkVaultMat,
     innerGlow: glowMat
-  }, 'Colosseum');
+  };
+  flushBucketsUV(root, B_uv, matMapCol, 'Colosseum');
+  flushBucketsUV(colSurr, B_surr, matMapCol, 'ColosseumSurr');
 
   function setNight(b) {
     const lit = THREE.MathUtils.smoothstep(b, 0.25, 0.88);
@@ -835,7 +843,12 @@ export function buildSydneyOperaHero(model, hideNodes, cutTriangles = null) {
   root.position.set(0, gz - 0.5, 0);
 
   const B = {};
-  // 베넬롱 포인트 반도 윤곽에 꼭 맞춘 테이퍼드 분홍 화강암 콘코스 (물속까지 닿는 해벽 치마 + 육지 밀착 계단)
+  const B_pod = {};
+  const operaPodium = new THREE.Group();
+  operaPodium.name = 'SydneyOperaPodiumGround';
+  operaPodium.position.copy(root.position);
+  model.add(operaPodium);
+  // 베넬롱 포인트 반도 윤곽에 꼭 맞춘 테이퍼드 분홍 화강암 콘코스 (물속까지 닿는 해벽 치마 + 육지 밀착 계단 — 스플랫 전환 시에도 평탄 포디움 유지)
   const podShape = new THREE.Shape([
     new THREE.Vector2(-44, 78),
     new THREE.Vector2(44, 78),
@@ -849,9 +862,9 @@ export function buildSydneyOperaHero(model, hideNodes, cutTriangles = null) {
   const podGeo = new THREE.ExtrudeGeometry(podShape, { depth: 10.0, bevelEnabled: true, bevelThickness: 0.35, bevelSize: 0.35, bevelSegments: 1 });
   podGeo.rotateX(Math.PI / 2);
   podGeo.translate(0, 7.0, 0);
-  addPartUV(B, 'podium', podGeo, 0.05);
+  addPartUV(B_pod, 'podium', podGeo, 0.05);
   for (let s = 0; s < 7; s++) {
-    addBoxUV(B, 'podium', 64 - s * 2.2, 0.9, 18 - s * 1.1, 0, 0.9 + s * 0.88, 86 - s * 1.8, 0, 0, 0, 0.05);
+    addBoxUV(B_pod, 'podium', 64 - s * 2.2, 0.9, 18 - s * 1.1, 0, 0.9 + s * 0.88, 86 - s * 1.8, 0, 0, 0, 0.05);
   }
 
   // 연속 곡면 삼각 구면 세일 빌더 (깊게 후퇴한 청동 커튼월 + 캔틸레버 크림 타일 내측 아치 립 노출)
@@ -998,7 +1011,9 @@ export function buildSydneyOperaHero(model, hideNodes, cutTriangles = null) {
     roughness: 0.82,
     metalness: 0.06
   });
-  flushBucketsUV(root, B, { shell: shellMat, glass: glassMat, podium: podiumMat }, 'Opera', true);
+  const operaMats = { shell: shellMat, glass: glassMat, podium: podiumMat };
+  flushBucketsUV(root, B, operaMats, 'Opera', true);
+  flushBucketsUV(operaPodium, B_pod, operaMats, 'OperaPod', true);
 
   function setNight(b) {
     const lit = THREE.MathUtils.smoothstep(b, 0.25, 0.88);
@@ -1058,8 +1073,13 @@ export function buildAgraTajHero(model, hideNodes, cutTriangles = null) {
 
   const B = {};
   const B_nouv = {};
-  // 적사암 하부 광장 플랫폼 (300m) + 95m×95m×7m 마크라나 백대리석 상단 기단
-  addBoxUV(B, 'sandstone', 298, 2.0, 128, 0, 1.0, 0, 0, 0, 0, 0.05);
+  const B_park = {};
+  const tajPark = new THREE.Group();
+  tajPark.name = 'TajCharbaghPark';
+  tajPark.position.copy(root.position);
+  model.add(tajPark);
+  // 적사암 하부 광장 플랫폼 (300m, 별도 공원 그룹) + 95m×95m×7m 마크라나 백대리석 상단 기단 (TajHero)
+  addBoxUV(B_park, 'sandstone', 298, 2.0, 128, 0, 1.0, 0, 0, 0, 0, 0.05);
   addBoxUV(B, 'marble', 95, 7.0, 95, 0, 5.4, 0, 0, 0, 0, 0.055);
   // 대리석 난간 모서리 기둥 & 기단 몰딩
   addBoxUV(B, 'marble', 96.5, 0.9, 96.5, 0, 8.8, 0, 0, 0, 0, 0.06);
@@ -1163,23 +1183,23 @@ export function buildAgraTajHero(model, hideNodes, cutTriangles = null) {
     }
   }
 
-  // 남측 무굴 차르바그 대칭 4분 정원(275m) + 사암 산책로 + 중앙 백대리석 수반 & 청록 반영 수로
-  addBoxUV(B, 'garden', 292, 1.6, 240, 0, 0.95, 178, 0, 0, 0, 0.04);
-  addBoxUV(B, 'sandstone', 28, 1.9, 238, 0, 1.05, 178, 0, 0, 0, 0.05);
-  addBoxUV(B, 'sandstone', 288, 1.9, 20, 0, 1.05, 178, 0, 0, 0, 0.05);
-  addBoxUV(B, 'marble', 24, 2.2, 22, 0, 1.18, 178, 0, 0, 0, 0.06);
-  addBoxUV(B, 'marble', 13.5, 2.05, 226, 0, 1.12, 176, 0, 0, 0, 0.06);
-  addBoxUV(B, 'pool', 9.2, 2.15, 218, 0, 1.18, 176, 0, 0, 0, 0.06);
-  addBoxUV(B, 'pool', 180, 2.10, 6.2, 0, 1.18, 178, 0, 0, 0, 0.06);
+  // 남측 무굴 차르바그 대칭 4분 정원(275m) + 사암 산책로 + 중앙 백대리석 수반 & 청록 반영 수로 (물/정원/나무 유지용 별도 그룹)
+  addBoxUV(B_park, 'garden', 292, 1.6, 240, 0, 0.95, 178, 0, 0, 0, 0.04);
+  addBoxUV(B_park, 'sandstone', 28, 1.9, 238, 0, 1.05, 178, 0, 0, 0, 0.05);
+  addBoxUV(B_park, 'sandstone', 288, 1.9, 20, 0, 1.05, 178, 0, 0, 0, 0.05);
+  addBoxUV(B_park, 'marble', 24, 2.2, 22, 0, 1.18, 178, 0, 0, 0, 0.06);
+  addBoxUV(B_park, 'marble', 13.5, 2.05, 226, 0, 1.12, 176, 0, 0, 0, 0.06);
+  addBoxUV(B_park, 'pool', 9.2, 2.15, 218, 0, 1.18, 176, 0, 0, 0, 0.06);
+  addBoxUV(B_park, 'pool', 180, 2.10, 6.2, 0, 1.18, 178, 0, 0, 0, 0.06);
 
   // 다르와자-이-라우자 적사암 남대문 (Charbagh 정문 @ z = +296)
-  addBoxUV(B, 'sandstone', 44, 22, 16, 0, 11.5, 298, 0, 0, 0, 0.05);
-  addBoxUV(B, 'arch', 12, 15, 16.6, 0, 8.2, 298, 0, 0, 0, 0.07);
-  addBoxUV(B, 'marble', 44.6, 2.2, 16.6, 0, 22.8, 298, 0, 0, 0, 0.06);
+  addBoxUV(B_park, 'sandstone', 44, 22, 16, 0, 11.5, 298, 0, 0, 0, 0.05);
+  addBoxUV(B_park, 'arch', 12, 15, 16.6, 0, 8.2, 298, 0, 0, 0, 0.07);
+  addBoxUV(B_park, 'marble', 44.6, 2.2, 16.6, 0, 22.8, 298, 0, 0, 0, 0.06);
   for (let cx = -12; cx <= 12; cx += 6) {
     const ch = new THREE.SphereGeometry(2.1, 10, 7);
     ch.translate(cx, 25.4, 298);
-    addPartUV(B, 'marble', ch, 0.08);
+    addPartUV(B_park, 'marble', ch, 0.08);
   }
 
   // 수로 양쪽 줄지어 선 지중해/인도 사이프러스 나무 36그루
@@ -1205,8 +1225,10 @@ export function buildAgraTajHero(model, hideNodes, cutTriangles = null) {
   const barkMat = new THREE.MeshStandardMaterial({ name: 'TajCypressBark', color: 0x4d3426, roughness: 0.95 });
   const cypressMat = new THREE.MeshStandardMaterial({ name: 'TajCypressLeaf', color: 0x2e4a27, roughness: 0.90 });
 
-  flushBucketsUV(root, B, { marble: marbleMat, sandstone: sandstoneMat, arch: archMat, gold: goldMat, pool: poolMat, garden: gardenMat }, 'TajMahal');
-  flushBuckets(root, B_nouv, { bark: barkMat, cypress: cypressMat }, 'TajTrees');
+  const tajMats = { marble: marbleMat, sandstone: sandstoneMat, arch: archMat, gold: goldMat, pool: poolMat, garden: gardenMat };
+  flushBucketsUV(root, B, tajMats, 'TajMahal');
+  flushBucketsUV(tajPark, B_park, tajMats, 'TajPark');
+  flushBuckets(tajPark, B_nouv, { bark: barkMat, cypress: cypressMat }, 'TajTrees');
 
   function setNight(b) {
     const lit = THREE.MathUtils.smoothstep(b, 0.25, 0.88);

@@ -2,10 +2,10 @@
 // 옛 다리는 북쪽으로 약 175m 밀려 공원 잔디밭에서 시작해 강 한가운데서 끊겼음.
 // 다리 제원: 전체 약 330m, 가운데 100m, 서로 교차하는 높이 32m 강철 아치 둘, 폭 18m (Structurae). 좌표는 모델 로컬 m, x 동 · z 남
 import * as THREE from 'three';
-import { rng, boxAt } from './gwanghwamun-gate.js?v=376';
-import { getBotanicalTreeTemplates, getBotanicalMaterials } from './tree-upgrade.js?v=376';
-import { SMALL, BAY, FLOOR, pts, resample, inPoly, facade, labelTex, createKit } from './jp-city-kit.js?v=376';
-import { DAEJEON as D } from './data/daejeon.js?v=376';
+import { rng, boxAt } from './gwanghwamun-gate.js?v=377';
+import { getBotanicalTreeTemplates, getBotanicalMaterials } from './tree-upgrade.js?v=377';
+import { SMALL, BAY, FLOOR, pts, resample, inPoly, facade, labelTex, createKit } from './jp-city-kit.js?v=377';
+import { DAEJEON as D } from './data/daejeon.js?v=377';
 
 const BX = 3.5, Z0 = 146, Z1 = 494, ARCH = 320, SPAN = 100, RISE = 32, W = 18;
 const STORE = pts(D.store), GARDENS = D.gardens.map(pts), PATHS = D.paths.map(pts);

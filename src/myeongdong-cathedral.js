@@ -5,7 +5,7 @@
 //    정면 가운데 종탑: 네모 벽돌 탑 + 모서리 작은 첨탑 + 팔각 뾰족 첨탑 + 십자가, 시계, 큰 아치 문.
 //  · GLB(Gemini)의 분홍 상자 + 뾰족탑 모형 자리는 잘라냄 (파일은 그대로).
 // 좌표 = 청크 좌표(m, N서울타워 원점, x 동쪽+, z 남쪽+). OSM 좌표를 그대로 씀.
-import { TV_BROWSER } from './tv-remote.js?v=376';
+import { TV_BROWSER } from './tv-remote.js?v=377';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -320,8 +320,9 @@ export function buildMyeongdongCathedral(model) {
   X.push(box(0.25, 3.0, 0.25, TC, SPIRE_TOP + 0.6, 0));
   X.push(box(0.25, 0.25, 1.5, TC, SPIRE_TOP + 1.2, 0));
 
-  // 로컬(s, y, t) → 청크 좌표: 축 회전 + 위치, 높이 G
-  const M = new THREE.Matrix4().makeRotationY(ANG).setPosition(O[0], G, O[1]);
+  // 로컬(s, y, t) → 루트 변환에 배치 (동적 지면 높이 G 무관하게 스플랫 정렬!)
+  root.position.set(O[0], G, O[1]);
+  root.rotation.y = ANG;
   const mk = (list, m, name, cast = true) => {
     if (!list.length) return;
     const geo = mergeGeometries(list.map((q) => {
@@ -330,7 +331,6 @@ export function buildMyeongdongCathedral(model) {
       if (g.attributes.normal) g.deleteAttribute('normal');
       return g;
     }));
-    geo.applyMatrix4(M);
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, m);
     mesh.name = name;

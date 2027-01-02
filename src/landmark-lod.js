@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const SPLAT_VER = '376';
+const SPLAT_VER = '377';
 const WORKER_URL = `./src/landmark-splat-worker.js?v=${SPLAT_VER}`;
 const SPLAT_BASE_URL = `./src/assets/splats/landmarks/`;
 const HYSTERESIS = 1.15;
@@ -23,22 +23,63 @@ export const LANDMARK_SPLAT_MANIFEST = {
     splatEnter: 92,
     farDist: 950
   },
-  Ov_NSeoulTower: { bakeTarget: 40000, splatEnter: 340, farDist: 5200 },
-  GwanghwamunGateHero: { bakeTarget: 36000, splatEnter: 175, farDist: 1650 },
+  Ov_NSeoulTower: {
+    url: `${SPLAT_BASE_URL}seoul-namsan-tower.bin.gz?v=${SPLAT_VER}`,
+    splatEnter: 340,
+    farDist: 5200
+  },
+  GwanghwamunGateHero: {
+    url: `${SPLAT_BASE_URL}seoul-gwanghwamun.bin.gz?v=${SPLAT_VER}`,
+    splatEnter: 175,
+    farDist: 1650
+  },
   SeoulCityHallHero: { bakeTarget: 32000, splatEnter: 210, farDist: 2200 },
   Seoul63Hero: { bakeTarget: 34000, splatEnter: 340, farDist: 4200 },
   DDPHero: { bakeTarget: 36000, splatEnter: 230, farDist: 2200 },
   SevitHero: { bakeTarget: 32000, splatEnter: 220, farDist: 2200 },
-  SeoulStationHero: { bakeTarget: 32000, splatEnter: 190, farDist: 2000 },
-  MyeongdongCathedralHero: { bakeTarget: 34000, splatEnter: 175, farDist: 1800 },
+  SeoulStationHero: {
+    url: `${SPLAT_BASE_URL}seoul-station.bin.gz?v=${SPLAT_VER}`,
+    splatEnter: 190,
+    farDist: 2000
+  },
+  MyeongdongCathedralHero: {
+    url: `${SPLAT_BASE_URL}seoul-myeongdong.bin.gz?v=${SPLAT_VER}`,
+    splatEnter: 175,
+    farDist: 1800
+  },
   LotteWorldTower_Overlay: { bakeTarget: 42000, splatEnter: 520, farDist: 6500 },
   MuseumKrHero: { bakeTarget: 36000, splatEnter: 260, farDist: 2400 },
-  Ov_TokyoTower: { bakeTarget: 48000, splatEnter: 360, farDist: 3200 },
-  Ov_Liberty: { bakeTarget: 36000, splatEnter: 175, farDist: 2200 },
-  LondonWestminsterHero: { bakeTarget: 42000, splatEnter: 250, farDist: 2800 },
-  RomeColosseumHero: { bakeTarget: 42000, splatEnter: 285, farDist: 2600 },
-  SydneyOperaHero: { bakeTarget: 40000, splatEnter: 255, farDist: 2800 },
-  AgraTajHero: { bakeTarget: 40000, splatEnter: 255, farDist: 2600 },
+  Ov_TokyoTower: {
+    url: `${SPLAT_BASE_URL}tokyo-tower.bin.gz?v=${SPLAT_VER}`,
+    splatEnter: 360,
+    farDist: 3200
+  },
+  Ov_Liberty: {
+    url: `${SPLAT_BASE_URL}ny-liberty.bin.gz?v=${SPLAT_VER}`,
+    splatEnter: 195,
+    farDist: 2200
+  },
+  LondonWestminsterHero: {
+    url: `${SPLAT_BASE_URL}london-bigben.bin.gz?v=${SPLAT_VER}`,
+    splatEnter: 250,
+    farDist: 2800
+  },
+  // RomeColosseumHero: kept as crisp PBR mesh (189m porous multi-tier arcades degrade in fixed-budget 3DGS)
+  SydneyOperaHero: {
+    url: `${SPLAT_BASE_URL}sydney-opera.bin.gz?v=${SPLAT_VER}`,
+    splatEnter: 255,
+    farDist: 2800
+  },
+  AgraTajHero: {
+    url: `${SPLAT_BASE_URL}agra-tajmahal.bin.gz?v=${SPLAT_VER}`,
+    splatEnter: 255,
+    farDist: 2600
+  },
+  RioChrist: {
+    url: `${SPLAT_BASE_URL}rio-christ.bin.gz?v=${SPLAT_VER}`,
+    splatEnter: 145,
+    farDist: 2200
+  },
   GizaHero: { bakeTarget: 36000, splatEnter: 400, farDist: 3800 },
   MarinaBayHero: { bakeTarget: 40000, splatEnter: 310, farDist: 3200 },
   DubaiBurjHero: { bakeTarget: 44000, splatEnter: 500, farDist: 4800 },
@@ -47,7 +88,11 @@ export const LANDMARK_SPLAT_MANIFEST = {
   SagradaHero: { bakeTarget: 42000, splatEnter: 240, farDist: 2600 },
   HKHarbourHero: { bakeTarget: 38000, splatEnter: 380, farDist: 3800 },
   GyeongjuHistoricHero: { bakeTarget: 36000, splatEnter: 220, farDist: 2400 },
-  BusanTowerHero: { bakeTarget: 34000, splatEnter: 260, farDist: 2600 },
+  BusanTowerHero: {
+    url: `${SPLAT_BASE_URL}busan-tower.bin.gz?v=${SPLAT_VER}`,
+    splatEnter: 260,
+    farDist: 2600
+  },
   PohangYeongildae: { bakeTarget: 30000, splatEnter: 210, farDist: 2200 },
   GwanganBridge: { bakeTarget: 34000, splatEnter: 520, farDist: 4500 },
   BusanHarborBridge: { bakeTarget: 34000, splatEnter: 520, farDist: 4500 }

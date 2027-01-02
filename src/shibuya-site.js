@@ -2,11 +2,11 @@
 // 좌표는 모델 로컬 m, x 동 · z 남. © OpenStreetMap contributors (ODbL)
 // GLB는 땅속으로 복개된 시부야강을 호수로, 고가인 야마노테선을 도로와 같은 높이로 그리고 역 둘레 건물을 비워 두었음.
 import * as THREE from 'three';
-import { rng, canvasTex, boxAt } from './gwanghwamun-gate.js?v=376';
-import { getBotanicalTreeTemplates, getBotanicalMaterials } from './tree-upgrade.js?v=376';
-import { SMALL, BAY, FLOOR, pts, resample, offsetLine, inPoly, facade, shopTex, labelTex, trackTex, dropCutTrees, createKit } from './jp-city-kit.js?v=376';
-import { SHIBUYA as D } from './data/shibuya.js?v=376';
-import { buildShibuyaLife } from './shibuya-life.js?v=376';
+import { rng, canvasTex, boxAt } from './gwanghwamun-gate.js?v=377';
+import { getBotanicalTreeTemplates, getBotanicalMaterials } from './tree-upgrade.js?v=377';
+import { SMALL, BAY, FLOOR, pts, resample, offsetLine, inPoly, facade, shopTex, labelTex, trackTex, dropCutTrees, createKit } from './jp-city-kit.js?v=377';
+import { SHIBUYA as D } from './data/shibuya.js?v=377';
+import { buildShibuyaLife } from './shibuya-life.js?v=377';
 
 const [CX, CZ, R] = D.c;
 const CELL = 6.5, NC = 142, GX0 = CX - (CELL * NC) / 2, GZ0 = CZ - (CELL * NC) / 2;
