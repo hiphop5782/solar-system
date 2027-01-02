@@ -6,12 +6,12 @@
 //  - 향원정: 둥근 연못 섬 위 2층 육각 정자 + 북쪽 나무다리(취향교)
 //  - 회랑(근정전·사정전·강녕전·교태전 둘레), 궁장(돌담 + 기와 갓), 마사토 마당, 소나무
 // 재질별로 한 덩어리로 합쳐 그려서 그리기 호출은 열 몇 번뿐.
-import { TV_BROWSER } from './tv-remote.js?v=371';
+import { TV_BROWSER } from './tv-remote.js?v=374';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng, canvasTex, stoneTex, tileTex, rafterTex, eaveTex, dancheongTex, bracketTex, latticeTex, roofGeometry, boxAt, ringBand, worldUV } from './gwanghwamun-gate.js?v=371';
-import { GBG_HALLS } from './data/gyeongbokgung-osm.js?v=371';
-import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=371';
+import { rng, canvasTex, stoneTex, tileTex, rafterTex, eaveTex, dancheongTex, bracketTex, latticeTex, roofGeometry, boxAt, ringBand, worldUV } from './gwanghwamun-gate.js?v=374';
+import { GBG_HALLS } from './data/gyeongbokgung-osm.js?v=374';
+import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=374';
 
 // 궁궐 틀: 가운데·축 기울기·반폭(u: 동서, v: 남북). 남쪽(+v)이 광화문
 export const PALACE = { cx: -1035, cz: -3190, yaw: 0.04, U: 262, V: 428 };

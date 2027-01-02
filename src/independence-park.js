@@ -1,13 +1,13 @@
 // 서대문독립공원: 독립문·영은문 주초·독립관·순국선열추념탑·3·1독립선언기념탑·옛 서대문형무소 (모델 로컬 m, 청크 city-eunpyeong-hanok)
 //  - 자리·윤곽은 OSM (data/independence-park.js, tools/seoul/independence/build.py), © OpenStreetMap contributors (ODbL)
 //  - 독립문 14.28 × 11.48 × 6.25m, 추념탑 22.3m 는 공개된 실측값. 나머지 높이는 사진을 보고 어림함
-import { TV_BROWSER } from './tv-remote.js?v=371';
+import { TV_BROWSER } from './tv-remote.js?v=374';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng, canvasTex, stoneTex, tileTex, rafterTex, eaveTex, latticeTex, roofGeometry, boxAt, worldUV } from './gwanghwamun-gate.js?v=371';
-import { makeGroundSampler, bakseokTex, gravelTex, ensureIndexed } from './gyeongbokgung.js?v=371';
-import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=371';
-import { RECTS, WALL, FENCES, PAVED, GRASS, PONDS, MEMORIAL, EXERCISE, CLEAR, TREES } from './data/independence-park.js?v=371';
+import { rng, canvasTex, stoneTex, tileTex, rafterTex, eaveTex, latticeTex, roofGeometry, boxAt, worldUV } from './gwanghwamun-gate.js?v=374';
+import { makeGroundSampler, bakseokTex, gravelTex, ensureIndexed } from './gyeongbokgung.js?v=374';
+import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=374';
+import { RECTS, WALL, FENCES, PAVED, GRASS, PONDS, MEMORIAL, EXERCISE, CLEAR, TREES } from './data/independence-park.js?v=374';
 
 const LITE = TV_BROWSER;
 const inside = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < ((P[j][0] - P[i][0]) * (z - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };

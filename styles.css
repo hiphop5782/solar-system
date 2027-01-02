@@ -2894,6 +2894,15 @@ body.city-mode #btn-exit-globe,
 body.city-mode #btn-city-back-globe {
   display: none !important;
 }
+/* 도시 구역(도시 + 거기서 나온 지구본): 태양계로 가는 버튼과 우주 메뉴 없음 */
+body.city-section #btn-hud-back,
+body.city-section #btn-mobile-menu,
+body.city-section #btn-exit-globe,
+body.city-section #controls-bar,
+body.ocean-diving #btn-city-fullscreen,
+body:not(.city-section) #btn-city-fullscreen {
+  display: none !important;
+}
 body.city-mode .hud-top {
   justify-content: flex-end;
 }
@@ -3095,6 +3104,12 @@ body.landmark-show .city-minimap.live {
   bottom: 3vh;
   right: 2.2vw;
   width: min(300px, 22vw);
+}
+/* 도시 여행에서 도시 목록을 펼친 동안은 미니맵이 목록 아래쪽을 덮지 않게 숨김 */
+body:has(.landmark-tour.lt-picker-open) .city-minimap {
+  opacity: 0 !important;
+  visibility: hidden;
+  pointer-events: none !important;
 }
 .city-minimap-map {
   position: relative;

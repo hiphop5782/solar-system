@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <script src="/src/tv-detect.js?v=371"></script>
+  <script src="/src/tv-detect.js?v=374"></script>
   <!-- 3D 앱 본체. 주소창에는 /space·/sea·/cities 로 보이므로(src/page-meta.js) 상대 경로는 늘 사이트 뿌리 기준 -->
   <base href="/" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=371" />
+  <link rel="stylesheet" href="styles.css?v=374" />
   <script type="importmap">
     {
       "imports": {
@@ -58,6 +58,8 @@
       <button id="btn-hud-back" class="mobile-menu-btn hud-back-btn hidden" type="button" aria-label="태양계로 돌아가기" title="태양계로 돌아가기">
         ← 태양계로
       </button>
+      <!-- 도시 구역에는 메뉴(우주 메뉴)가 없어서, 그 안에 있던 전체화면만 꺼내 둠 -->
+      <button id="btn-city-fullscreen" class="mobile-menu-btn" type="button" title="전체화면으로 보기" aria-label="전체화면으로 보기">⛶</button>
       <button id="btn-share-view" class="mobile-menu-btn" type="button" title="현재 보고 있는 화면 링크 복사하기">
         🔗 공유
       </button>
@@ -314,6 +316,6 @@
     <div id="planet-buttons" class="planet-buttons"></div>
   </nav>
 
-  <script type="module" src="src/main.js?v=371"></script>
+  <script type="module" src="src/main.js?v=374"></script>
 </body>
 </html>

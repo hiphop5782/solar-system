@@ -1,7 +1,7 @@
 // 🏯 광화문 정밀 모델 (클로드): 홍예문 3개 석축 + 중층 문루 + 휘어 오른 우진각 기와지붕 + 단청 + 현판
 // 원점 = 석축 바닥 가운데, 정면 = +z. 크기 단위는 서울 청크와 같음(약 1.1m).
 // 텍스처는 모두 캔버스로 그려서 따로 받을 파일이 없음.
-import { TV_BROWSER } from './tv-remote.js?v=371';
+import { TV_BROWSER } from './tv-remote.js?v=374';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 

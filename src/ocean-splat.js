@@ -3,11 +3,11 @@
 // ?splat=1 억지로 켜기, ?splat=0 끄기 (확인·비교용)
 // 원본: Soneva Coral Reef Time-Series Photogrammetry (Soneva CSM · Wildflow), CC BY 4.0
 import * as THREE from 'three';
-import { WATER_FOG } from './ocean-models.js?v=371';
-import { LITE } from './ocean-textures.js?v=371';
-import { getPerfLevel } from './perf-governor.js?v=371';
+import { WATER_FOG } from './ocean-models.js?v=374';
+import { LITE } from './ocean-textures.js?v=374';
+import { getPerfLevel } from './perf-governor.js?v=374';
 
-export const SPLAT_SITES = { maldives: './src/assets/splats/maldives-reef.bin.gz?v=371' };
+export const SPLAT_SITES = { maldives: './src/assets/splats/maldives-reef.bin.gz?v=374' };
 const FORCED = new URLSearchParams(location.search).get('splat');
 export function splatWanted() {
   if (FORCED === '0' || typeof DecompressionStream === 'undefined' || typeof Worker === 'undefined') return false;
@@ -131,7 +131,7 @@ export function createReefSplat({ url, root, shared, floor, creatures, start, on
     for (let i = 0; i < BED; i++) bed[j * BED + i] = floor(spot.x + (i / (BED - 1) - 0.5) * 2 * BED_HALF, spot.z + (j / (BED - 1) - 0.5) * 2 * BED_HALF) - base + LIFT;
   }
   const mounds = pickMoundSpots(floor, spot, creatures);
-  const worker = new Worker(new URL('./ocean-splat-worker.js?v=371', import.meta.url));
+  const worker = new Worker(new URL('./ocean-splat-worker.js?v=374', import.meta.url));
   let mesh = null;
   let tex = null;
   let spare = null;

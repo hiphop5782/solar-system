@@ -1,9 +1,9 @@
 // 🏙️ 강남역 다듬기 (클로드): Gemini 강남 청크·스트리트 장면은 그대로 두고, 불러온 사본의 유리 빌딩 재질만 복제해
 // 실제 커튼월처럼 보이게 함 — 층마다 불투명 띠(스팬드럴), 세로 멀리언, 판유리마다 살짝 다른 색·거칠기(반사가 일렁임).
 // UV 없는 GLB 라서 월드 좌표로 무늬를 찍음. 원래 재질의 셰이더 손질(Gemini 밤 창문 불빛 등)은 앞에 그대로 이어 붙임.
-import { TV_BROWSER } from './tv-remote.js?v=371';
+import { TV_BROWSER } from './tv-remote.js?v=374';
 import * as THREE from 'three';
-import { envCube } from './landmark-models.js?v=371';
+import { envCube } from './landmark-models.js?v=374';
 
 const GLASS = /^(CityBuilding(Cyan|Obsidian|Emerald|SilverGrid|SkyGlass|GoldCurtain)|ObsGlass|JpGlassCurtain|GoldCurtain|LondonShardGlass|LouvreGlass)$/;
 const made = new Set(); // 만든 커튼월 재질 (밤 반사 조절용)

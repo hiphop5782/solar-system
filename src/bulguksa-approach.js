@@ -1,11 +1,11 @@
 // 불국사 진입로: 일주문 → 반야연지·해탈교 → 천왕문, 서쪽 연못의 찻길 다리
 //  · 땅을 1.5m 격자로 다시 깔아 연못 둑·길·다리 높이를 서로 맞춤. 좌표는 지도(© OpenStreetMap contributors) 그대로: x 동, z 남
 import * as THREE from 'three';
-import { rng, stoneTex, tileTex, dancheongTex, bracketTex, rafterTex, boxAt } from './gwanghwamun-gate.js?v=371';
-import { SMALL, createKit, resample, inPoly, labelTex } from './jp-city-kit.js?v=371';
-import { personGeo, CLOTHES } from './jp-city-life.js?v=371';
-import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=371';
-import { createPrecinct } from './bulguksa-precinct.js?v=371';
+import { rng, stoneTex, tileTex, dancheongTex, bracketTex, rafterTex, boxAt } from './gwanghwamun-gate.js?v=374';
+import { SMALL, createKit, resample, inPoly, labelTex } from './jp-city-kit.js?v=374';
+import { personGeo, CLOTHES } from './jp-city-life.js?v=374';
+import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=374';
+import { createPrecinct } from './bulguksa-precinct.js?v=374';
 
 const P2 = (s) => s.trim().split(' ').map((p) => p.split(',').map(Number));
 const POND = P2('43,207 49,206 53,207 55,209 55,214 51,218 43,222 30,227 23,232 27,241 20,257 18,261 11,262 5,259 -4,226 0,222 7,222 12,221 18,218 25,212'); // 반야연지

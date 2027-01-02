@@ -1,8 +1,8 @@
 // 일본 도시의 움직임 공용 부품: 길 따라가기, 사람·차·열차 모양
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { canvasTex, boxAt } from './gwanghwamun-gate.js?v=371';
-import { resample } from './jp-city-kit.js?v=371';
+import { canvasTex, boxAt } from './gwanghwamun-gate.js?v=374';
+import { resample } from './jp-city-kit.js?v=374';
 
 export function paintGeo(g, r, gr, b) {
   const n = g.attributes.position.count, c = new Float32Array(n * 3);
