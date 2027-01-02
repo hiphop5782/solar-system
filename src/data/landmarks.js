@@ -1,4 +1,4 @@
-import { WAVE_LANDMARKS } from './wave-cities.js?v=375';
+import { WAVE_LANDMARKS } from './wave-cities.js?v=376';
 
 export const BODY_LANDMARKS = {
   sun: {

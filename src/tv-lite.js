@@ -4,7 +4,7 @@
 //  3) 화면 밖은 빼고, 멀어서 작게 보이는 나무·다리는 단순한 모양으로 그림 → createDetailManager()
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TV_BROWSER } from './tv-remote.js?v=375';
+import { TV_BROWSER } from './tv-remote.js?v=376';
 
 export const LITE = TV_BROWSER;
 

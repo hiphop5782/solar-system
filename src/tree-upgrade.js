@@ -2,7 +2,7 @@
 // 1) 절차적 4-분할 식물 아틀라스(활엽수 잎단 · 다변형 활엽/단풍잎 · 적송 솔잎다발 · 수피 껍질) + 수피 범프맵 + 화강석·주철 보호판 텍스처
 // 2) 다분지 수피 줄기 + 내부 차광 코어 + 구면 외향 노멀을 가진 곡면 잎카드 클러스터 (로우폴리 구체/납작 원반/베이지 원뿔 전면 대체)
 // 3) GLB 청크/랜드마크(_TreeTrunks, _TreeCanopies, ForestMerged, WestBaekbeom_Trees) 자동 추출·치환 + 광화문 광장/가로수 보호틀 설치
-import { LITE as TV_LITE, liteNoise, LITE_NOISE_GLSL } from './tv-lite.js?v=375';
+import { LITE as TV_LITE, liteNoise, LITE_NOISE_GLSL } from './tv-lite.js?v=376';
 import * as THREE from 'three';
 
 function mulberry32(seed) {

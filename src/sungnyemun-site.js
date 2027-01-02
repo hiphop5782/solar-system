@@ -7,7 +7,7 @@
 //  · 숭례문광장 윤곽대로 땅에 붙은 잔디 + 문·성벽 둘레 박석 포장 + 산책길
 //  · 광장 안으로 들어온 도로·건물 조각은 지움
 // 좌표 = 청크 좌표(m, N서울타워 원점, x 동쪽+, z 남쪽+).
-import { TV_BROWSER } from './tv-remote.js?v=375';
+import { TV_BROWSER } from './tv-remote.js?v=376';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 

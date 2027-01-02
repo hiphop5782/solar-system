@@ -6,7 +6,7 @@
 //    높이: 상자 안은 GLB 지형을 그대로 베끼고, 바깥은 봉래산·천마산 산자락 + 해안 경사, 상자 경계에서 GLB 높이로 이어지게 보정.
 // 좌표 = 모형 로컬(m, x 동쪽+, z 남쪽+).
 import * as THREE from 'three';
-import { BUSAN_LAND } from './data/busan-land.js?v=375';
+import { BUSAN_LAND } from './data/busan-land.js?v=376';
 
 // 마스크(월드): 자갈치·영도 남단 + 부산항대교 감만 동단 접속부까지 온전히 포함
 export const BUSAN_MASK = [240, 120, 2820, 2720];

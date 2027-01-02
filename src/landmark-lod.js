@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const SPLAT_VER = '373';
+const SPLAT_VER = '376';
 const WORKER_URL = `./src/landmark-splat-worker.js?v=${SPLAT_VER}`;
 const SPLAT_BASE_URL = `./src/assets/splats/landmarks/`;
 const HYSTERESIS = 1.15;

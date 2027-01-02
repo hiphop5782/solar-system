@@ -1,11 +1,11 @@
 // 불국사 경내: 두 단 석축, 청운교·백운교, 연화교·칠보교, 회랑으로 둘러싼 대웅전·극락전 마당, 다보탑·석가탑, 무설전·비로전·관음전·나한전
 //  · 자리와 크기는 지도의 건물 윤곽(© OpenStreetMap contributors) 그대로. 절의 축이 9.4° 틀어져 있어 (u 동, w 남) 좌표로 지음
 import * as THREE from 'three';
-import { boxAt, worldUV, canvasTex, rng, latticeTex, roofGeometry } from './gwanghwamun-gate.js?v=375';
-import { gravelTex } from './gyeongbokgung.js?v=375';
-import { SMALL, resample } from './jp-city-kit.js?v=375';
-import { personGeo, CLOTHES } from './jp-city-life.js?v=375';
-import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=375';
+import { boxAt, worldUV, canvasTex, rng, latticeTex, roofGeometry } from './gwanghwamun-gate.js?v=376';
+import { gravelTex } from './gyeongbokgung.js?v=376';
+import { SMALL, resample } from './jp-city-kit.js?v=376';
+import { personGeo, CLOTHES } from './jp-city-life.js?v=376';
+import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=376';
 
 const A = THREE.MathUtils.degToRad(9.4), CA = Math.cos(A), SA = Math.sin(A);
 export const toW = (u, w) => [u * CA + w * SA, -u * SA + w * CA];

@@ -6,13 +6,13 @@
 //    큰길(넓은 아스팔트+인도+중앙선) / 동네길(좁은 아스팔트) / 골목(콘크리트 3.6m) / 보행가·보도(보도블록) / 계단(돌)
 //  · 빈 블록은 seoul-infill로 다가구·상가를 채움(이 구역 안만).
 // 좌표 = 모형 로컬(m, x 동쪽+, z 남쪽+).
-import { TV_BROWSER } from './tv-remote.js?v=375';
+import { TV_BROWSER } from './tv-remote.js?v=376';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BUSAN_CORE_ROADS, BUSAN_CORE_RECT } from './data/busan-core-roads.js?v=375';
-import { BUSAN_BUKHANG_ROADS, BUSAN_BUKHANG_RECT } from './data/busan-bukhang-roads.js?v=375';
-import { BUKHANG_LAND } from './data/busan-bukhang-land.js?v=375';
-import { addChunkInfill } from './seoul-infill.js?v=375';
+import { BUSAN_CORE_ROADS, BUSAN_CORE_RECT } from './data/busan-core-roads.js?v=376';
+import { BUSAN_BUKHANG_ROADS, BUSAN_BUKHANG_RECT } from './data/busan-bukhang-roads.js?v=376';
+import { BUKHANG_LAND } from './data/busan-bukhang-land.js?v=376';
+import { addChunkInfill } from './seoul-infill.js?v=376';
 
 const LITE = TV_BROWSER;
 const [RX0, RX1, RZ0, RZ1] = BUSAN_CORE_RECT;

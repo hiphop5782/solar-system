@@ -5,10 +5,10 @@
 //  · 새 서울역(2004): 옛 역 남쪽, 광장 쪽으로 높은 유리벽을 낸 역사 + 얇게 내민 지붕
 //  · 서울로7017: 고가 위 둥근 화분(나무·관목)과 밤의 푸른 발밑 조명
 // 좌표 = 청크 좌표(m, N서울타워 원점, x 동쪽+, z 남쪽+). OSM 좌표를 그대로 씀.
-import { TV_BROWSER } from './tv-remote.js?v=375';
+import { TV_BROWSER } from './tv-remote.js?v=376';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=375';
+import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=376';
 
 const LITE = TV_BROWSER;
 const G = -7.6; // 역 앞 땅 높이

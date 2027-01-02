@@ -3,12 +3,12 @@
 // GLB는 본당을 분홍 상자로, 집을 모두 같은 흰 상자로 그리고 산비탈에 없는 호수를 두었음.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng, canvasTex, boxAt, tileTex } from './gwanghwamun-gate.js?v=375';
-import { getBotanicalAtlasTexture, getBotanicalTreeTemplates, getBotanicalMaterials } from './tree-upgrade.js?v=375';
-import { SMALL, BAY, FLOOR, pts, resample, offsetLine, inPoly, facade, shopTex, dropCutTrees, createKit } from './jp-city-kit.js?v=375';
-import { createRoofKit } from './jp-roof-kit.js?v=375';
-import { KYOTO as D } from './data/kyoto.js?v=375';
-import { buildKyotoLife } from './kyoto-life.js?v=375';
+import { rng, canvasTex, boxAt, tileTex } from './gwanghwamun-gate.js?v=376';
+import { getBotanicalAtlasTexture, getBotanicalTreeTemplates, getBotanicalMaterials } from './tree-upgrade.js?v=376';
+import { SMALL, BAY, FLOOR, pts, resample, offsetLine, inPoly, facade, shopTex, dropCutTrees, createKit } from './jp-city-kit.js?v=376';
+import { createRoofKit } from './jp-roof-kit.js?v=376';
+import { KYOTO as D } from './data/kyoto.js?v=376';
+import { buildKyotoLife } from './kyoto-life.js?v=376';
 
 const [X0, Z0, X1, Z1] = D.box, CELL = D.cell, NX = D.nx, NZ = D.nz, SIZE = Z1 - Z0;
 const I0 = 78, J0 = 111, IN = 110; // 기요미즈데라·야사카탑 둘레만 고해상도 바닥

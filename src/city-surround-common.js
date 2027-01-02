@@ -1,10 +1,10 @@
 // 공용 광역 도시 외곽 빌더 (파리·런던 등 ±3km+ 조각 하천 대지·도로·강·만사르 지붕·가로수)
 // - 도로(RoadAsphalt)·강물(HanRiverWater)·지붕(CityBuildingRoof)·나무(SeoulMountainForestMat) 이름을 그대로 써
 //   city.js의 실사 PBR/Fresnel 물·젖은 아스팔트·수관 셰이더가 외곽 시가지까지 자연스럽게 이어짐.
-import { TV_BROWSER } from './tv-remote.js?v=375';
+import { TV_BROWSER } from './tv-remote.js?v=376';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=375';
+import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=376';
 
 const LITE = TV_BROWSER;
 

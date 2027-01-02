@@ -2,12 +2,12 @@
 //  · 자료: tools/world/build_rio.py · build_rio_statue.py 가 구운 rio-site.bin / rio-land.webp / rio-lights.webp
 //    (고도 AWS Terrain Tiles, 지도 © OpenStreetMap contributors). 좌표: x 동, z 남, y 해발 m, 원점은 예수상 자리
 import * as THREE from 'three';
-import { rng, boxAt } from './gwanghwamun-gate.js?v=375';
-import { SMALL, createKit } from './jp-city-kit.js?v=375';
-import { personGeo, paintGeo, track, CLOTHES } from './jp-city-life.js?v=375';
-import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=375';
+import { rng, boxAt } from './gwanghwamun-gate.js?v=376';
+import { SMALL, createKit } from './jp-city-kit.js?v=376';
+import { personGeo, paintGeo, track, CLOTHES } from './jp-city-life.js?v=376';
+import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=376';
 
-const BASE = './src/assets/models/', V = '?v=375';
+const BASE = './src/assets/models/', V = '?v=376';
 export const RIO_MASK = [1000, 0, 17000, 17000];
 const SX = 3.8, SZ = 1.9, TERR = 698.5, PLAZA = 691, YAW = 1.7315; // 동상 자리·전망대 높이·바라보는 쪽(동쪽)
 const FX = Math.sin(YAW), FZ = Math.cos(YAW); // 앞쪽

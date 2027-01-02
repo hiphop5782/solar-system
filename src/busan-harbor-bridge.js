@@ -4,7 +4,7 @@
 //  · 주탑 둘: 다이아몬드(마름모)꼴, 해수면에서 190m. 세미팬 케이블, 상판 21m(왕복 4차로).
 //  · 밤: 케이블·주탑 조명 색이 천천히 바뀜.
 // 좌표 = 모형 로컬(m, x 동쪽+, z 남쪽+).
-import { TV_BROWSER } from './tv-remote.js?v=375';
+import { TV_BROWSER } from './tv-remote.js?v=376';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 

@@ -1,7 +1,7 @@
 // 명소 주변 실제 도시를 비추는 반사 (클로드)
 // 유리·금속 명소가 일반 하늘 돔 대신 '그 자리에서 본 진짜 주변 풍경'을 비추게 함.
 // 카메라가 가까이 오면 한 번만 큐브맵(6면)을 찍어 PMREM 으로 걸러 환경맵으로 씀. 낮↔밤이 바뀌면 다시 찍음.
-import { TV_BROWSER } from './tv-remote.js?v=375';
+import { TV_BROWSER } from './tv-remote.js?v=376';
 import * as THREE from 'three';
 
 const LITE = TV_BROWSER;
