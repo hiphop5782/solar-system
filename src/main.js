@@ -683,7 +683,18 @@ function focusCameraOnBody(id) {
   hasPrevTarget = true;
 }
 
+// 도시는 우주와 완전히 분리: 도시에 한 번 들어가면 나가는 곳은 지구본까지 (우주는 처음 화면에서 다시 고름).
+// 태양계 버튼·우주 메뉴는 styles.css 의 body.city-section 이 숨김 (클로드)
+function enterCitySection() {
+  state.citySection = true;
+  document.body.classList.add('city-section');
+}
+
 function resetOverviewCamera() {
+  if (state.citySection) {
+    if (state.cityMode) exitCityDiorama(true);
+    return;
+  }
   if (state.earthSkyMode) exitEarthSkyView();
   if (state.earthGlobeMode) exitEarthGlobeMode();
   state.selectedId = null;
@@ -4198,6 +4209,8 @@ function syncCityModeMenuUI(inCity) {
 
 function enterCityDiorama(landmark) {
   if (!landmark) return;
+  enterCitySection();
+  closeMobileMenu();
   state.cityMode = true;
   state.activeTouristId = landmark.id;
   if (standaloneGlobeRoot) standaloneGlobeRoot.visible = false;
@@ -4761,6 +4774,7 @@ document.getElementById('btn-overview').addEventListener('click', () => {
   }
 });
 
+document.getElementById('btn-city-fullscreen')?.addEventListener('click', () => document.getElementById('btn-fullscreen')?.click());
 const btnFullscreen = document.getElementById('btn-fullscreen');
 
 function getFullscreenElement() {
@@ -4779,6 +4793,7 @@ const fullscreenSupported = Boolean(
   document.fullscreenEnabled || document.webkitFullscreenEnabled || document.mozFullScreenEnabled || document.msFullscreenEnabled
 );
 if (btnOceanFullscreen && !fullscreenSupported) btnOceanFullscreen.classList.add('ocean-fs-unsupported');
+if (!fullscreenSupported) document.getElementById('btn-city-fullscreen')?.remove();
 
 function updateFullscreenButton() {
   const isFull = Boolean(getFullscreenElement());
@@ -5116,7 +5131,7 @@ function tvMainMenu() {
     items.push({ label: '🌍 물 밖으로 나가기', run: () => goBackOneStep() });
   } else {
     if (spaceTour.isActive()) items.push({ label: '⏹️ 우주 여행 끝내기', run: () => spaceTour.stop() });
-    else items.push({ label: '🌌 우주 여행 모드', sub: '행성들과 일식·혜성 같은 우주 이벤트를 저절로 보여줘요', run: () => spaceTour.start() });
+    else if (!state.citySection) items.push({ label: '🌌 우주 여행 모드', sub: '행성들과 일식·혜성 같은 우주 이벤트를 저절로 보여줘요', run: () => spaceTour.start() });
     if (landmarkTour.isActive()) items.push({ label: '⏹️ 도시 여행 끝내기', run: () => landmarkTour.stop(false) });
     else items.push({
       label: '🏙️ 도시 여행 모드',
@@ -5141,7 +5156,7 @@ function tvMainMenu() {
       })
     });
     if (!state.earthGlobeMode) items.push({ label: '🌍 지구본 보기', run: () => (closeMobileMenu(), enterEarthGlobeMode('earth'), scheduleUrlSync()) });
-    else
+    else if (!state.citySection)
       items.push({
         label: '🌌 태양계 보기',
         run: () => {
@@ -5333,6 +5348,7 @@ function buildShareUrl() {
     params.set('t', [r2(controls.target.x), r2(controls.target.y), r2(controls.target.z)].join('_'));
   } else if (state.earthGlobeMode) {
     params.set('m', 'i');
+    if (state.citySection) params.set('cg', '1'); // 도시에서 나온 지구본: 새로고침해도 태양계로는 못 감
     if (state.inspectBodyId && state.inspectBodyId !== 'earth') params.set('b', state.inspectBodyId);
     if (state.inspectCountryId) params.set('c', state.inspectCountryId);
     if (state.inspectCityName && state.inspectCountryId) {
@@ -5403,7 +5419,7 @@ let urlSyncTimer = null;
 // 지금 화면 종류: 바닷속 / 도시(명소 여행 포함) / 우주 (클로드: 탭 제목·공유 미리보기용)
 function currentPageMode() {
   if (state.oceanMode) return 'ocean';
-  if (state.cityMode || landmarkTour.isActive()) return 'city';
+  if (state.cityMode || landmarkTour.isActive() || (state.citySection && state.earthGlobeMode)) return 'city';
   return 'space';
 }
 function syncPageMeta() {
@@ -5495,6 +5511,7 @@ function applyShareParamsFromUrl() {
   const mode =
     modeRaw === 'i' ? 'inspect' : modeRaw === 's' ? 'sky' : modeRaw === 'e' ? 'event' : modeRaw === 'c' ? 'city' : modeRaw === 'o' ? 'ocean' : modeRaw;
   const selId = params.get('sl') || params.get('sel');
+  if (mode === 'inspect' && params.get('cg') === '1') enterCitySection();
 
   if (mode === 'ocean') {
     enterEarthGlobeMode('earth');
