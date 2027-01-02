@@ -1,9 +1,9 @@
 // 교토 히가시야마의 움직임: 참배길을 오르내리는 사람(기모노·종이우산), 히가시오지·시조·고조 거리의 차와 초록 시내버스
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng, boxAt } from './gwanghwamun-gate.js?v=371';
-import { resample } from './jp-city-kit.js?v=371';
-import { track, trafficRoutes, paintGeo, personGeo, carGeo, carLampGeo, CLOTHES, CAR_COLORS } from './jp-city-life.js?v=371';
+import { rng, boxAt } from './gwanghwamun-gate.js?v=374';
+import { resample } from './jp-city-kit.js?v=374';
+import { track, trafficRoutes, paintGeo, personGeo, carGeo, carLampGeo, CLOTHES, CAR_COLORS } from './jp-city-life.js?v=374';
 
 const kimonoGeo = () => mergeGeometries([
   paintGeo(new THREE.CylinderGeometry(0.19, 0.25, 0.92, 8).scale(1.05, 1, 0.8).translate(0, 0.5, 0), 1, 1, 1), paintGeo(new THREE.CylinderGeometry(0.21, 0.19, 0.5, 8).scale(1.1, 1, 0.75).translate(0, 1.2, 0), 1, 1, 1),

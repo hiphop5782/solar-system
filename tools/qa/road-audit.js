@@ -125,7 +125,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // step=0: 구획 정리 없이 (전), 그 밖: 정리 뒤
 export async function process(id, step = '1') {
-  const V = '?v=371';
+  const V = '?v=374';
   const [{ settleBuildings }, { tidyStreets }, { withSeoulRoads }, { retoneCityGround }, { dedupeHanBridges }, { applyLandmarkOverlay }, { addChunkInfill }] = await Promise.all(
     ['city-blocks', 'road-tidy', 'seoul-roads', 'seoul-ground-tone', 'seoul-bridge-dedupe', 'landmark-overlays', 'seoul-infill'].map((n) => import(`../../src/${n}.js${V}`)));
   const seoul = /^(namsan|city)-|^seoul-tower$/.test(id);

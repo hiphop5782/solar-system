@@ -2,8 +2,8 @@
 // - 로드된 도시 GLB의 _Roads / _Bridges / _Rails / _Water / _Terrain 메시를 2D 래스터로 분석해
 //   별도 데이터 파일 없이도 실제 도로·다리 위 차량·가로등, 수면 위 유람선·페리, 철도 열차 경로를 추출함.
 import * as THREE from 'three';
-import { toLanes } from './road-tidy.js?v=371';
-import { WAVE_SKIP_BOAT_IDS } from './data/wave-cities.js?v=371';
+import { toLanes } from './road-tidy.js?v=374';
+import { WAVE_SKIP_BOAT_IDS } from './data/wave-cities.js?v=374';
 
 function hash2(x, z) {
   const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
