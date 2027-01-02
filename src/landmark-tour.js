@@ -292,6 +292,7 @@ export function createLandmarkTour({
   let pickerOpen = false;
   let pickerGroup = 'all';
   let pickerQuery = '';
+  let pickerListKey = ''; // 목록을 그린 때의 언어·도시
   let tourSpeedScale = 1;
   let group = 'all';
   let playlist = [];
@@ -435,13 +436,18 @@ export function createLandmarkTour({
     return { key: 'night', text: str.ui.tod.night, btnIcon: '☀️' };
   }
 
+  // 상태 줄을 다시 그려야 하는지 보는 값. 비교하는 쪽과 저장하는 쪽이 어긋나면 매 프레임 다시 그리게 되므로 여기서만 만듦
+  function statusKey(todKey) {
+    return `${locale}:${group}:${lmIdx}:${paused ? 1 : 0}:${todKey}:${subIdx}`;
+  }
+
   function updateStatusUi() {
     const collections = str.ui.collections || LANDMARK_TOUR_COLLECTIONS;
     const colDef = collections.find((c) => c.id === group) || collections[0];
     const lm = playlist[lmIdx];
     const blend = cityController.getNightBlend?.() ?? (cityController.getTimeOfDay?.() === 'night' ? 1 : 0);
     const tod = describeTimeOfDay(blend);
-    lastStatusKey = `${locale}:${colDef.id}:${lmIdx}:${paused ? 1 : 0}:${tod.key}:${subIdx}`;
+    lastStatusKey = statusKey(tod.key);
     statusBadgeEl.textContent = `${colDef.label} · ${lmIdx + 1}/${playlist.length}${paused ? ` · ${str.ui.pausedTag}` : ''} ▾`;
     const banner = lm ? getCityTitleMeta(lm, locale) : { title: '' };
     const wx = cityController.getWeatherState?.(locale);
@@ -477,7 +483,8 @@ export function createLandmarkTour({
     groupsEl.querySelectorAll('.lt-group-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.group === group);
     });
-    if (pickerOpen) renderCityPickerList();
+    // 누르는 사이에 버튼이 새것으로 바뀌면 클릭이 사라지므로, 지금 도시나 언어가 바뀐 때만 다시 그림
+    if (pickerOpen && pickerListKey !== `${locale}:${lm?.id || ''}`) renderCityPickerList();
   }
 
   function matchesPickerQuery(item, q) {
@@ -531,6 +538,7 @@ export function createLandmarkTour({
     const source = q ? buildPlaylist('all') : buildPlaylist(pickerGroup);
     const filtered = source.filter((item) => isOpenPlace('cities', item.id) && matchesPickerQuery(item, q));
     const curLmId = playlist[lmIdx]?.id;
+    pickerListKey = `${locale}:${curLmId || ''}`;
 
     if (pickerTitleEl) {
       pickerTitleEl.textContent = `📍 ${str.ui.cityListTitle || '이동할 3D 도시 고르기'} (${filtered.length})`;
@@ -1306,8 +1314,7 @@ export function createLandmarkTour({
       highlightAlpha += (highlightTarget - highlightAlpha) * Math.min(1, rawDt * (highlightTarget > highlightAlpha ? 4.5 : 5.5));
       cityController.updateTourHighlight?.(shotPlan?.tgt || null, highlightAlpha, rawDt);
       const tod = describeTimeOfDay(cityController.getNightBlend?.() ?? 0);
-      const nextKey = `${group}:${lmIdx}:1:${tod.key}:${subIdx}`;
-      if (nextKey !== lastStatusKey) updateStatusUi();
+      if (statusKey(tod.key) !== lastStatusKey) updateStatusUi();
       return;
     }
 
@@ -1330,8 +1337,7 @@ export function createLandmarkTour({
     }
     {
       const tod = describeTimeOfDay(cityController.getNightBlend?.() ?? 0);
-      const nextKey = `${group}:${lmIdx}:0:${tod.key}:${subIdx}`;
-      if (nextKey !== lastStatusKey) updateStatusUi();
+      if (statusKey(tod.key) !== lastStatusKey) updateStatusUi();
     }
 
     if (!shotPlan) {
