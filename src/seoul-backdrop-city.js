@@ -6,10 +6,10 @@
 // 2km 칸마다 InstancedMesh 하나: 화면 밖 칸은 그리지 않고, 먼 칸은 키 큰 건물부터 일부만 그림.
 // 청크가 올라온 자리의 건물은 CPU에서 한 번 빼고 다시 채움 (꼭짓점 셰이더 반복 없음).
 // 창문·층 띠·밤 불빛은 조각 셰이더에서 건물 크기(m)에 맞춰 그림.
-import { TV_BROWSER } from './tv-remote.js?v=373';
+import { TV_BROWSER } from './tv-remote.js?v=375';
 import * as THREE from 'three';
-import { SEOUL_FAR_ROADS } from './data/seoul-far-roads.js?v=373';
-import { getPerfLevel } from './perf-governor.js?v=373';
+import { SEOUL_FAR_ROADS } from './data/seoul-far-roads.js?v=375';
+import { getPerfLevel } from './perf-governor.js?v=375';
 
 const NEAR_BY_LEVEL = [3200, 3200, 2600, 1900, 1400];
 

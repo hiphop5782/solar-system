@@ -5,10 +5,10 @@
 //    원 월드 트레이드 센터엔 첨탑(541m). 빈 시가지엔 낮은 건물을 흩뿌려 도시 결을 냄.
 //  · 밤: 창문 불빛.
 // 좌표 = 모형 로컬(m, x 동쪽+, z 남쪽+). 원점 = 여신상.
-import { TV_BROWSER } from './tv-remote.js?v=373';
+import { TV_BROWSER } from './tv-remote.js?v=375';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { NY_LAND, NY_BLDGS } from './data/ny-harbor.js?v=373';
+import { NY_LAND, NY_BLDGS } from './data/ny-harbor.js?v=375';
 
 const LITE = TV_BROWSER;
 const LAND_Y = 1.6;

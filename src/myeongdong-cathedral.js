@@ -5,7 +5,7 @@
 //    정면 가운데 종탑: 네모 벽돌 탑 + 모서리 작은 첨탑 + 팔각 뾰족 첨탑 + 십자가, 시계, 큰 아치 문.
 //  · GLB(Gemini)의 분홍 상자 + 뾰족탑 모형 자리는 잘라냄 (파일은 그대로).
 // 좌표 = 청크 좌표(m, N서울타워 원점, x 동쪽+, z 남쪽+). OSM 좌표를 그대로 씀.
-import { TV_BROWSER } from './tv-remote.js?v=373';
+import { TV_BROWSER } from './tv-remote.js?v=375';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 

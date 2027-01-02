@@ -2,9 +2,9 @@
 // 가까이 3만 면 → 1만 → 2천 → 6백. 화질 단계가 낮으면 바뀌는 거리를 당기고 가장 고운 단계는 안 씀
 // 모델은 tools/ocean-splat/bake_mounds.py 로 만듦. 원본: Soneva CSM · Wildflow, CC BY 4.0
 import * as THREE from 'three';
-import { WATER_FOG } from './ocean-models.js?v=373';
-import { LITE } from './ocean-textures.js?v=373';
-import { getPerfLevel } from './perf-governor.js?v=373';
+import { WATER_FOG } from './ocean-models.js?v=375';
+import { LITE } from './ocean-textures.js?v=375';
+import { getPerfLevel } from './perf-governor.js?v=375';
 
 const DIR = './src/assets/splats/mounds/';
 const KINDS = 6;
@@ -84,7 +84,7 @@ export function nearIndex(list, xOf, zOf) {
 }
 
 async function loadKinds() {
-  const res = await fetch(`${DIR}mounds.bin.gz?v=373`);
+  const res = await fetch(`${DIR}mounds.bin.gz?v=375`);
   if (!res.ok) throw new Error(`mounds ${res.status}`);
   let buf = await res.arrayBuffer();
   const sig = new Uint8Array(buf, 0, 2);
@@ -121,7 +121,7 @@ export function createMounds({ root, shared, spots, onReady, warn = console.warn
 
   async function load() {
     const loader = new THREE.TextureLoader();
-    const [{ r, kinds }, ...maps] = await Promise.all([loadKinds(), ...Array.from({ length: KINDS }, (_, k) => loader.loadAsync(`${DIR}mound${k}.webp?v=373`))]);
+    const [{ r, kinds }, ...maps] = await Promise.all([loadKinds(), ...Array.from({ length: KINDS }, (_, k) => loader.loadAsync(`${DIR}mound${k}.webp?v=375`))]);
     texs.push(...maps);
     if (dead) return texs.forEach((t) => t.dispose());
     for (const t of maps) {

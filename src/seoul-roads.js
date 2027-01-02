@@ -1,10 +1,10 @@
 // 서울 도로망 (클로드): tools/seoul/roads 에서 지도 중심선으로 구운 노면·차선·연석·인도·고가를 청크에 끼워 넣음.
 // 원본 GLB 의 도로 띠는 (1) 청크 경계선을 따라 가짜 직선 도로가 생기고 (2) 골목·진입로까지 다 있고 (3) 상하행·교차로가 겹쳐
 // 차선이 어긋났음 → 불러온 사본에서 도로 메시의 모양만 새것으로 바꿈. GLB 파일은 그대로.
-import { TV_BROWSER } from './tv-remote.js?v=373';
+import { TV_BROWSER } from './tv-remote.js?v=375';
 import * as THREE from 'three';
-import { dressHanok } from './hanok-roofs.js?v=373';
-import { cutTriangles } from './landmark-overlays.js?v=373';
+import { dressHanok } from './hanok-roofs.js?v=375';
+import { cutTriangles } from './landmark-overlays.js?v=375';
 
 const DIR = './src/assets/roads/';
 const VER = 20;

@@ -1,11 +1,11 @@
 // 오사카성 둘레의 움직임: 산책하는 사람, 좌측통행 차, 오사카 순환선·게이한 열차, 안쪽 해자의 금빛 놀잇배(고자부네)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng, boxAt } from './gwanghwamun-gate.js?v=373';
-import { resample, offsetLine } from './jp-city-kit.js?v=373';
-import { track, trafficRoutes, paintGeo, personGeo, carGeo, carLampGeo, trainTex, trainBody, CLOTHES, CAR_COLORS } from './jp-city-life.js?v=373';
-import { OSAKA as D } from './data/osaka.js?v=373';
-import { occ } from './osaka-site.js?v=373';
+import { rng, boxAt } from './gwanghwamun-gate.js?v=375';
+import { resample, offsetLine } from './jp-city-kit.js?v=375';
+import { track, trafficRoutes, paintGeo, personGeo, carGeo, carLampGeo, trainTex, trainBody, CLOTHES, CAR_COLORS } from './jp-city-life.js?v=375';
+import { OSAKA as D } from './data/osaka.js?v=375';
+import { occ } from './osaka-site.js?v=375';
 
 const BOAT = [[-88, -70], [-84, -118], [-66, -158], [-34, -184], [10, -196], [50, -190], [92, -168], [132, -138], [158, -104], [164, -50], [160, 20], [148, 80], [138, 140]], BOAT_Y = 6.3;
 

@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <script src="/src/tv-detect.js?v=373"></script>
+  <script src="/src/tv-detect.js?v=375"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <!-- 메인페이지: 우주·바다·도시를 고르면 목록(home/list.js, 주소 /#space·/#sea·/#cities)이 나옴. /space·/sea·/cities 는 바로 자동 여행. 3D 앱 본체는 app.html -->
   <script>
@@ -204,7 +204,7 @@
 
     // 마우스를 올리거나 방향키로 고르면 그 대상이 밝아짐
     // 고르면 목록을 엶. 목록을 못 받으면(오래된 브라우저 등) 예전처럼 바로 자동 여행으로
-    const lists = import('/home/list.js?v=373').catch(() => null);
+    const lists = import('/home/list.js?v=375').catch(() => null);
     let list = null;
     lists.then((m) => (list = m, syncList()));
     const kindOf = (a) => a.classList[1];

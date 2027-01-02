@@ -1,11 +1,11 @@
 // 서울 명소 덧씌우기 (클로드): 63빌딩 · DDP · 세빛섬
 // Gemini 청크 GLB 는 그대로 두고, 불러온 사본에서 옛 모형만 지운 뒤 실제 모습을 본뜬 새 모델을 붙임.
 // 좌표 = 청크 좌표(m, N서울타워 원점, z 남쪽+). 윤곽은 OpenStreetMap 기여자 © ODbL.
-import { TV_BROWSER } from './tv-remote.js?v=373';
+import { TV_BROWSER } from './tv-remote.js?v=375';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { makeGroundSampler } from './gyeongbokgung.js?v=373';
-import { attachLocalReflection } from './local-reflection.js?v=373';
+import { makeGroundSampler } from './gyeongbokgung.js?v=375';
+import { attachLocalReflection } from './local-reflection.js?v=375';
 
 const LITE = TV_BROWSER;
 

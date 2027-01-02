@@ -3,12 +3,12 @@
 // GLB는 공원 전체를 모래밭으로, 해자를 돌담 없는 물웅덩이로 그리고 망루·문을 비워 두었음.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng, canvasTex, boxAt, tileTex } from './gwanghwamun-gate.js?v=373';
-import { getBotanicalTreeTemplates, getBotanicalMaterials } from './tree-upgrade.js?v=373';
-import { SMALL, BAY, FLOOR, pts, resample, offsetLine, inPoly, facade, shopTex, trackTex, dropCutTrees, createKit } from './jp-city-kit.js?v=373';
-import { createRoofKit } from './jp-roof-kit.js?v=373';
-import { OSAKA as D } from './data/osaka.js?v=373';
-import { buildOsakaLife } from './osaka-life.js?v=373';
+import { rng, canvasTex, boxAt, tileTex } from './gwanghwamun-gate.js?v=375';
+import { getBotanicalTreeTemplates, getBotanicalMaterials } from './tree-upgrade.js?v=375';
+import { SMALL, BAY, FLOOR, pts, resample, offsetLine, inPoly, facade, shopTex, trackTex, dropCutTrees, createKit } from './jp-city-kit.js?v=375';
+import { createRoofKit } from './jp-roof-kit.js?v=375';
+import { OSAKA as D } from './data/osaka.js?v=375';
+import { buildOsakaLife } from './osaka-life.js?v=375';
 
 const [X0, Z0, X1, Z1] = D.box, CELL = D.cell, NX = D.nx, NZ = D.nz;
 const SIZE = Z1 - Z0; // 바깥 바닥 그림은 정사각형 한 장

@@ -4,12 +4,12 @@
 //      sydney-opera (구면 립 조개껍질 지붕·글레이즈 타일·화강암 콘코스),
 //      agra-tajmahal (타지마할 마크라나 백대리석·이완·양파 돔·4대 미나렛·사암 모스크/자왑·수로),
 //      rio-christ (코르코바두 전망대·8m 기단·30m 아르데코 구세주 예수상).
-import { TV_BROWSER } from './tv-remote.js?v=373';
+import { TV_BROWSER } from './tv-remote.js?v=375';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { envCube, setEnvNight } from './landmark-models.js?v=373';
-import { attachLocalReflection } from './local-reflection.js?v=373';
-import { getBotanicalDepthMaterial, getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=373';
+import { envCube, setEnvNight } from './landmark-models.js?v=375';
+import { attachLocalReflection } from './local-reflection.js?v=375';
+import { getBotanicalDepthMaterial, getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=375';
 
 const LITE = TV_BROWSER;
 

@@ -1,8 +1,8 @@
 // 🐟 산호 위를 맴도는 작은 물고기 떼 (배경). 도감 친구가 아니라 바다가 살아 있어 보이게 하는 엑스트라.
 //   자리·헤엄은 모두 그래픽카드가 계산하므로 수백 마리라도 가벼움. 다이버나 큰 동물이 다가오면 스르륵 비켜남.
 import * as THREE from 'three';
-import { LITE } from './ocean-textures.js?v=373';
-import { OCEAN_NEAR, WATER_FOG } from './ocean-models.js?v=373';
+import { LITE } from './ocean-textures.js?v=375';
+import { OCEAN_NEAR, WATER_FOG } from './ocean-models.js?v=375';
 
 // 바다마다 산호·바위 둘레에 흔한 작은 물고기: [등 색, 배 색, 몸길이 m, 비율]
 const LOCALS = {

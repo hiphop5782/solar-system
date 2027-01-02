@@ -1,7 +1,7 @@
 // 명소 순회 모드 다국어(i18n) 데이터 및 문구 헬퍼
 // - 추후 ?lang=en 등 언어 전환 확장 대비: 도시 대제목/소제목, 명소 지명/한줄 설명, UI 문자열 분리
 
-import { WAVE_I18N_CITIES, WAVE_I18N_SPOTS } from './wave-cities.js?v=373';
+import { WAVE_I18N_CITIES, WAVE_I18N_SPOTS } from './wave-cities.js?v=375';
 
 export const DEFAULT_TOUR_LOCALE = 'ko';
 
